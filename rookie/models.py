@@ -272,11 +272,12 @@ def _read_openai(response) -> Reply:
 class SavedModel:
     """Records a model's answers, or replays them with no key (what CI does)."""
 
+    _lock = threading.Lock()            # shared: two recorders may write the same file
+
     def __init__(self, path: Path, inner=None):
         self.path = Path(path)
         self.inner = inner              # None means replay
         self.model = inner.model if inner else "saved answers"
-        self._lock = threading.Lock()
         self._answers: dict = {}
         if self.path.exists():
             for line in self.path.read_text(encoding="utf-8").splitlines():

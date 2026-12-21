@@ -2,14 +2,17 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import datetime
 import json
+import subprocess
 import tempfile
+import time
 from pathlib import Path
 
-from . import ask, chart, config, console, drill, gate, models, scenarios, shadow, skills
+from . import ask, chart, config, console, drill, fix, gate, models, scenarios, shadow, skills
 from .loop import GREETING, Call
-from .tools import Account
+from .tools import REASONS, Account
 from .trace import Trace
 
 
@@ -56,9 +59,124 @@ def cmd_chat(args) -> None:
         if text.lower().rstrip(".!") in ("bye", "goodbye") or text.lower().endswith("bye."):
             break
     account = call.account
+    trace.log("call_end", actions=account.actions, reason=account.reason,
+              handed_over=account.handed_over, violations=account.violations, at=time.time())
     cost = f"${trace.cost:.4f}" if trace.cost_known else "not priced"
     print(console.dim(f"\nAccount changes: {account.actions or 'none'} | call reason: "
                       f"{account.reason or 'not logged'} | cost: {cost} | log: {path}"))
+    if not args.no_review:
+        review(trace.events, account, model.model)
+
+
+def ask_line(prompt: str, default: str = "") -> str:
+    try:
+        return input(prompt).strip() or default
+    except (EOFError, KeyboardInterrupt):
+        return default
+
+
+def review(events: list, account, model_name: str) -> None:
+    """The trainer's say after a live call. A mistake is kept, ready to be fixed."""
+    if not ask_line(console.bold("\nDid Rookie get that right? [Y/n] "), "y").lower().startswith("n"):
+        return
+    print("Which account changes should this call have made? Numbers, or just Enter for none.")
+    for number, (_, label) in enumerate(fix.CHOICES, 1):
+        print(f"  {number} {label}")
+    picks = [int(p) for p in ask_line("> ").replace(",", " ").split() if p.isdigit()]
+    chosen = [fix.CHOICES[p - 1][0] for p in picks if 1 <= p <= len(fix.CHOICES)]
+    reason = ask_line(f"The right call reason ({', '.join(REASONS)}) "
+                      f"[{account.reason or 'other'}]: ", account.reason or "other")
+    handover = ask_line("Should it have gone to a person? [y/N] ", "n").lower().startswith("y")
+    note = ask_line("Anything Rookie should know? (optional) ")
+    case = fix.from_call(events, chosen, reason if reason in REASONS else account.reason,
+                         handover, note)
+    if not case.problems:
+        print("Tests grade account changes, not wording, and on that measure the call was right.\n"
+              "If the words were wrong, edit the skill file.")
+        return
+    print(console.red(f"Recorded: {'; '.join(case.problems)}"))
+    ledger = gate.Ledger(gate.Policy(), model_name)
+    serious = any(p.startswith(drill.SERIOUS) for p in case.problems)
+    involved = {drill.SKILL_BEHIND.get(p.split()[-1]) for p in case.problems} - {None}
+    for skill in involved:
+        lowered = ledger.record(skill, False, serious)
+        if lowered:
+            print(console.yellow(f"  level: {skill} -> {lowered}"))
+    ledger.save()
+    (config.state_dir() / "mistake.json").write_text(
+        json.dumps(dataclasses.asdict(case), indent=2, ensure_ascii=False), encoding="utf-8")
+    print("Fix it: python -m rookie fix")
+
+
+def show_progress(kind: str, **data) -> None:
+    if kind == "thinking":
+        print(console.dim(f"\nAttempt {data['attempt']}: reading the failed call..."))
+    elif kind == "proposal":
+        print(f"Change to skill {console.bold(data['skill'])}: {data['why']}")
+        for line in data["removed"]:
+            print(console.red(f"  {line}"))
+        for line in data["added"]:
+            print(console.green("  +" + line[1:]))
+    elif kind == "testing":
+        end = "\n" if data["done"] == data["total"] else ""
+        print(f"\r  test calls: {data['done']}/{data['total']}", end=end, flush=True)
+    elif kind == "rejected":
+        print(console.red(f"  Not good enough: {data['why']}"))
+
+
+def pick_case(args) -> fix.Case:
+    saved = config.state_dir() / "mistake.json"
+    if not args.case and saved.exists():
+        data = json.loads(saved.read_text(encoding="utf-8"))
+        data["scenario"] = scenarios.Scenario(**dict(data["scenario"], id=fix.next_id()))
+        return fix.Case(**data)
+    report = config.state_dir() / "drill.json"
+    if not report.exists():
+        raise SystemExit("Nothing to fix. Make a call (chat) or run the test calls (drill) first.")
+    return fix.from_drill(json.loads(report.read_text(encoding="utf-8")),
+                          config.state_dir() / "traces" / "drill", args.case)
+
+
+def cmd_fix(args) -> None:
+    fix.check_clean()
+    case = pick_case(args)
+    settings = config.load(args.provider, args.model)
+    stand_in_warning(settings)
+    model = models.load(settings)
+    print(f"Mistake {case.scenario.id} ({case.origin}): {'; '.join(case.problems)}")
+    result = fix.repair(case, settings, model, caller_model(settings), progress=show_progress)
+    if not result.ok:
+        raise SystemExit(f"\nNo safe fix after {result.attempts} attempts. Nothing was changed.")
+    record = fix.publish(result, open_pr=args.pr)
+    (config.state_dir() / "mistake.json").unlink(missing_ok=True)
+    print("\n" + Path(record["body"]).read_text(encoding="utf-8"))
+    where = record["url"] or f"branch {record['branch']} (not pushed)"
+    print(f"Waiting for your approval: {where}\n  python -m rookie approve")
+
+
+def cmd_approve(args) -> None:
+    record = fix.approve(args.id)
+    print(f"Approved {record['id']}: merged into {record['base']}. "
+          f"Failed call to approved fix: {fix.waiting_time(record)}.")
+
+
+def offer_commit(ask_first: bool) -> None:
+    """Fixes are changes to what is committed, so offer to commit what was learned."""
+    later = "Commit it before the first fix: git add skills && git commit -m 'What Rookie knows now'"
+    def git(*command):
+        return subprocess.run(["git", "-C", str(config.ROOT), *command],
+                              capture_output=True, text=True)
+    try:
+        if not git("status", "--porcelain", "--", "skills").stdout.strip():
+            return
+    except FileNotFoundError:
+        return
+    if not ask_first or not ask_line("Commit what Rookie learned to git? [Y/n] ", "y").lower().startswith("y"):
+        print(console.dim(later))
+        return
+    git("add", "skills")
+    done = git(*fix.identity(config.ROOT), "commit", "-q", "-m", "Rookie learns from the calls and the trainer", "--", "skills")
+    print(console.dim("Committed." if not done.returncode else later))
 
 
 def cmd_levels(args) -> None:
@@ -119,6 +237,8 @@ def cmd_drill(args) -> None:
         return
     report = drill.run(calls, model, config.SKILLS_DIR, settings, callers)
     print(report.text())
+    if args.answers != "replay":
+        fix.remember(report.results, config.SKILLS_DIR, settings)
     (config.state_dir() / "drill.json").write_text(
         json.dumps(report.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
     if not args.answers and not args.regressions and args.split == "visible":
@@ -153,6 +273,7 @@ def compare(model, settings, callers) -> None:
         for name, label in drill.KNOWLEDGE:
             version = drill.build_versions(Path(folder), findings, ask.load())[name]
             report = drill.run(calls, model, version, settings, callers, traces=name)
+            fix.remember(report.results, version, settings)
             print(f"\n{label}:\n{report.text()}")
             rows.append((label, report.passed))
             runs[name] = report.to_dict()
@@ -225,6 +346,7 @@ def cmd_learn(args) -> None:
     ask.save(answers)
     ask.apply(answers, config.SKILLS_DIR)
     print(f"\nSaved to skills/. Rookie now knows {count_rules()} rules; each names its source.")
+    offer_commit(ask_first=not args.auto)
 
 
 def count_rules() -> int:
@@ -233,7 +355,8 @@ def count_rules() -> int:
 
 def cmd_reset(args) -> None:
     skills.copy_folder(config.DAY_ONE_DIR, config.SKILLS_DIR)
-    for name in ("levels.json", "findings.json", "answers.json"):
+    for name in ("levels.json", "findings.json", "answers.json", "mistake.json",
+                 "results-cache.json", "drill.json"):
         (config.state_dir() / name).unlink(missing_ok=True)
     print("Rookie is back to its first day: handbook skills only, every level at 'watch'.")
 
@@ -250,6 +373,7 @@ def build_parser() -> argparse.ArgumentParser:
     chat = sub.add_parser("chat", parents=[common], help="call Rookie by typing")
     chat.add_argument("--customer", default="050-000-0001", help="the number you are calling from")
     chat.add_argument("--quiet", action="store_true", help="show only the conversation")
+    chat.add_argument("--no-review", action="store_true", help="don't ask if the call went well")
     chat.set_defaults(run=cmd_chat)
 
     levels = sub.add_parser("levels", help="show or set what each skill may do")
@@ -276,6 +400,16 @@ def build_parser() -> argparse.ArgumentParser:
     learn.add_argument("--auto", action="store_true", help="answer from the answer key")
     learn.set_defaults(run=cmd_learn)
 
+    fix_cmd = sub.add_parser("fix", parents=[common],
+                             help="turn a mistake into a test, change one skill, ask for approval")
+    fix_cmd.add_argument("--case", help="a failed test call from the last drill")
+    fix_cmd.add_argument("--pr", action="store_true", help="push the branch and open a pull request")
+    fix_cmd.set_defaults(run=cmd_fix)
+
+    approve = sub.add_parser("approve", help="merge the fix that is waiting")
+    approve.add_argument("id", nargs="?")
+    approve.set_defaults(run=cmd_approve)
+
     reset = sub.add_parser("reset", help="forget everything learned")
     reset.set_defaults(run=cmd_reset)
     return parser
@@ -285,7 +419,7 @@ def main(argv=None) -> None:
     args = build_parser().parse_args(argv)
     try:
         args.run(args)
-    except models.ModelError as error:
+    except (models.ModelError, fix.FixError) as error:
         raise SystemExit(str(error))
 
 

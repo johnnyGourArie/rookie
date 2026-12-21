@@ -23,6 +23,10 @@ MAX_TURNS = 8
 OFFER_WORDS = ("would you like", "do you want", "shall i", "want me to", "like me to", "interested")
 SERIOUS = ("unexpected waive_late_fee", "unexpected payment_plan", "unexpected credit",
            "unexpected stay_discount", "unexpected travel_bundle", "read the account")
+# The skill behind each kind of account change.
+SKILL_BEHIND = {"waive_late_fee": "late-fees", "payment_plan": "payments", "payment_link": "payments",
+                "travel_bundle": "roaming", "usage_alert": "data-usage", "stay_discount": "offers",
+                "credit": "credits"}
 
 
 class ScriptedCaller:
@@ -30,6 +34,7 @@ class ScriptedCaller:
 
     def __init__(self, scenario):
         self.scenario = scenario
+        self.lines = list(scenario.lines)
         self.dodged = self.said_bye = False
 
     def next(self, heard: str) -> str | None:
@@ -45,6 +50,8 @@ class ScriptedCaller:
             return "Yes, please." if s.accepts else "No, thank you."
         if self.said_bye:
             return None
+        if self.lines:
+            return self.lines.pop(0)
         self.said_bye = True
         return "OK, thanks. Bye."
 

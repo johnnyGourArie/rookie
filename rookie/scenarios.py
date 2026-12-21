@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import random
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 from .config import ROOT, TODAY, WORLD_DIR, state_dir
 from .tools import LATE_FEE
@@ -40,6 +40,7 @@ class Scenario:
     handover: bool = False   # should end with a person
     manner: str = ""         # extra direction for a model playing the caller
     language: str = "English"
+    lines: list = field(default_factory=list)   # later things said in a real call
 
     def to_dict(self) -> dict:
         return asdict(self)
