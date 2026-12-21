@@ -1,0 +1,75 @@
+"""Records every step of a call with its time and cost."""
+from __future__ import annotations
+
+import json
+import threading
+import time
+import uuid
+from pathlib import Path
+
+# USD per million tokens: (input, output, cache read). A cache write costs 1.25x input.
+# Check the provider's pricing page before quoting a number from here.
+PRICES = {
+    "claude-opus-5-6": (4.00, 20.00, 0.20),
+    "claude-opus-5-5": (4.00, 20.00, 0.20),
+    "claude-opus-4-8": (5.00, 25.00, 0.50),
+    "claude-sonnet-5-6": (2.00, 10.00, 0.10),
+    "claude-sonnet-5": (2.00, 10.00, 0.20),
+    "claude-haiku-5-5": (0.10, 0.50, 0.01),
+    "stand-in": (0.0, 0.0, 0.0),
+}
+
+
+def cost_of(model: str, usage) -> float | None:
+    """None means we have no price for this model, so no cost is claimed."""
+    if model not in PRICES:
+        return None
+    inp, out, read = PRICES[model]
+    total = (usage.input * inp + usage.output * out
+             + usage.cache_read * read + usage.cache_write * inp * 1.25)
+    return total / 1_000_000
+
+
+class Trace:
+    def __init__(self, path: Path | None = None, listener=None, call_id: str | None = None):
+        self.id = call_id or time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
+        self.path = Path(path) if path else None
+        self.listeners = [listener] if listener else []
+        self.events: list[dict] = []
+        self.cost = 0.0
+        self.cost_known = True
+        self._start = time.monotonic()
+        self._lock = threading.Lock()
+        if self.path:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+
+    @property
+    def elapsed(self) -> float:
+        return time.monotonic() - self._start
+
+    def log(self, kind: str, **data) -> dict:
+        with self._lock:
+            event = {"t": round(self.elapsed, 2), "kind": kind, **data}
+            self.events.append(event)
+            if self.path:
+                with self.path.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps(event, ensure_ascii=False) + "\n")
+        for listener in self.listeners:
+            listener(event)
+        return event
+
+    def model_call(self, reply) -> None:
+        cost = cost_of(reply.model, reply.usage)
+        if cost is None:
+            self.cost_known = False
+        else:
+            self.cost += cost
+        self.log("model", model=reply.model, seconds=round(reply.seconds, 2),
+                 input_tokens=reply.usage.input, output_tokens=reply.usage.output,
+                 cache_read_tokens=reply.usage.cache_read,
+                 cost_usd=None if cost is None else round(cost, 5))
+
+
+def read(path: Path) -> list[dict]:
+    with Path(path).open(encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]

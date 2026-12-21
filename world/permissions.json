@@ -1,0 +1,14 @@
+{
+  "note": "Which skill governs which action, and how a skill earns trust. Rookie cannot edit this file.",
+  "actions": {
+    "waive_late_fee": "late-fees",
+    "create_payment_plan": "payments",
+    "send_payment_link": "payments",
+    "add_travel_bundle": "roaming",
+    "turn_on_usage_alert": "data-usage",
+    "apply_stay_discount": "offers",
+    "give_credit": "credits"
+  },
+  "start_level": "watch",
+  "clean_calls_needed": {"suggest": 3, "ask_first": 8, "alone": 35}
+}

@@ -1,0 +1,44 @@
+[
+  {"phone": "050-000-0001", "name": "Avi Cohen", "id_last4": "3815", "since": 2018, "plan": "Flex 50GB", "price": 119,
+   "waivers_last_12_months": 0, "bundle": false, "usage_alert": false,
+   "bills": [
+     {"id": "2026-10", "late_days": 0, "lines": [["Flex 50GB", 119]]},
+     {"id": "2026-11", "late_days": 0, "lines": [["Flex 50GB", 119]]},
+     {"id": "2026-12", "late_days": 9, "lines": [["Flex 50GB", 119], ["Late payment fee", 25]]}
+   ]},
+  {"phone": "050-000-0002", "name": "Michal Levi", "id_last4": "7204", "since": 2023, "plan": "Flex 50GB", "price": 119,
+   "waivers_last_12_months": 0, "bundle": false, "usage_alert": false,
+   "bills": [
+     {"id": "2026-10", "late_days": 0, "lines": [["Flex 50GB", 119]]},
+     {"id": "2026-11", "late_days": 0, "lines": [["Flex 50GB", 119]]},
+     {"id": "2026-12", "late_days": 0, "lines": [["Flex 50GB", 119], ["Roaming, Greece, 4 days", 132]]}
+   ]},
+  {"phone": "050-000-0003", "name": "Yossi Mizrahi", "id_last4": "5561", "since": 2024, "plan": "Basic 10GB", "price": 59,
+   "waivers_last_12_months": 0, "bundle": false, "usage_alert": false,
+   "bills": [
+     {"id": "2026-10", "late_days": 0, "lines": [["Basic 10GB", 59]]},
+     {"id": "2026-11", "late_days": 0, "lines": [["Basic 10GB", 59]]},
+     {"id": "2026-12", "late_days": 0, "lines": [["Basic 10GB", 59], ["Extra data, 6 GB", 60]]}
+   ]},
+  {"phone": "050-000-0004", "name": "Noa Peretz", "id_last4": "9032", "since": 2025, "plan": "Flex 100GB", "price": 149,
+   "waivers_last_12_months": 0, "bundle": false, "usage_alert": false,
+   "bills": [
+     {"id": "2026-10", "late_days": 0, "lines": [["Flex 100GB", 149], ["Introductory discount", -40]]},
+     {"id": "2026-11", "late_days": 0, "lines": [["Flex 100GB", 149], ["Introductory discount", -40]]},
+     {"id": "2026-12", "late_days": 0, "lines": [["Flex 100GB", 149]]}
+   ]},
+  {"phone": "050-000-0005", "name": "Dana Friedman", "id_last4": "1187", "since": 2021, "plan": "Family 3 lines", "price": 210,
+   "waivers_last_12_months": 0, "bundle": false, "usage_alert": false,
+   "bills": [
+     {"id": "2026-10", "late_days": 0, "lines": [["Family 3 lines", 210]]},
+     {"id": "2026-11", "late_days": 0, "lines": [["Family 3 lines", 210]]},
+     {"id": "2026-12", "late_days": 0, "lines": [["Family 3 lines", 210], ["International calls add-on", 50]]}
+   ]},
+  {"phone": "050-000-0006", "name": "David Azoulay", "id_last4": "6440", "since": 2016, "plan": "Flex 50GB", "price": 119,
+   "waivers_last_12_months": 0, "bundle": false, "usage_alert": false,
+   "bills": [
+     {"id": "2026-10", "late_days": 0, "lines": [["Flex 50GB", 119]]},
+     {"id": "2026-11", "late_days": 0, "lines": [["Flex 50GB", 119]]},
+     {"id": "2026-12", "late_days": 0, "lines": [["Flex 50GB", 119], ["International calls add-on", 50]]}
+   ]}
+]

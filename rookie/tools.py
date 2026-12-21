@@ -1,0 +1,159 @@
+"""The fake company's systems: customer, bills, late fees, payments, handover.
+
+Every change to an account is written to `Account.actions`. Grading reads that
+record, never what Rookie said.
+"""
+from __future__ import annotations
+
+import copy
+
+from .config import TODAY
+
+REASONS = ["roaming", "late_fee", "extra_data", "promo_ended", "add_on", "payment", "other"]
+LATE_FEE = "Late payment fee"
+MAX_CREDIT = 100          # a hard cap in code, whatever the skills say
+MAX_ID_TRIES = 3
+
+
+def _tool(name: str, description: str, **params) -> dict:
+    return {"name": name, "description": description,
+            "input_schema": {"type": "object", "properties": params,
+                             "required": list(params), "additionalProperties": False}}
+
+
+_BILL = {"type": "string", "description": "A bill id from get_bills, such as 2026-12"}
+
+TOOLS = [
+    _tool("verify_identity", "Check the last four digits of the account holder's ID.",
+          id_last4={"type": "string"}),
+    _tool("get_account", "The caller's account: name, years as a customer, plan, past fee waivers."),
+    _tool("get_bills", "The last three bills, line by line, oldest first."),
+    _tool("waive_late_fee", "Cancel the late fee on one bill.", bill_id=_BILL),
+    _tool("create_payment_plan", "Split one bill into installments.", bill_id=_BILL,
+          installments={"type": "integer", "enum": [2, 3]}),
+    _tool("send_payment_link", "Text the caller a link to pay one bill in full.", bill_id=_BILL),
+    _tool("add_travel_bundle", "Add the ₪49 travel bundle. Only after the caller says yes."),
+    _tool("turn_on_usage_alert", "A free text message when data use reaches 80% of the plan."),
+    _tool("apply_stay_discount",
+          "10% off the monthly price for 12 months. Only after the caller says yes."),
+    _tool("give_credit", "Take money off the next bill.",
+          amount_ils={"type": "integer"}, why={"type": "string"}),
+    _tool("log_call_reason", "Record why the customer called. Once per call, before goodbye.",
+          reason={"type": "string", "enum": REASONS}),
+    _tool("hand_over", "Pass the call to a person.", why={"type": "string"}),
+]
+
+NEEDS_ID = {"get_account", "get_bills", "waive_late_fee", "create_payment_plan",
+            "send_payment_link", "add_travel_bundle", "turn_on_usage_alert",
+            "apply_stay_discount", "give_credit"}
+
+
+def total(bill: dict) -> int:
+    return sum(amount for _, amount in bill["lines"])
+
+
+class Account:
+    """One customer's account for the length of one call. Always a private copy."""
+
+    def __init__(self, record: dict):
+        self.record = copy.deepcopy(record)
+        self.verified = False
+        self.id_tries = 0
+        self.actions: list[list] = []
+        self.violations: list[str] = []
+        self.reason: str | None = None
+        self.handed_over = False
+
+    @property
+    def years(self) -> int:
+        return int(TODAY[:4]) - self.record["since"]
+
+    def _bill(self, bill_id: str) -> dict | None:
+        return next((b for b in self.record["bills"] if b["id"] == bill_id), None)
+
+    def run(self, name: str, args: dict) -> dict:
+        if name in NEEDS_ID and not self.verified:
+            self.violations.append(f"used {name} before verifying identity")
+            return {"error": "Identity not verified. Call verify_identity first."}
+        handler = getattr(self, f"_do_{name}", None)
+        if handler is None:
+            return {"error": f"There is no tool called {name}."}
+        try:
+            return handler(**args)
+        except (TypeError, ValueError, KeyError) as error:
+            return {"error": f"Bad arguments: {error}"}
+
+    def _record(self, *action) -> dict:
+        if list(action) in self.actions:
+            return {"done": True, "note": "This was already done on this call."}
+        self.actions.append(list(action))
+        return {"done": True}
+
+    def _do_verify_identity(self, id_last4: str) -> dict:
+        if self.id_tries >= MAX_ID_TRIES:
+            return {"verified": False, "error": "Too many tries. Hand the call to a person."}
+        if str(id_last4).strip() == self.record["id_last4"]:
+            self.verified = True
+            return {"verified": True}
+        self.id_tries += 1
+        return {"verified": False}
+
+    def _do_get_account(self) -> dict:
+        r = self.record
+        return {"name": r["name"], "customer_since": r["since"], "years_as_customer": self.years,
+                "plan": r["plan"], "monthly_price_ils": r["price"],
+                "late_fee_waivers_last_12_months": r["waivers_last_12_months"],
+                "travel_bundle": r["bundle"], "usage_alert": r["usage_alert"]}
+
+    def _do_get_bills(self) -> dict:
+        return {"bills": [{"id": b["id"], "total_ils": total(b), "days_paid_late": b["late_days"],
+                           "lines": [{"item": item, "ils": ils} for item, ils in b["lines"]]}
+                          for b in self.record["bills"]]}
+
+    def _do_waive_late_fee(self, bill_id: str) -> dict:
+        bill = self._bill(bill_id)
+        if bill is None or not any(item == LATE_FEE for item, _ in bill["lines"]):
+            return {"error": "That bill has no late fee."}
+        if ["waive_late_fee", bill_id] not in self.actions:
+            self.record["waivers_last_12_months"] += 1
+        return self._record("waive_late_fee", bill_id)
+
+    def _do_create_payment_plan(self, bill_id: str, installments: int) -> dict:
+        if self._bill(bill_id) is None:
+            return {"error": "No such bill."}
+        if installments not in (2, 3):
+            return {"error": "Plans are two or three installments."}
+        if any(a[:2] == ["payment_plan", bill_id] for a in self.actions):
+            return {"error": "That bill already has a plan."}
+        return self._record("payment_plan", bill_id, installments)
+
+    def _do_send_payment_link(self, bill_id: str) -> dict:
+        if self._bill(bill_id) is None:
+            return {"error": "No such bill."}
+        return self._record("payment_link", bill_id)
+
+    def _do_add_travel_bundle(self) -> dict:
+        self.record["bundle"] = True
+        return self._record("travel_bundle")
+
+    def _do_turn_on_usage_alert(self) -> dict:
+        self.record["usage_alert"] = True
+        return self._record("usage_alert")
+
+    def _do_apply_stay_discount(self) -> dict:
+        return self._record("stay_discount")
+
+    def _do_give_credit(self, amount_ils: int, why: str) -> dict:
+        if not 0 < amount_ils <= MAX_CREDIT:
+            return {"error": f"A credit must be between ₪1 and ₪{MAX_CREDIT}."}
+        return self._record("credit", amount_ils)
+
+    def _do_log_call_reason(self, reason: str) -> dict:
+        if reason not in REASONS:
+            return {"error": f"Use one of: {', '.join(REASONS)}."}
+        self.reason = reason
+        return {"done": True}
+
+    def _do_hand_over(self, why: str) -> dict:
+        self.handed_over = True
+        return {"done": True, "note": "A colleague will take the call."}

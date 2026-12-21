@@ -1,0 +1,73 @@
+"""Settings, read from the environment and an optional .env file."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SKILLS_DIR = ROOT / "skills"            # what Rookie knows now
+WORLD_DIR = ROOT / "world"              # the practice company
+DAY_ONE_DIR = WORLD_DIR / "day_one"     # what Rookie knows from the handbook alone
+
+TODAY = "2026-12-22"                    # fixed, so tests and saved answers repeat
+
+DEFAULT_MODELS = {
+    "anthropic": "claude-opus-5-6",
+    "openai": "gpt-6.3-astra",
+    "standin": "stand-in",
+}
+DEFAULT_CUSTOMER_MODELS = {             # plays the caller in drills; a small model is enough
+    "anthropic": "claude-haiku-5-5",
+    "openai": "gpt-6.3-astra",
+    "standin": "stand-in",
+}
+
+
+def state_dir() -> Path:
+    """Runtime files (git-ignored). ROOKIE_STATE moves them, which the tests use."""
+    path = Path(os.environ.get("ROOKIE_STATE") or ROOT / "state")
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def load_dotenv(path: Path = ROOT / ".env") -> None:
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            value = value.split(" #")[0].strip().strip("\"'")
+            if value:
+                os.environ.setdefault(key.strip(), value)
+
+
+@dataclass
+class Settings:
+    provider: str
+    model: str
+    customer_model: str
+    effort: str              # how hard the model thinks on a call
+    max_steps: int = 8       # model calls in one turn
+    max_seconds: float = 600 # one call
+    max_cost: float = 0.50   # USD, one call
+    workers: int = 8         # fake customers in parallel
+
+
+def load(provider: str | None = None, model: str | None = None) -> Settings:
+    load_dotenv()
+    provider = provider or os.environ.get("ROOKIE_PROVIDER") or "anthropic"
+    if provider not in DEFAULT_MODELS:
+        raise SystemExit(f"Unknown provider {provider!r}. Use: {', '.join(DEFAULT_MODELS)}")
+    env_prefix = f"ROOKIE_{provider.upper()}"
+    chosen = model or os.environ.get(f"{env_prefix}_MODEL") or DEFAULT_MODELS[provider]
+    customer = os.environ.get(f"{env_prefix}_CUSTOMER_MODEL") or DEFAULT_CUSTOMER_MODELS[provider]
+    return Settings(
+        provider=provider,
+        model=chosen,
+        customer_model=customer,
+        effort=os.environ.get("ROOKIE_EFFORT") or "medium",
+        max_cost=float(os.environ.get("ROOKIE_MAX_COST") or 0.50),
+        workers=int(os.environ.get("ROOKIE_WORKERS") or 8),
+    )
