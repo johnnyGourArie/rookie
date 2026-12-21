@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .config import state_dir
+from .config import DAY_ONE_DIR, state_dir
 from .gate import Gate, Policy
 from .loop import GREETING, Call
 from .models import ModelError
@@ -218,3 +218,19 @@ def update_levels(report: Report, ledger) -> list[str]:
                 changes.append(f"{name} -> {new}")
     ledger.save()
     return changes
+
+
+KNOWLEDGE = [("handbook", "Handbook only"), ("calls", "+ the recorded calls"),
+             ("answers", "+ three answers")]
+
+
+def build_versions(folder: Path, findings: list, answers: list) -> dict:
+    """Three copies of Rookie's knowledge: day one, after the calls, after the answers."""
+    from . import ask, shadow, skills
+    versions = {name: folder / name for name, _ in KNOWLEDGE}
+    skills.copy_folder(DAY_ONE_DIR, versions["handbook"])
+    skills.copy_folder(DAY_ONE_DIR, versions["calls"])
+    shadow.apply(findings, versions["calls"])
+    skills.copy_folder(versions["calls"], versions["answers"])
+    ask.apply(answers, versions["answers"])
+    return versions

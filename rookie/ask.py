@@ -1,0 +1,99 @@
+"""Picks three questions, by how many calls each affects and how much is at stake.
+
+The answers become rules in Rookie's skills, with a person named as the source.
+"""
+from __future__ import annotations
+
+import json
+
+from . import skills as skill_files
+from .config import WORLD_DIR, state_dir
+from .shadow import handbook_lines
+
+RISK = {"low": 1.0, "medium": 1.5, "high": 2.0}
+DECISIONS = ["calls", "handbook", "new_rule"]
+
+
+def stake(finding: dict) -> float:
+    return len(finding["calls"]) * max(finding["money_ils"], 1) * RISK[finding["risk"]]
+
+
+def pick(findings: list, count: int = 3) -> list:
+    open_questions = [f for f in findings if f["verdict"] == "ask"]
+    return sorted(open_questions, key=stake, reverse=True)[:count]
+
+
+def habit_of(finding: dict) -> str | None:
+    key = json.loads((WORLD_DIR / "answer_key.json").read_text(encoding="utf-8"))
+    return next((h["id"] for h in key["habits"]
+                 if h["skill"] == finding["skill"] and h["verdict"] == "ask"), None)
+
+
+def question(finding: dict) -> str:
+    if finding["question"]:
+        return finding["question"]
+    line = handbook_lines().get(finding["handbook_rule"])
+    opening = f"The handbook says: {line}" if line else "The handbook says nothing about this."
+    return f"{opening} Representatives do this: {finding['rule']} Who do I follow?"
+
+
+def interpret(model, finding: dict, said: str) -> tuple[str, str]:
+    """Turn free words, typed or spoken, into (decision, rule)."""
+    schema = {"type": "object", "additionalProperties": False, "required": ["decision", "rule"],
+              "properties": {"decision": {"type": "string",
+                                          "enum": ["follow_calls", "follow_handbook", "new_rule"]},
+                             "rule": {"type": "string"}}}
+    system = ("A trainer answered a new agent's question about which rule to follow. Decide whether "
+              "they chose what representatives do (follow_calls), what the handbook says "
+              "(follow_handbook), or gave a rule of their own (new_rule). For new_rule, write `rule` "
+              "as one short instruction in English that keeps every condition they gave.")
+    prompt = (f"Question: {question(finding)}\nWhat representatives do: {finding['rule']}\n"
+              f"Trainer said: \"{said}\"")
+    data, _ = model.structured(system, prompt, schema, effort="low")
+    decision = {"follow_calls": "calls", "follow_handbook": "handbook"}.get(data["decision"], "new_rule")
+    return decision, (data["rule"] or said) if decision == "new_rule" else ""
+
+
+def interview(findings: list, answer_one) -> list:
+    """answer_one(number, total, finding, text) -> (decision, rule, words said)."""
+    chosen = pick(findings)
+    answers = []
+    for number, finding in enumerate(chosen, 1):
+        text = question(finding)
+        decision, rule, said = answer_one(number, len(chosen), finding, text)
+        answers.append({"habit": habit_of(finding), "decision": decision, "rule": rule,
+                        "said": said, "question": text, "finding": finding})
+    return answers
+
+
+def apply(answers: list, skills_dir) -> None:
+    for answer in answers:
+        finding, skill = answer["finding"], answer["finding"]["skill"]
+        line = finding["handbook_rule"]
+
+        def from_handbook(rule, line=line):
+            return bool(line) and rule.source.split(",")[0] == line
+
+        trainer = f"trainer, instead of {line}" if line else "trainer"
+        if answer["decision"] == "calls":
+            skill_files.remove_rules(skills_dir, skill, from_handbook)
+            skill_files.add_rule(skills_dir, skill, finding["rule"], trainer)
+        elif answer["decision"] == "handbook":
+            kept = skill_files.remove_rules(skills_dir, skill, from_handbook)
+            for rule in kept:
+                skill_files.add_rule(skills_dir, skill, rule.text, f"{line}, confirmed by trainer")
+            if not kept:
+                skill_files.add_rule(skills_dir, skill, f"Do not do this: {finding['title']}.", "trainer")
+        else:
+            skill_files.remove_rules(skills_dir, skill, from_handbook)
+            skill_files.add_rule(skills_dir, skill, answer["rule"], trainer)
+
+
+def save(answers: list) -> None:
+    (state_dir() / "answers.json").write_text(
+        json.dumps(answers, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def load() -> list:
+    path = state_dir() / "answers.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []

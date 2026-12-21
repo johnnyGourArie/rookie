@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
+import tempfile
+from pathlib import Path
 
-from . import config, console, drill, gate, models, scenarios, skills
+from . import ask, chart, config, console, drill, gate, models, scenarios, shadow, skills
 from .loop import GREETING, Call
 from .tools import Account
 from .trace import Trace
@@ -71,7 +74,7 @@ def cmd_levels(args) -> None:
             ledger.set(name, level)
     for name in policy.skills():
         streak = ledger.data[name]["streak"]
-        bound = f", at least {gate.lower_bound(streak):.0%} reliable" if streak else ""
+        bound = f", about {gate.lower_bound(streak):.0%} reliable" if streak else ""
         earned = ledger.data[name].get("model") or ""
         by = " (set by you)" if ledger.data[name].get("set_by_trainer") else f"  {earned}" if streak else ""
         print(f"{name:12} {ledger.level(name):10} {streak} clean calls in a row{bound}{by}")
@@ -111,6 +114,9 @@ def cmd_drill(args) -> None:
         if not calls:
             print("No regression tests yet.")
             return
+    if args.compare:
+        compare(model, settings, callers)
+        return
     report = drill.run(calls, model, config.SKILLS_DIR, settings, callers)
     print(report.text())
     (config.state_dir() / "drill.json").write_text(
@@ -134,6 +140,95 @@ def cmd_exam(args) -> None:
     drill.update_levels(report, ledger)
     print(f"{args.skill} is now at '{ledger.level(args.skill)}' "
           f"({ledger.data[args.skill]['streak']} clean calls in a row).")
+
+
+def compare(model, settings, callers) -> None:
+    findings_file = config.state_dir() / "findings.json"
+    if not findings_file.exists():
+        raise SystemExit("Nothing learned yet. Run: python -m rookie learn")
+    findings = json.loads(findings_file.read_text(encoding="utf-8"))
+    calls = scenarios.suite("hidden")
+    rows, runs = [], {}
+    with tempfile.TemporaryDirectory() as folder:
+        for name, label in drill.KNOWLEDGE:
+            version = drill.build_versions(Path(folder), findings, ask.load())[name]
+            report = drill.run(calls, model, version, settings, callers, traces=name)
+            print(f"\n{label}:\n{report.text()}")
+            rows.append((label, report.passed))
+            runs[name] = report.to_dict()
+    results = config.ROOT / "results"
+    if settings.provider == "standin":        # never overwrite real results with fake ones
+        results = config.state_dir() / "results"
+    results.mkdir(parents=True, exist_ok=True)
+    (results / "scores.json").write_text(json.dumps(runs, indent=2, ensure_ascii=False), "utf-8")
+    subtitle = (f"{len(calls)} hidden test calls, graded by account changes. "
+                f"Model: {model.model}, {datetime.date.today():%d %b %Y}.")
+    (results / "scores.svg").write_text(
+        chart.svg(rows, len(calls), subtitle, settings.provider == "standin"), "utf-8")
+    print(f"\nChart: {results / 'scores.svg'}")
+
+
+def show_findings(findings: list) -> None:
+    headings = {"copy": "Copy", "dont_copy": "Don't copy", "ask": "Ask a person"}
+    for verdict, heading in headings.items():
+        print(console.bold(f"\n{heading}"))
+        for f in (f for f in findings if f["verdict"] == verdict):
+            print(f"  [{f['skill']}] {f['rule']}")
+            print(console.dim(f"      seen in {len(f['calls'])} calls: {', '.join(f['calls'])}"))
+
+
+def typed_answer(model):
+    def answer(number, total, finding, text):
+        print(console.bold(f"\nQuestion {number} of {total}."), text)
+        print("  [1] do what the representatives do   [2] follow the handbook   "
+              "or type your own rule")
+        said = ""
+        while not said:
+            said = input(console.bold("Trainer: ")).strip()
+        if said == "1":
+            return "calls", "", "Do what the representatives do."
+        if said == "2":
+            return "handbook", "", "Follow the handbook."
+        return (*ask.interpret(model, finding, said), said)
+    return answer
+
+
+def scripted_answer(number, total, finding, text):
+    decision = scenarios.decisions().get(ask.habit_of(finding), "handbook")
+    said = "Do what the representatives do." if decision == "calls" else "Follow the handbook."
+    print(console.bold(f"\nQuestion {number} of {total}."), text)
+    print(f"Trainer (from the answer key): {said}")
+    return decision, "", said
+
+
+def cmd_learn(args) -> None:
+    settings = config.load(args.provider, args.model)
+    stand_in_warning(settings)
+    model = models.load(settings)
+    print(f"Reading the handbook and {len(shadow.call_ids())} calls with {model.model}...")
+    findings, dropped, reply = shadow.learn(model)
+    (config.state_dir() / "findings.json").write_text(
+        json.dumps(findings, indent=2, ensure_ascii=False), encoding="utf-8")
+    show_findings(findings)
+    if dropped:
+        print(console.dim(f"\nDropped {len(dropped)} finding(s) with no real call behind them."))
+    result = shadow.score(findings)
+    print(f"\nAnswer key: found {result['found']} of {result['total']} planted habits, "
+          f"copied {result['copied_bad_habits']} bad ones.")
+    for row in result["rows"]:
+        mark = "ok" if row["verdict"] == row["expected"] else "DIFFERS"
+        print(console.dim(f"  {row['habit']:16} expected {row['expected']:9} "
+                          f"got {row['verdict'] or 'nothing':9} {mark}"))
+    skills.copy_folder(config.DAY_ONE_DIR, config.SKILLS_DIR)
+    shadow.apply(findings, config.SKILLS_DIR)
+    answers = ask.interview(findings, scripted_answer if args.auto else typed_answer(model))
+    ask.save(answers)
+    ask.apply(answers, config.SKILLS_DIR)
+    print(f"\nSaved to skills/. Rookie now knows {count_rules()} rules; each names its source.")
+
+
+def count_rules() -> int:
+    return sum(len(s.rules) for s in skills.load_all(config.SKILLS_DIR).values())
 
 
 def cmd_reset(args) -> None:
@@ -168,12 +263,18 @@ def build_parser() -> argparse.ArgumentParser:
     drill_cmd.add_argument("--if-saved", action="store_true", help="with replay: skip if none saved")
     drill_cmd.add_argument("--regressions", action="store_true", help="run the calls that once failed")
     drill_cmd.add_argument("--strict", action="store_true", help="exit with an error on any failure")
+    drill_cmd.add_argument("--compare", action="store_true",
+                           help="handbook vs. calls vs. the three answers, with a chart")
     drill_cmd.set_defaults(run=cmd_drill)
 
     exam = sub.add_parser("exam", parents=[common], help="35 test calls on one skill")
     exam.add_argument("skill")
     exam.add_argument("--calls", type=int, default=35)
     exam.set_defaults(run=cmd_exam)
+
+    learn = sub.add_parser("learn", parents=[common], help="start from the handbook, read the calls, ask three questions")
+    learn.add_argument("--auto", action="store_true", help="answer from the answer key")
+    learn.set_defaults(run=cmd_learn)
 
     reset = sub.add_parser("reset", help="forget everything learned")
     reset.set_defaults(run=cmd_reset)

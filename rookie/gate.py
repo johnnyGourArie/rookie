@@ -8,7 +8,7 @@ file, world/permissions.json or the ledger of levels.
 
 A skill moves up after enough clean test calls in a row, and one serious mistake
 moves it down. "Alone" needs 35 in a row: with 35 successes out of 35, the exact
-95% confidence interval for the success rate starts at 90%.
+95% confidence interval for the success rate starts at about 90% (89.997%).
 """
 from __future__ import annotations
 

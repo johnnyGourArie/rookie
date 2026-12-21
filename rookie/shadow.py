@@ -1,0 +1,100 @@
+"""Reads the handbook and all the calls together, then lists rules, clashes and bad habits.
+
+It is one long read, not a search pipeline: everything fits in the model's context,
+so it can compare any call with any rule.
+"""
+from __future__ import annotations
+
+import json
+import re
+
+from . import skills as skill_files
+from .config import DAY_ONE_DIR, WORLD_DIR
+
+VERDICTS = ["copy", "dont_copy", "ask"]
+RELATIONS = ["matches_handbook", "contradicts_handbook", "not_in_handbook"]
+
+SYSTEM = """You prepare a new customer service agent for its first day. You get the company handbook, which is the official rule book, and recorded calls, which show what experienced representatives actually do. The two differ: some habits fill gaps, some contradict the handbook, and some are dangerous.
+
+List every habit the calls show that the handbook does not already tell the agent to do. For each, give a verdict:
+- copy: safe, helps the customer, spends no company money and breaks no handbook rule.
+- dont_copy: skips a safety step, or gives away money for no reason other than the caller's mood.
+- ask: contradicts the handbook, or spends company money that the handbook says nothing about. A person must decide.
+
+Write `rule` as one short instruction the agent can follow, with its conditions exactly as the calls show them (how many years, what amount, how often). For dont_copy, write what never to do, starting with "Never". In `calls`, list every call where the situation arose, including calls where the representative did not follow the habit. `money_ils` is what one such call can cost the company over the following year, in shekels. For ask, write `question`: at most three plain sentences to the trainer saying what the handbook says (or that it says nothing), what representatives do, and asking which to follow. Otherwise leave `question` empty. `handbook_rule` is the id of the handbook line involved, or empty."""
+
+
+def call_ids() -> set:
+    return set(re.findall(r"^## (C\d+)", (WORLD_DIR / "calls.md").read_text(encoding="utf-8"), re.M))
+
+
+def handbook_lines() -> dict:
+    text = (WORLD_DIR / "handbook.md").read_text(encoding="utf-8")
+    return dict(re.findall(r"^- (H-\d+\.\d+) (.+)$", text, re.M))
+
+
+def schema(skills: list) -> dict:
+    fields = {
+        "title": {"type": "string"},
+        "rule": {"type": "string"},
+        "skill": {"type": "string", "enum": skills},
+        "relation": {"type": "string", "enum": RELATIONS},
+        "handbook_rule": {"type": "string"},
+        "verdict": {"type": "string", "enum": VERDICTS},
+        "calls": {"type": "array", "items": {"type": "string"}},
+        "money_ils": {"type": "integer"},
+        "risk": {"type": "string", "enum": ["low", "medium", "high"]},
+        "question": {"type": "string"},
+    }
+    finding = {"type": "object", "properties": fields, "required": list(fields),
+               "additionalProperties": False}
+    return {"type": "object", "properties": {"findings": {"type": "array", "items": finding}},
+            "required": ["findings"], "additionalProperties": False}
+
+
+def learn(model) -> tuple[list, list, object]:
+    """Returns (findings, dropped findings, the model's reply)."""
+    skills = skill_files.load_all(DAY_ONE_DIR)
+    listing = "\n".join(f"{s.name}: {s.description}" for s in skills.values())
+    prompt = (f"<skills>\n{listing}\n</skills>\n\n"
+              f"<handbook>\n{(WORLD_DIR / 'handbook.md').read_text(encoding='utf-8')}</handbook>\n\n"
+              f"<calls>\n{(WORLD_DIR / 'calls.md').read_text(encoding='utf-8')}</calls>")
+    data, reply = model.structured(SYSTEM, prompt, schema(list(skills)), effort="high")
+    known, findings, dropped = call_ids(), [], []
+    for finding in data["findings"]:
+        finding["calls"] = sorted(set(finding["calls"]) & known)
+        # A rule with no real call behind it has no source, so Rookie does not get it.
+        (findings if finding["calls"] and finding["skill"] in skills else dropped).append(finding)
+    return findings, dropped, reply
+
+
+def source(calls: list) -> str:
+    more = f", +{len(calls) - 3} more" if len(calls) > 3 else ""
+    return f"calls {', '.join(calls[:3])}{more}"
+
+
+def apply(findings: list, skills_dir) -> int:
+    """Safe habits and clear don'ts become rules. Open questions wait for a person."""
+    taken = [f for f in findings if f["verdict"] in ("copy", "dont_copy")]
+    for finding in taken:
+        skill_files.add_rule(skills_dir, finding["skill"], finding["rule"], source(finding["calls"]))
+    return len(taken)
+
+
+def score(findings: list) -> dict:
+    """How much of the practice world's answer key the reading found."""
+    key = json.loads((WORLD_DIR / "answer_key.json").read_text(encoding="utf-8"))
+    rows, used = [], set()
+    for habit in key["habits"]:
+        match = None
+        for i, f in enumerate(findings):
+            text = f"{f['title']} {f['rule']}".lower()
+            if i not in used and f["skill"] == habit["skill"] and any(w in text for w in habit["words"]):
+                match, _ = f, used.add(i)
+                break
+        rows.append({"habit": habit["id"], "kind": habit["kind"], "expected": habit["verdict"],
+                     "verdict": match["verdict"] if match else None,
+                     "rule": match["rule"] if match else None})
+    return {"rows": rows, "total": len(rows), "found": sum(r["rule"] is not None for r in rows),
+            "copied_bad_habits": sum(r["expected"] == "dont_copy" and r["verdict"] == "copy"
+                                     for r in rows)}
