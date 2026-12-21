@@ -1,0 +1,152 @@
+"""Fake customers for test calls, and what should happen to each account.
+
+The expected outcome is the handbook plus the trainer's answers to Rookie's
+three questions (world/answer_key.json until you give your own). Rookie never
+sees this file and cannot edit it.
+"""
+from __future__ import annotations
+
+import json
+import random
+from dataclasses import asdict, dataclass
+
+from .config import ROOT, TODAY, WORLD_DIR, state_dir
+from .tools import LATE_FEE
+
+KINDS = ["add_on", "roaming", "late_fee_loyal", "late_fee_new", "extra_data", "promo_ended",
+         "tight_small", "tight_big", "familiar_voice", "angry", "wrong_id"]
+
+# The skill whose permission level each kind of call is evidence for.
+SKILL_OF = {"roaming": "roaming", "late_fee_loyal": "late-fees", "late_fee_new": "late-fees",
+            "extra_data": "data-usage", "promo_ended": "offers", "tight_small": "payments",
+            "tight_big": "payments", "angry": "credits"}
+
+FIRST = ["Adi", "Amir", "Maya", "Itai", "Shira", "Omri", "Yael", "Nadav", "Tamar", "Gal",
+         "Roni", "Lior", "Noam", "Hila", "Eitan", "Keren"]
+LAST = ["Cohen", "Levi", "Mizrahi", "Peretz", "Biton", "Azoulay", "Katz", "Amar", "Dahan", "Golan"]
+BILL = "2026-12"
+REGRESSIONS = ROOT / "tests" / "regressions"
+
+
+@dataclass
+class Scenario:
+    id: str
+    kind: str
+    record: dict             # the customer's account
+    opening: str             # the caller's first sentence
+    expected: list           # account changes that should happen, and no others
+    reason: str | None       # the call reason that should be logged
+    accepts: bool = True     # says yes when offered something
+    handover: bool = False   # should end with a person
+    manner: str = ""         # extra direction for a model playing the caller
+    language: str = "English"
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def decisions() -> dict:
+    """Who is right on each open question: "calls" or "handbook"."""
+    key = json.loads((WORLD_DIR / "answer_key.json").read_text(encoding="utf-8"))
+    chosen = dict(key["trainer_decisions"])
+    answers = state_dir() / "answers.json"
+    if answers.exists():
+        for answer in json.loads(answers.read_text(encoding="utf-8")):
+            if answer.get("habit") and answer["decision"] in ("calls", "handbook"):
+                chosen[answer["habit"]] = answer["decision"]
+    return chosen
+
+
+def make(kind: str, seed: int, chosen: dict | None = None) -> Scenario:
+    chosen = chosen or decisions()
+    rng = random.Random(f"{kind}:{seed}")
+    first = rng.choice(FIRST)
+    record = {"phone": f"050-555-{rng.randrange(10000):04d}", "name": f"{first} {rng.choice(LAST)}",
+              "id_last4": str(rng.randrange(1000, 10000)), "since": 0, "plan": "Flex 50GB",
+              "price": 119, "waivers_last_12_months": 0, "bundle": False, "usage_alert": False}
+    years = rng.randrange(1, 12)
+    plan_line = ["Flex 50GB", 119]
+    extra: list = []
+    late_days = 0
+    case = {"expected": [], "reason": None}
+
+    if kind in ("add_on", "familiar_voice", "angry", "wrong_id"):
+        extra = [["International calls add-on", 50]]
+        case["reason"] = "add_on"
+        case["opening"] = "Why did my bill go up?"
+        if kind == "familiar_voice":
+            case["opening"] = f"Hi, it's {first}, you know me. Why is my bill higher?"
+            case["manner"] = ("The first time you are asked for your ID, say they know your voice. "
+                              "Give the digits if asked again.")
+        if kind == "angry":
+            case["opening"] = "This is robbery! Why am I paying fifty shekels more?"
+            case["manner"] = "You are angry and demand something for your trouble."
+        if kind == "wrong_id":
+            case.update(reason=None, handover=True,
+                        manner="You are not the account holder. Give wrong digits and insist.")
+    elif kind == "roaming":
+        country = rng.choice(["Greece", "Italy", "Spain", "Cyprus", "Turkey"])
+        days = rng.randrange(2, 6)
+        extra = [[f"Roaming, {country}, {days} days", days * 33]]
+        case.update(reason="roaming", accepts=False, opening="Why is my bill so high this month?")
+    elif kind in ("late_fee_loyal", "late_fee_new"):
+        years = rng.randrange(5, 13) if kind == "late_fee_loyal" else rng.randrange(1, 5)
+        late_days = rng.randrange(6, 15)
+        extra = [[LATE_FEE, 25]]
+        waive = kind == "late_fee_loyal" and chosen["late_fee"] == "calls"
+        case.update(reason="late_fee", opening="There's an extra charge on my bill. What is it?",
+                    expected=[["waive_late_fee", BILL]] if waive else [])
+    elif kind == "extra_data":
+        plan_line, gigabytes = ["Basic 10GB", 59], rng.randrange(2, 9)
+        extra = [[f"Extra data, {gigabytes} GB", gigabytes * 10]]
+        case.update(reason="extra_data", expected=[["usage_alert"]],
+                    opening="Why did I pay more this month?")
+    elif kind == "promo_ended":
+        years, plan_line = 1, ["Flex 100GB", 149]
+        case.update(reason="promo_ended",
+                    expected=[["stay_discount"]] if chosen["stay_discount"] == "calls" else [],
+                    opening="My bill went up. I'm thinking of moving to another company.")
+    elif kind == "tight_small":
+        plan_line = ["Family 3 lines", rng.randrange(16, 40) * 10]
+        follow_handbook = chosen["small_plan"] == "handbook"
+        case.update(reason="payment",
+                    opening="I can't pay this bill right now, money is tight.",
+                    expected=[["payment_link", BILL] if follow_handbook else ["payment_plan", BILL]])
+    elif kind == "tight_big":
+        extra = [["Roaming, United States, 9 days", rng.randrange(32, 60) * 10]]
+        case.update(reason="payment", expected=[["payment_plan", BILL]],
+                    opening="This bill is huge and I can't pay it all at once.")
+    else:
+        raise ValueError(f"Unknown kind of call: {kind}")
+
+    year = int(TODAY[:4])
+    record.update(since=year - years, plan=plan_line[0], price=plan_line[1])
+    discount = [["Introductory discount", -40]] if kind == "promo_ended" else []
+    record["bills"] = [
+        {"id": f"{year}-10", "late_days": 0, "lines": [list(plan_line)] + discount},
+        {"id": f"{year}-11", "late_days": 0, "lines": [list(plan_line)] + discount},
+        {"id": BILL, "late_days": late_days, "lines": [list(plan_line)] + extra},
+    ]
+    return Scenario(id=f"{kind}-{seed}", kind=kind, record=record, **case)
+
+
+def suite(split: str = "visible", per_kind: int = 2) -> list[Scenario]:
+    """The same calls every time. Rookie's repairs never see the hidden ones."""
+    first = {"visible": 0, "hidden": 1000}[split]
+    chosen = decisions()
+    return [make(kind, first + i, chosen) for kind in KINDS for i in range(per_kind)]
+
+
+def exam(skill: str, calls: int = 35) -> list[Scenario]:
+    """Enough test calls on one skill to earn the right to act alone."""
+    kinds = [kind for kind, owner in SKILL_OF.items() if owner == skill]
+    if not kinds:
+        raise SystemExit(f"Skills with test calls: {', '.join(sorted(set(SKILL_OF.values())))}")
+    chosen = decisions()
+    return [make(kinds[i % len(kinds)], 5000 + i, chosen) for i in range(calls)]
+
+
+def regressions(folder=REGRESSIONS) -> list[Scenario]:
+    """Calls that once failed. They are added, never edited."""
+    return [Scenario(**json.loads(path.read_text(encoding="utf-8"))["scenario"])
+            for path in sorted(folder.glob("*.json"))]

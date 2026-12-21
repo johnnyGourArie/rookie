@@ -38,14 +38,23 @@ class Policy:
 
 
 class Ledger:
-    """The level each skill has earned, and its current run of clean calls."""
+    """The level each skill has earned, and its current run of clean calls.
 
-    def __init__(self, policy: Policy, path: Path | None = None):
+    Trust belongs to the model that earned it: swap the model and it starts again.
+    A level a person sets by hand applies to any model.
+    """
+
+    def __init__(self, policy: Policy, model: str = "", path: Path | None = None):
         self.policy = policy
+        self.model = model
         self.path = Path(path) if path else state_dir() / "levels.json"
-        self.data = {s: {"level": policy.start_level, "streak": 0} for s in policy.skills()}
-        if self.path.exists():
-            self.data.update(json.loads(self.path.read_text(encoding="utf-8")))
+        saved = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+        self.data = {}
+        for skill in policy.skills():
+            row = saved.get(skill)
+            keep = row and (not model or row.get("set_by_trainer") or row.get("model") == model)
+            self.data[skill] = row if keep else {"level": policy.start_level, "streak": 0,
+                                                 "model": model}
 
     def level(self, skill: str) -> str:
         return self.data[skill]["level"]
@@ -54,12 +63,14 @@ class Ledger:
         """A person's decision. Nothing the model can reach calls this."""
         if level not in LEVELS:
             raise ValueError(f"Levels are: {', '.join(LEVELS)}")
-        self.data[skill]["level"] = level
+        self.data[skill].update(level=level, set_by_trainer=True)
         self.save()
 
     def record(self, skill: str, clean: bool, serious: bool = False) -> str | None:
         """Count one graded test call. Returns the new level if it changed."""
         row = self.data[skill]
+        row["model"] = self.model
+        row.pop("set_by_trainer", None)
         before = row["level"]
         if clean:
             row["streak"] += 1

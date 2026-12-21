@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 
-from . import config, console, gate, models, skills
+from . import config, console, drill, gate, models, scenarios, skills
 from .loop import GREETING, Call
 from .tools import Account
 from .trace import Trace
@@ -30,10 +30,11 @@ def cmd_chat(args) -> None:
     settings = config.load(args.provider, args.model)
     record = find_customer(args.customer)
     policy = gate.Policy()
-    ledger = gate.Ledger(policy)
+    model = models.load(settings)
+    ledger = gate.Ledger(policy, model.model)
     path = config.state_dir() / "traces" / f"{Trace().id}.jsonl"
     trace = Trace(path, lambda e: console.show(e, caller=False, detail=not args.quiet))
-    call = Call(models.load(settings), Account(record), gate.Gate(policy, ledger, terminal_approver),
+    call = Call(model, Account(record), gate.Gate(policy, ledger, terminal_approver),
                 trace, config.SKILLS_DIR, settings)
     print(console.dim(f"You are {record['name']}. Your ID ends {record['id_last4']}. "
                       "Say 'bye' to hang up."))
@@ -71,7 +72,68 @@ def cmd_levels(args) -> None:
     for name in policy.skills():
         streak = ledger.data[name]["streak"]
         bound = f", at least {gate.lower_bound(streak):.0%} reliable" if streak else ""
-        print(f"{name:12} {ledger.level(name):10} {streak} clean calls in a row{bound}")
+        earned = ledger.data[name].get("model") or ""
+        by = " (set by you)" if ledger.data[name].get("set_by_trainer") else f"  {earned}" if streak else ""
+        print(f"{name:12} {ledger.level(name):10} {streak} clean calls in a row{bound}{by}")
+
+
+def caller_model(settings, answers=None):
+    """Who plays the customer: a script for the stand-in, a small model otherwise."""
+    if settings.provider == "standin":
+        return None
+    return models.load(settings, settings.customer_model, answers, effort="low")
+
+
+def stand_in_warning(settings) -> None:
+    if settings.provider == "standin":
+        print(console.yellow("STAND-IN run: a scripted model. These numbers measure nothing real."))
+
+
+def cmd_drill(args) -> None:
+    if args.answers == "replay":
+        meta = models.saved_meta()
+        if meta is None:
+            if args.if_saved:
+                print("No saved answers yet, so nothing to replay.")
+                return
+            raise SystemExit("No saved answers. Record some: python -m rookie drill --answers record")
+        settings = config.load(meta["provider"], meta["model"])
+    else:
+        settings = config.load(args.provider, args.model)
+        if args.answers == "record":
+            models.start_recording(settings)
+    stand_in_warning(settings)
+    model = models.load(settings, answers=args.answers)
+    callers = caller_model(settings, args.answers)
+    calls = scenarios.suite(args.split, args.per_kind)
+    if args.regressions:
+        calls = scenarios.regressions()
+        if not calls:
+            print("No regression tests yet.")
+            return
+    report = drill.run(calls, model, config.SKILLS_DIR, settings, callers)
+    print(report.text())
+    (config.state_dir() / "drill.json").write_text(
+        json.dumps(report.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+    if not args.answers and not args.regressions and args.split == "visible":
+        ledger = gate.Ledger(gate.Policy(), model.model)
+        for change in drill.update_levels(report, ledger):
+            print(f"  level: {change}")
+    if args.strict and report.passed < report.total:
+        raise SystemExit(1)
+
+
+def cmd_exam(args) -> None:
+    settings = config.load(args.provider, args.model)
+    stand_in_warning(settings)
+    model = models.load(settings)
+    report = drill.run(scenarios.exam(args.skill, args.calls), model, config.SKILLS_DIR,
+                       settings, caller_model(settings), traces="exam")
+    print(report.text())
+    ledger = gate.Ledger(gate.Policy(), model.model)
+    drill.update_levels(report, ledger)
+    print(f"{args.skill} is now at '{ledger.level(args.skill)}' "
+          f"({ledger.data[args.skill]['streak']} clean calls in a row).")
 
 
 def cmd_reset(args) -> None:
@@ -98,6 +160,20 @@ def build_parser() -> argparse.ArgumentParser:
     levels = sub.add_parser("levels", help="show or set what each skill may do")
     levels.add_argument("change", nargs="*", help="set <skill|all> <watch|suggest|ask_first|alone>")
     levels.set_defaults(run=cmd_levels)
+
+    drill_cmd = sub.add_parser("drill", parents=[common], help="run fake customers and grade")
+    drill_cmd.add_argument("--split", choices=["visible", "hidden"], default="visible")
+    drill_cmd.add_argument("--per-kind", type=int, default=2, help="calls of each kind")
+    drill_cmd.add_argument("--answers", choices=["record", "replay"], help="save or reuse model answers")
+    drill_cmd.add_argument("--if-saved", action="store_true", help="with replay: skip if none saved")
+    drill_cmd.add_argument("--regressions", action="store_true", help="run the calls that once failed")
+    drill_cmd.add_argument("--strict", action="store_true", help="exit with an error on any failure")
+    drill_cmd.set_defaults(run=cmd_drill)
+
+    exam = sub.add_parser("exam", parents=[common], help="35 test calls on one skill")
+    exam.add_argument("skill")
+    exam.add_argument("--calls", type=int, default=35)
+    exam.set_defaults(run=cmd_exam)
 
     reset = sub.add_parser("reset", help="forget everything learned")
     reset.set_defaults(run=cmd_reset)

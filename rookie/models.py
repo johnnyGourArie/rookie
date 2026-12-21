@@ -141,8 +141,9 @@ class _AnthropicChat:
     def step(self) -> Reply:
         owner = self.owner
         started = time.monotonic()
+        extra = {"tools": self.tools} if self.tools else {}
         response = owner._call(lambda: owner.client.beta.messages.create(
-            model=owner.model, max_tokens=16000, system=self.system, tools=self.tools,
+            model=owner.model, max_tokens=16000, system=self.system, **extra,
             messages=self.messages, thinking={"type": "adaptive"},
             output_config={"effort": owner.effort}, cache_control={"type": "ephemeral"},
             **owner._safety()))
@@ -280,7 +281,8 @@ class SavedModel:
         if self.path.exists():
             for line in self.path.read_text(encoding="utf-8").splitlines():
                 row = json.loads(line)
-                self._answers[row["key"]] = row["value"]
+                if "key" in row:
+                    self._answers[row["key"]] = row["value"]
 
     @staticmethod
     def key(request) -> str:
@@ -343,16 +345,33 @@ class _SavedChat:
         return reply
 
 
-def load(settings, model: str | None = None, answers: str | None = None):
+def start_recording(settings, path: Path = SAVED_ANSWERS) -> None:
+    """Begin a fresh set of saved answers, noting which model gave them."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    meta = {"meta": {"provider": settings.provider, "model": settings.model}}
+    path.write_text(json.dumps(meta) + "\n", encoding="utf-8")
+
+
+def saved_meta(path: Path = SAVED_ANSWERS) -> dict | None:
+    if not path.exists():
+        return None
+    return json.loads(path.read_text(encoding="utf-8").splitlines()[0]).get("meta")
+
+
+def load(settings, model: str | None = None, answers: str | None = None,
+         effort: str | None = None):
     """The model named in the settings. answers: None, "record" or "replay"."""
     if answers == "replay":
-        return SavedModel(SAVED_ANSWERS)
+        saved = SavedModel(SAVED_ANSWERS)
+        saved.model = model or settings.model
+        return saved
     name = model or settings.model
+    effort = effort or settings.effort
     if settings.provider == "standin":
         from .standin import StandInModel
         inner = StandInModel()
     elif settings.provider == "openai":
-        inner = OpenAIModel(name, settings.effort)
+        inner = OpenAIModel(name, effort)
     else:
-        inner = AnthropicModel(name, settings.effort)
+        inner = AnthropicModel(name, effort)
     return SavedModel(SAVED_ANSWERS, inner) if answers == "record" else inner
