@@ -18,6 +18,7 @@ import os
 import re
 import threading
 import time
+import urllib.request
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -29,6 +30,7 @@ TOO_FAST = ("This account may not send so many requests at once. Put ROOKIE_WORK
             "wait a minute and try again.")
 SAVED_ANSWERS = ROOT / "tests" / "saved_answers.jsonl"
 OLLAMA = "http://localhost:11434/v1"
+ROOM = 16_384       # tokens a model at home has to read: the handbook and 60 calls are 7,000, and then it answers
 
 
 class ModelError(Exception):
@@ -326,6 +328,8 @@ class LocalModel(OpenAIModel):
     It answers without thinking first, even after the long read: thinking took three times as long.
     ROOKIE_EFFORT=medium switches it on for everything."""
 
+    roomy: set = set()      # servers that can read enough, so each is asked once
+
     def _connect(self):
         self.url = os.environ.get("ROOKIE_LOCAL_URL") or OLLAMA
         return self.sdk.OpenAI(base_url=self.url, api_key="none", max_retries=0, timeout=3600)
@@ -341,15 +345,37 @@ class LocalModel(OpenAIModel):
         except self.sdk.OpenAIError as error:
             raise ModelError(f"The model server on this computer said: {error}")
 
+    def _check_room(self) -> None:
+        """Ollama cuts a text that is over its limit, 4096 tokens on most computers, and says nothing.
+        It does tell its limit, once the model is loaded. Other servers don't know these two questions."""
+        if (self.url, self.model) in self.roomy:
+            return
+        home, room = self.url.rstrip("/").removesuffix("/v1"), []
+        try:
+            load = urllib.request.Request(home + "/api/generate", json.dumps({"model": self.model}).encode(),
+                                          {"Content-Type": "application/json"})
+            urllib.request.urlopen(load, timeout=600).close()
+            with urllib.request.urlopen(home + "/api/ps", timeout=10) as answer:
+                room = [m["context_length"] for m in json.load(answer)["models"]
+                        if m["name"].removesuffix(":latest") == self.model.removesuffix(":latest")]
+        except (OSError, ValueError, LookupError, TypeError):
+            pass
+        if room and room[0] < ROOM:
+            raise ModelError(f"Ollama is set to read only {room[0]} tokens at a time, and Rookie's texts are longer. "
+                             "In the Ollama app, set the context length to 32k. Or start it like this:  "
+                             "OLLAMA_CONTEXT_LENGTH=32768 ollama serve")
+        self.roomy.add((self.url, self.model))
+
     def _ask(self, messages: list, longest: int, **extra):
         """Returns (reply, the message to keep in the conversation)."""
+        self._check_room()
         started = time.monotonic()
         response = self._call(lambda: self.client.chat.completions.create(
             model=self.model, messages=messages, max_tokens=longest,
             reasoning_effort="none" if self.effort == "low" else self.effort, **extra))
         reply = _read_local(response)
         reply.seconds = time.monotonic() - started
-        # Ollama cuts a text that is over its limit, 4096 tokens on most computers, and says nothing.
+        # A server that didn't tell its limit may still have cut the text.
         letters, read = sum(len(m.get("content") or "") for m in messages), response.usage.prompt_tokens
         if letters > read * (4.5 if read % 1024 == 0 else 7):       # English has about four letters to a token
             raise ModelError("The model server read only part of the text. Give it more room, for example:  "

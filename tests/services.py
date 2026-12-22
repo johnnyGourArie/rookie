@@ -111,6 +111,7 @@ class Services(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.asked = []         # (path, headers, body) of every request
         self.answers = []       # what the model says next. When it runs out: a short goodbye.
+        self.room = None        # how many tokens the model at home reads, if it is Ollama
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -126,9 +127,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def do_GET(self):
+        loaded = {"models": [{"name": "qwen3.5:9b", "context_length": self.server.room}]}
+        self.reply(loaded, status=200 if self.server.room and self.path == "/api/ps" else 404)
+
     def do_POST(self):
         raw = self.rfile.read(int(self.headers["Content-Length"]))
         path = self.path.split("?")[0]
+        if path == "/api/generate":
+            return self.reply({}, status=200 if self.server.room else 404)
         try:
             body = json.loads(raw)
         except ValueError:
@@ -187,6 +194,7 @@ class ServiceTest(RepoTest):
                                       GOOGLE_GEMINI_BASE_URL=url, NO_PROXY="127.0.0.1", no_proxy="127.0.0.1"),
                       mock.patch.object(elevenlabs.client, "ElevenLabs", functools.partial(real, base_url=url)),
                       mock.patch.object(models, "BUDGET", trace.Budget()),
+                      mock.patch.object(models.LocalModel, "roomy", set()),
                       mock.patch.object(config, "load_dotenv", lambda: None),
                       mock.patch.object(config, "ROOT", self.root),
                       mock.patch.object(config, "SKILLS_DIR", self.root / "skills")):
@@ -392,6 +400,16 @@ class AtHome(ServiceTest):
                 self.answer(*map(at_home, STUDY))
                 shadow.learn(models.load(config.load("local")))
                 self.assertEqual(self.asked(-1)["reasoning_effort"], sent)
+
+    def test_ollama_with_its_short_default_is_noticed_before_the_first_question(self):
+        self.answer()
+        self.service.room = 4096
+        with self.assertRaisesRegex(models.ModelError, "only 4096 tokens.*OLLAMA_CONTEXT_LENGTH"):
+            check.calls(self.settings)
+        self.assertEqual(self.service.asked, [])
+        self.service.room = 32768
+        self.answer(at_home('{"ready": true}'), at_home("", (1, "open_skill", {"name": "billing"})))
+        self.assertEqual(check.calls(self.settings), "qwen3.5:9b answered")
 
     def test_a_server_that_reads_only_the_end_is_noticed(self):
         for tokens in (4096, 2047):         # cut to its limit, or to half of it

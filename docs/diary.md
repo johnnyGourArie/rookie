@@ -109,4 +109,5 @@ Around it:
 
 - **It called itself "Rocky"** in the English line under its Hebrew greeting. The greeting is always the same sentence, so now its translation is too.
 - **It waited to be asked.** After the reading, the page only rang when somebody pressed a button. An agent with a question should call. Now it does.
+- **"Ready" was wrong.** The measured runs used another program for the same model, so I tried the real Ollama last. A whole call went well. But on most computers Ollama reads only 4,096 tokens unless you change a setting. It cut the handbook and the 60 calls to a third without a word, and Rookie's own check still said "ready". Rookie would only have noticed after a long answer to a text it hadn't read. Now it asks Ollama for its limit first, and says within seconds which setting to change.
 - **Hebrew took three takes.** The first call had a wrong word, "board" for "customer". The second had a wrong number. The third was right from start to end, and it is the one in the README's picture.

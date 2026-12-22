@@ -66,7 +66,7 @@ To use OpenAI instead, `pip install openai`, put `ROOKIE_PROVIDER=openai` and `O
 OLLAMA_CONTEXT_LENGTH=32768 ollama serve     # leave it running. In the Ollama app it is a slider: settings, context length
 ollama pull qwen3.5:9b                       # in a second window
 pip install openai                           # the package only: no account
-python3 -m rookie check --provider local
+python3 -m rookie check --provider local     # also tells you if the context length is still too short
 python3 -m rookie train --provider local
 ```
 
