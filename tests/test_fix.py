@@ -1,21 +1,13 @@
 """Self-repair on a throwaway git repository, with the scripted model."""
 import json
-import shutil
-import subprocess
-import tempfile
 import unittest
-from pathlib import Path
-from unittest import mock
 
-from rookie import config, drill, fix, guard, models, shadow
+from rookie import config, drill, fix, guard, models, pulls, shadow
 from rookie.config import state_dir
 from rookie.scenarios import regressions, suite
 from rookie.standin import StandInModel
 
-
-def git(root, *args):
-    return subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *args],
-                          check=True, capture_output=True, text=True).stdout
+from .helpers import RepoTest, git
 
 
 class CancelsEverything(StandInModel):
@@ -27,17 +19,9 @@ class CancelsEverything(StandInModel):
         return data, models.Reply(model=self.model)
 
 
-class SelfRepair(unittest.TestCase):
+class SelfRepair(RepoTest):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.root, True)
-        shutil.copytree(config.DAY_ONE_DIR, self.root / "skills")
-        (self.root / "tests" / "regressions").mkdir(parents=True)
-        (self.root / "tests" / "regressions" / ".gitkeep").touch()
-        git(self.root, "init", "-q", "-b", "main")
-        git(self.root, "add", "-A")
-        git(self.root, "commit", "-q", "-m", "day one")
-        self.settings = config.load("standin")
+        super().setUp()
         self.model = StandInModel()
 
     def failed_test_call(self):
@@ -46,7 +30,7 @@ class SelfRepair(unittest.TestCase):
         return fix.from_drill(report.to_dict(), state_dir() / "traces" / "fix-test", root=self.root)
 
     def test_mistake_to_test_to_branch_to_approval(self):
-        fix.check_clean(self.root)
+        pulls.check_ready(self.root)
         case = self.failed_test_call()
         result = fix.repair(case, self.settings, self.model, None, root=self.root)
         self.assertTrue(result.ok, result.check and result.check.failure)
@@ -54,14 +38,14 @@ class SelfRepair(unittest.TestCase):
         self.assertEqual((before["visible test calls"], after["visible test calls"]),
                          ((16, 22), (18, 22)))
 
-        record = fix.publish(result, root=self.root)
+        record = pulls.publish(result, root=self.root)
         self.assertNotIn("mistake", (self.root / "skills" / "late-fees.md").read_text())
         changed = git(self.root, "diff", "--name-only", "main", record["branch"]).split()
         self.assertEqual(sorted(changed), ["skills/late-fees.md", "tests/regressions/R%s.json"
                                            % case.scenario.id[1:], "tests/saved_answers.jsonl"])
         self.assertEqual(guard.check("main", record["branch"], self.root), [])
 
-        fix.approve(record["id"], root=self.root)
+        pulls.approve(record["id"], root=self.root)
         self.assertIn(f"[mistake {record['id']}]", (self.root / "skills" / "late-fees.md").read_text())
         # What CI does: every past mistake again, from the saved answers, with no model.
         replay = models.SavedModel(self.root / "tests" / "saved_answers.jsonl")
@@ -83,24 +67,10 @@ class SelfRepair(unittest.TestCase):
         self.assertIn("broke late_fee_new", result.check.failure)
         self.assertEqual(git(self.root, "status", "--porcelain"), "")
 
-    def test_a_pull_request_needs_a_pushed_main(self):
-        with mock.patch.object(fix.shutil, "which", return_value="/usr/bin/gh"):
-            with self.assertRaisesRegex(fix.FixError, "on GitHub first"):
-                fix.check_clean(self.root, pr=True)
-            remote = Path(tempfile.mkdtemp())
-            self.addCleanup(shutil.rmtree, remote, True)
-            git(remote, "init", "-q", "--bare")
-            git(self.root, "remote", "add", "origin", str(remote))
-            git(self.root, "push", "-q", "-u", "origin", "main")
-            fix.check_clean(self.root, pr=True)
-            git(self.root, "commit", "-q", "--allow-empty", "-m", "not pushed")
-            with self.assertRaisesRegex(fix.FixError, "Push main first"):
-                fix.check_clean(self.root, pr=True)
-
     def test_uncommitted_skills_are_refused(self):
         (self.root / "skills" / "credits.md").write_text("changed", encoding="utf-8")
         with self.assertRaises(fix.FixError):
-            fix.check_clean(self.root)
+            pulls.check_ready(self.root)
 
     def test_identity_rules_cannot_be_removed(self):
         proposal = {"skill": "identity", "add_rules": [], "why": "",

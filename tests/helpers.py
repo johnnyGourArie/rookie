@@ -1,4 +1,11 @@
 import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
 
 from rookie import config
 from rookie.models import Reply, ToolCall
@@ -34,3 +41,30 @@ class Script:
 def use(*calls):
     return Reply(tool_calls=[ToolCall(f"c{i}", name, args) for i, (name, args) in enumerate(calls)],
                  stop="tools", model="stand-in")
+
+
+def git(root, *args):
+    return subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                          check=True, capture_output=True, text=True, encoding="utf-8").stdout
+
+
+class RepoTest(unittest.TestCase):
+    """A throwaway git repository with day-one skills, and an empty state folder."""
+
+    def folder(self) -> Path:
+        path = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, path, True)
+        return path
+
+    def setUp(self):
+        patch = mock.patch.dict(os.environ, ROOKIE_STATE=str(self.folder()))
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.root = self.folder()
+        shutil.copytree(config.DAY_ONE_DIR, self.root / "skills")
+        (self.root / "tests" / "regressions").mkdir(parents=True)
+        (self.root / "tests" / "regressions" / ".gitkeep").touch()
+        git(self.root, "init", "-q", "-b", "main")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "day one")
+        self.settings = config.load("standin")

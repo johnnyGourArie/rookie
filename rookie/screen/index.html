@@ -200,10 +200,16 @@
         <span><i class="same"></i>failed before too</span><span><i class="no"></i>broken by this change</span>
       </div>
       <div id="verdict"></div>
+      <p id="again" class="row" hidden></p>
     </div>
     <div class="card">
-      <h2>Waiting for your approval</h2>
-      <p><button class="main" id="approve">Approve</button> <span id="pr-link" class="small"></span></p>
+      <h2>Waiting for your answer</h2>
+      <form class="row" id="answer-fix">
+        <button type="button" class="main" id="approve">Approve</button>
+        <input id="why-not" dir="auto" style="flex:1; min-width:120px" placeholder="Or say why not" autocomplete="off">
+        <button id="reject">Reject</button>
+      </form>
+      <p><a id="pr-link" class="small" target="_blank" rel="noopener"></a></p>
       <pre id="pr-body" dir="auto"></pre>
     </div>
   </div>
@@ -495,8 +501,16 @@ function square(id) {
 }
 function clearRepair() {
   for (const id of ["steps", "diff", "squares", "verdict"]) $(id).replaceChildren();
-  $("key").hidden = true;
+  $("key").hidden = $("again").hidden = true;
   squares.clear();
+}
+// A serious mistake lowers a skill's level. After the fix, only the trainer can raise it again.
+function offerTrust(skill, level) {
+  if (!["watch", "suggest"].includes(level)) return;
+  const yes = el("button", "", "Let it ask me first again");
+  yes.onclick = () => send("/level", {skill, level: "ask_first"}).then(() => { $("again").hidden = true; refresh(); });
+  $("again").replaceChildren(el("span", "", `${skill} is at '${level}', so Rookie cannot act on it.`), yes);
+  $("again").hidden = false;
 }
 function onFix(e) {
   const verdict = (text, cls) => $("verdict").append(el("div", cls, text));
@@ -525,17 +539,23 @@ function onFix(e) {
     verdict("Proved and ready for approval on " + (e.url || "branch " + e.branch), "plus");
     showWaiting({text: e.body, url: e.url, branch: e.branch});
   }
+  if (e.step === "github") {
+    if (!$("on-github")) { verdict("", "quiet"); $("verdict").lastChild.id = "on-github"; }
+    $("on-github").textContent = `Waiting for the tests on GitHub: ${e.done} of ${e.total} done`;
+  }
   if (e.step === "approved") {
     approvedAt = Date.now();
     verdict(`Approved. Failed call to approved fix: ${e.waited}.`, "plus");
-    showWaiting(null);
-    refresh();
+    offerTrust(e.skill, e.level);
   }
+  if (e.step === "turned_down") verdict("Rejected, so nothing changed. Rookie can try again.", "minus");
 }
 function showWaiting(record) {
-  $("approve").disabled = !record;
+  $("approve").disabled = $("reject").disabled = !record;
   $("pr-body").textContent = record ? record.text : "Nothing is waiting.";
-  $("pr-link").textContent = record ? (record.url || "branch " + record.branch) : "";
+  $("pr-link").textContent = record ? (record.url || (record.branch ? "branch " + record.branch : "")) : "";
+  $("pr-link").removeAttribute("href");
+  if (record && /^https:\/\/github\.com\//.test(record.url || "")) $("pr-link").href = record.url;
 }
 
 /* ---------- chart ---------- */
@@ -578,7 +598,7 @@ async function refresh() {
     approvedAt = null;
     $("problems").replaceChildren(...S.mistake.problems.map((p) => el("li", "", p)));
   }
-  $("run-fix").disabled = !S.mistake;
+  $("run-fix").disabled = !S.mistake || !!S.waiting;
   showWaiting(S.waiting);
   $("commit").disabled = !S.uncommitted;
   showChart();
@@ -638,7 +658,12 @@ $("run-fix").onclick = () => {
   $("run-fix").disabled = true;
   send("/fix", {pr: $("open-pr").checked}).then(refresh);
 };
-$("approve").onclick = () => { $("approve").disabled = true; send("/approve").then(refresh); };
+$("approve").onclick = () => { $("approve").disabled = $("reject").disabled = true; send("/approve").then(refresh); };
+$("answer-fix").onsubmit = (e) => {
+  e.preventDefault();
+  $("approve").disabled = $("reject").disabled = true;
+  send("/reject", {why: $("why-not").value}).then(() => { $("why-not").value = ""; refresh(); });
+};
 for (const [id, allow] of [["allow", true], ["deny", false]]) {
   $(id).onclick = () => { $("approval").hidden = true; send("/approval", {id: approvalId, allow}); };
 }

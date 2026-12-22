@@ -1,16 +1,13 @@
-"""Turns a failed call into a test, edits one skill, reruns everything, and asks
-a person to approve the change.
+"""Turns a failed call into a test, changes one skill, and proves the change by
+running that call and every other test call again.
 
-This code writes only one skill file, one new test and the saved answers, on a
-branch of its own. rookie/guard.py checks the same thing again before a merge.
+It works on a copy. rookie/pulls.py asks a person before anything is kept.
 """
 from __future__ import annotations
 
 import hashlib
 import json
-import os
 import shutil
-import subprocess
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -18,7 +15,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import drill, guard
+from . import drill
 from . import skills as skill_files
 from .config import ROOT, WORLD_DIR, state_dir
 from .gate import Ledger, Policy
@@ -378,130 +375,7 @@ def repair(case: Case, settings, model, callers, root: Path = ROOT, attempts: in
     return result
 
 
-# ------------------------------------------------------------- the pull request
-
-def _run(command: list, cwd: Path) -> str:
-    done = subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8")
-    if done.returncode:
-        raise FixError(f"{' '.join(command[:3])} failed: {done.stderr.strip() or done.stdout.strip()}")
-    return done.stdout.strip()
-
-
-def _git(root: Path, *args) -> str:
-    return _run(["git", *args], root)
-
-
-def identity(root: Path) -> list:
-    """Git needs an author. Use the machine's, or Rookie's if it has none."""
-    done = subprocess.run(["git", "config", "user.email"], cwd=root, capture_output=True)
-    return [] if done.stdout.strip() else ["-c", "user.name=Rookie", "-c", "user.email=rookie@localhost"]
-
-
-def check_clean(root: Path = ROOT, pr: bool = False) -> None:
-    """A fix is a change to what is committed, so what Rookie knows has to be committed.
-
-    Checked before the repair starts, so no model time is spent on a fix that cannot be sent.
-    """
-    try:
-        _git(root, "rev-parse", "--verify", "HEAD")
-    except (FixError, FileNotFoundError):
-        raise FixError("Fixes are pull requests, so this needs a git repository with a commit.")
-    if _git(root, "status", "--porcelain", "--", "skills", "tests"):
-        raise FixError("There are uncommitted changes. Commit what Rookie learned first:\n"
-                       "  git add skills tests && git commit -m 'What Rookie knows now'")
-    if pr:
-        if not shutil.which("gh"):
-            raise FixError("A pull request needs the GitHub CLI: https://cli.github.com")
-        base = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
-        try:
-            ahead = _git(root, "rev-list", "--count", f"origin/{base}..{base}")
-        except FixError:
-            raise FixError(f"Put the repository on GitHub first: git push -u origin {base}")
-        if ahead != "0":
-            raise FixError(f"Push {base} first (git push), so the pull request shows only the fix.")
-
-
-def learned(root: Path = ROOT) -> bool:
-    """Is there something new in skills/ that is not committed yet?"""
-    try:
-        return bool(_git(root, "status", "--porcelain", "--", "skills"))
-    except (FixError, FileNotFoundError):
-        return False
-
-
-def commit_learning(root: Path = ROOT) -> None:
-    _git(root, "add", "skills")
-    _git(root, *identity(root), "commit", "-q", "-m",
-         "Rookie learns from the calls and the trainer", "--", "skills")
-
-
-def pull_request_text(result: Repair) -> str:
-    case, check = result.case, result.check
-    lines = [f"**What went wrong** ({case.origin})", ""]
-    lines += [f"- {p}" for p in case.problems]
-    if case.note:
-        lines += ["", f"Trainer's note: {case.note}"]
-    lines += ["", f"**The change**, in `skills/{result.proposal['skill']}.md` only", "", "```diff"]
-    lines += [f"-{r.line()[1:]}" for r in result.removed] + [f"+{r.line()[1:]}" for r in result.added]
-    lines += ["```", "", result.proposal["why"], "", "**Test calls passed**", "",
-              "| | before | after |", "|---|---|---|",
-              f"| the failed call | {'no' if check.reproduced else 'yes on replay'} | yes |"]
-    for group, (passed, total) in check.after.items():
-        lines.append(f"| {group} | {check.before[group][0]}/{total} | {passed}/{total} |")
-    lines += ["", "**The call**", "", "```", *transcript_lines(case), "```", "",
-              f"Model: {result.model}. Proposed and tested in {result.seconds:.0f}s, "
-              f"attempt {result.attempts}."]
-    return "\n".join(lines) + "\n"
-
-
-def transcript_lines(case: Case) -> list[str]:
-    return [line for line in case.transcript if not line.startswith("(")]
-
-
-def publish(result: Repair, root: Path = ROOT, open_pr: bool = False) -> dict:
-    """Commit the change on its own branch; push it and open a pull request if asked."""
-    case, skill, rid = result.case, result.proposal["skill"], result.case.scenario.id
-    base = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
-    branch = f"rookie/fix-{rid}"
-    if _git(root, "branch", "--list", branch):
-        branch += f"-{int(time.time())}"
-    tree = result.work / "tree"
-    _git(root, "worktree", "add", "-q", "-b", branch, str(tree), "HEAD")
-    try:
-        shutil.copy(result.work / "skills" / f"{skill}.md", tree / "skills" / f"{skill}.md")
-        tests = tree / "tests" / "regressions"
-        tests.mkdir(parents=True, exist_ok=True)
-        (tests / f"{rid}.json").write_text(test_file(result), encoding="utf-8")
-        shutil.copy(result.work / "answers.jsonl", tree / "tests" / "saved_answers.jsonl")
-        _git(tree, "add", "skills", "tests")
-        title = f"Rookie fixes mistake {rid} in {skill}"
-        _git(tree, *identity(tree), "commit", "-q", "-m", f"{title}\n\n{result.proposal['why']}")
-    finally:
-        _git(root, "worktree", "remove", "--force", str(tree))
-    problems = guard.check(base, branch, root)
-    if problems:
-        raise FixError("The change touches more than it may: " + "; ".join(problems))
-
-    folder = state_dir() / "pr"
-    folder.mkdir(exist_ok=True)
-    body = folder / f"{rid}.md"
-    body.write_text(pull_request_text(result), encoding="utf-8")
-    record = {"id": rid, "title": title, "branch": branch, "base": base, "skill": skill, "url": None,
-              "failed_at": case.failed_at, "proposed_at": time.time(), "approved_at": None,
-              "body": str(body)}
-    _save_record(record)
-    if open_pr:
-        _git(root, "push", "-q", "-u", "origin", branch)
-        record["url"] = _run(["gh", "pr", "create", "--head", branch, "--base", base,
-                              "--title", title, "--body-file", str(body)], root).splitlines()[-1]
-        _save_record(record)
-    return record
-
-
-def _save_record(record: dict) -> None:
-    (state_dir() / "pr" / f"{record['id']}.json").write_text(
-        json.dumps(record, indent=2), encoding="utf-8")
-
+# ------------------------------------------------------------- what is kept
 
 def test_file(result: Repair) -> str:
     """The new test, with the change it proved, so that studying again keeps the change."""
@@ -519,49 +393,3 @@ def apply_here(result: Repair, root: Path) -> None:
     tests = root / "tests" / "regressions"
     tests.mkdir(parents=True, exist_ok=True)
     (tests / f"{rid}.json").write_text(test_file(result), encoding="utf-8")
-
-
-def pending() -> list[dict]:
-    found = [json.loads(p.read_text(encoding="utf-8")) for p in (state_dir() / "pr").glob("R*.json")]
-    return sorted((r for r in found if not r["approved_at"]), key=lambda r: r["proposed_at"])
-
-
-def approve(rid: str | None = None, root: Path = ROOT) -> dict:
-    """The trainer's yes. Merges the branch (on GitHub if there is a pull request)."""
-    waiting = [r for r in pending() if rid in (None, r["id"])]
-    if not waiting:
-        raise FixError("No fix is waiting for approval.")
-    record = waiting[-1]
-    current = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
-    if current != record["base"]:
-        raise FixError(f"Switch to {record['base']} first (you are on {current}).")
-    if record["url"]:
-        state = _run(["gh", "pr", "view", record["url"], "--json", "state", "-q", ".state"], root)
-        if state == "OPEN":
-            _run(["gh", "pr", "merge", record["url"], "--merge"], root)
-        elif state != "MERGED":
-            raise FixError(f"The pull request is {state.lower()}.")
-        _git(root, "pull", "-q", "--ff-only")
-    else:
-        problems = guard.check("HEAD", record["branch"], root)
-        if problems:
-            raise FixError("Not merging: " + "; ".join(problems))
-        try:
-            _git(root, *identity(root), "merge", "-q", "--no-ff", "-m", f"Approve fix {record['id']}",
-                 record["branch"])
-        except FixError:
-            subprocess.run(["git", "merge", "--abort"], cwd=root, capture_output=True)
-            raise
-        _git(root, "branch", "-q", "-d", record["branch"])
-    record["approved_at"] = time.time()
-    _save_record(record)
-    ledger = Ledger(Policy())
-    if record["skill"] in ledger.data:          # the rules changed, so the clean run starts over
-        ledger.data[record["skill"]]["streak"] = 0
-        ledger.save()
-    return record
-
-
-def waiting_time(record: dict) -> str:
-    seconds = int(record["approved_at"] - record["failed_at"])
-    return f"{seconds // 60}m{seconds % 60:02d}s"

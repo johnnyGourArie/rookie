@@ -10,8 +10,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import (ask, chart, config, console, drill, fix, gate, models, replay, scenarios, shadow,
-               skills, voice)
+from . import (ask, chart, config, console, drill, fix, gate, models, pulls, replay, scenarios,
+               shadow, skills, voice)
 from .loop import GREETING, Call
 from .tools import REASONS, Account, total
 from .trace import BUDGET, Trace
@@ -128,6 +128,8 @@ def show_progress(kind: str, **data) -> None:
                   flush=True)
     elif kind == "rejected":
         print(console.red(f"  Not good enough: {data['why']}"))
+    elif kind == "github" and sys.stdout.isatty():
+        print(f"\r  waiting for the tests on GitHub: {data['done']}/{data['total']} done", end="", flush=True)
 
 
 def pick_case(args) -> fix.Case:
@@ -144,7 +146,7 @@ def pick_case(args) -> fix.Case:
 
 
 def cmd_fix(args) -> None:
-    fix.check_clean(pr=args.pr)
+    pulls.check_ready(pr=args.pr)
     case = pick_case(args)
     settings = config.load(args.provider, args.model)
     stand_in_warning(settings)
@@ -153,27 +155,34 @@ def cmd_fix(args) -> None:
     result = fix.repair(case, settings, model, caller_model(settings), progress=show_progress)
     if not result.ok:
         raise SystemExit(f"\nNo safe fix after {result.attempts} attempts. Nothing was changed.")
-    record = fix.publish(result, open_pr=args.pr)
-    (config.state_dir() / "mistake.json").unlink(missing_ok=True)
-    print("\n" + Path(record["body"]).read_text(encoding="utf-8"))
+    record = pulls.publish(result, open_pr=args.pr)
+    print("\n" + pulls.text(result))
     where = record["url"] or f"branch {record['branch']} (not pushed)"
-    print(f"Waiting for your approval: {where}\n  python -m rookie approve")
+    print(f"Waiting for your answer: {where}\n"
+          '  python -m rookie approve\n  python -m rookie reject --why "..."')
 
 
 def cmd_approve(args) -> None:
-    record = fix.approve(args.id)
-    print(f"Approved {record['id']}: merged into {record['base']}. "
-          f"Failed call to approved fix: {fix.waiting_time(record)}.")
+    record = pulls.approve(args.id, progress=show_progress)
+    print(f"\nApproved {record['id']}: merged into {record['base']}. "
+          f"Failed call to approved fix: {pulls.waiting_time(record)}.")
+
+
+def cmd_reject(args) -> None:
+    record = pulls.reject(args.id, args.why)
+    print(f"Rejected {record['id']}. Nothing was changed.")
+    if fix.saved_mistake():
+        print("The mistake is still recorded. To let Rookie try again: python -m rookie fix")
 
 
 def offer_commit(ask_first: bool) -> None:
     """Fixes are changes to what is committed, so offer to commit what was learned."""
     later = "Commit it before the first fix: git add skills && git commit -m 'What Rookie knows now'"
-    if not fix.learned():
+    if not pulls.learned():
         return
     if ask_first and ask_line("Commit what Rookie learned to git? [Y/n] ", "y").lower().startswith("y"):
         try:
-            fix.commit_learning()
+            pulls.commit_learning()
             later = "Committed."
         except fix.FixError as error:
             later = f"{error}"
@@ -402,7 +411,7 @@ def repair_here(settings, model, root: Path) -> None:
     if not result.ok:
         print(f"No safe fix after {result.attempts} attempts. Nothing was changed.")
         return
-    print("\n" + fix.pull_request_text(result))
+    print("\n" + pulls.text(result))
     if not ask_line(console.bold("Approve this change? [y/N] ")).lower().startswith("y"):
         return
     fix.apply_here(result, root)
@@ -508,9 +517,14 @@ def build_parser() -> argparse.ArgumentParser:
     fix_cmd.add_argument("--pr", action="store_true", help="push the branch and open a pull request")
     fix_cmd.set_defaults(run=cmd_fix)
 
-    approve = sub.add_parser("approve", help="merge the fix that is waiting")
+    approve = sub.add_parser("approve", help="yes to the fix that is waiting: merge it")
     approve.add_argument("id", nargs="?")
     approve.set_defaults(run=cmd_approve)
+
+    reject = sub.add_parser("reject", help="no to the fix that is waiting")
+    reject.add_argument("id", nargs="?")
+    reject.add_argument("--why", default="", help="Rookie reads this before it tries again")
+    reject.set_defaults(run=cmd_reject)
 
     screen = sub.add_parser("screen", parents=[common], help="the page the video shows: calls, voice")
     screen.add_argument("--port", type=int, default=8321)

@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from .. import ask, config, console, fix, gate, models, shadow, voice
+from .. import ask, config, console, fix, gate, models, pulls, shadow, voice
 from ..loop import GREETING, Call
 from ..tools import REASONS, Account, total
 from ..trace import Trace
@@ -97,7 +97,7 @@ class Screen:
         policy = gate.Policy()
         ledger = gate.Ledger(policy, self.settings.model)
         findings, mistake = saved("findings.json", []), saved("mistake.json")
-        waiting = fix.pending()[-1:] or [None]
+        waiting = pulls.pending()[-1:] or [None]
         if waiting[0]:
             waiting[0]["text"] = Path(waiting[0]["body"]).read_text(encoding="utf-8")
         return {
@@ -110,7 +110,7 @@ class Screen:
             "chosen": chosen(findings),
             "answers": saved("answers.json", []),
             "mistake": mistake and {k: mistake[k] for k in ("problems", "origin", "note", "failed_at")},
-            "waiting": waiting[0], "uncommitted": fix.learned(), "chart": self.chart() is not None,
+            "waiting": waiting[0], "uncommitted": pulls.learned(), "chart": self.chart() is not None,
         }
 
     def chart(self) -> Path | None:
@@ -221,7 +221,7 @@ class Screen:
     # ------------------------------------------------------------ repair
 
     def repair(self, open_pr: bool) -> None:
-        fix.check_clean(pr=open_pr)
+        pulls.check_ready(pr=open_pr)
         case = fix.saved_mistake()
         if case is None:
             raise Refused("No mistake is waiting to be fixed.")
@@ -233,14 +233,22 @@ class Screen:
         if not result.ok:
             self.publish("fix", step="failed", attempts=result.attempts)
             return
-        record = fix.publish(result, open_pr=open_pr)
-        (config.state_dir() / "mistake.json").unlink(missing_ok=True)
+        record = pulls.publish(result, open_pr=open_pr)
         self.publish("fix", step="published", branch=record["branch"], url=record["url"],
-                     body=Path(record["body"]).read_text(encoding="utf-8"))
+                     body=pulls.text(result))
 
     def approve(self) -> None:
-        record = fix.approve()
-        self.publish("fix", step="approved", id=record["id"], waited=fix.waiting_time(record))
+        record = pulls.approve(progress=lambda step, **data: self.publish("fix", step=step, **data))
+        self.publish("fix", step="approved", waited=pulls.waiting_time(record),
+                     **self.trust(record["skill"]))
+
+    def trust(self, skill: str) -> dict:
+        ledger = gate.Ledger(gate.Policy(), self.settings.model)
+        return {"skill": skill, "level": ledger.level(skill) if skill in ledger.data else None}
+
+    def reject(self, why: str) -> None:
+        pulls.reject(why=why)
+        self.publish("fix", step="turned_down")
 
     # ------------------------------------------------------------ requests
 
@@ -273,11 +281,13 @@ class Screen:
         elif path == "/answer":
             self.answer(str(data.get("choice", "")), str(data.get("text", "")))
         elif path == "/commit":
-            fix.commit_learning()
+            pulls.commit_learning()
         elif path == "/fix":
             self.repair(data.get("pr") is True)
         elif path == "/approve":
             self.approve()
+        elif path == "/reject":
+            self.reject(str(data.get("why", "")).strip())
         else:
             raise Refused("No such thing.")
         return {}
