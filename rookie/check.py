@@ -37,7 +37,7 @@ def talking(settings) -> str:
 
 
 def run(settings) -> bool:
-    """One line for each part. Only calls are needed; the others are extras."""
+    """One line for each part, and what to do about the ones that are not ready."""
     found = {}
     for name, part in (("Calls", calls), ("Pull requests", pull_requests), ("Talking", talking)):
         try:
@@ -46,4 +46,5 @@ def run(settings) -> bool:
             told, found[name] = str(error), False
         mark = console.green("ready  ") if found[name] else console.yellow("not yet")
         print(f"  {name:14} {mark}  " + told.replace("\n", "\n" + " " * 26))
+    print(console.dim("  Only calls are needed. The others are for `fix --pr` and for talking on the screen."))
     return found["Calls"]

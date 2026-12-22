@@ -18,7 +18,7 @@ class SetUp(GitHubTest):
     def test_everything_in_place(self):
         with mock.patch.multiple(voice, speak=lambda word: (b"sound", "audio/wav"), voices=lambda: ["gemini"],
                                  ears=lambda: ["openai"], transcribe=lambda *a: "שלום."):
-            calls, pull_requests, talking = self.lines()
+            calls, pull_requests, talking, _ = self.lines()
         self.assertTrue(self.ready)
         for line in (calls, pull_requests, talking):
             self.assertIn("ready", line)
@@ -29,8 +29,9 @@ class SetUp(GitHubTest):
         with mock.patch.dict("os.environ", ELEVENLABS_API_KEY="", GEMINI_API_KEY="", OPENAI_API_KEY=""), \
                 mock.patch.object(check.sys, "version_info", (3, 9)), \
                 mock.patch.object(check.pulls.shutil, "which", return_value=None):
-            calls, pull_requests, talking = self.lines()
+            calls, pull_requests, talking, needed = self.lines()
         self.assertFalse(self.ready)
         self.assertRegex(calls, "not yet .*Python 3.9 is too old.*python.org")
         self.assertRegex(pull_requests, "not yet .*https://cli.github.com")
         self.assertRegex(talking, "not yet .*Set ELEVENLABS_API_KEY or GEMINI_API_KEY in .env")
+        self.assertIn("Only calls are needed", needed)
