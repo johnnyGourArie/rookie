@@ -711,6 +711,7 @@ $("type").onsubmit = (e) => {
 };
 $("right").onclick = () => { $("review").hidden = true; };
 $("wrong").onclick = () => {
+  $("mistake-form").reset();                      // nothing left over from the mistake before
   $("review-ask").hidden = true;
   $("mistake-form").hidden = false;
   $("reason").value = lastReason || "other";
