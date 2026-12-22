@@ -60,4 +60,4 @@ class Money(unittest.TestCase):
 
     def test_a_model_with_no_known_price_still_counts(self):
         self.budget.add(Reply(model="something-new", usage=Usage(input=1_000_000)))
-        self.assertEqual(self.budget.spent, 5.0)
+        self.assertEqual(self.budget.spent, max(price[0] for price in trace.PRICES.values()))

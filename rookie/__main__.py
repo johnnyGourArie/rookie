@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from . import (ask, chart, config, console, drill, fix, gate, models, pulls, replay, scenarios,
-               shadow, skills, voice)
+               shadow, skills, swap, voice)
 from .loop import GREETING, Call
 from .tools import REASONS, Account, total
 from .trace import BUDGET, Trace
@@ -259,6 +259,40 @@ def cmd_drill(args) -> None:
         raise SystemExit(1)
 
 
+def cmd_swap(args) -> None:
+    """Every test again on another model: same skills, same callers."""
+    ours = config.load(args.provider, args.model)
+    provider, _, name = args.other.partition(":")
+    theirs = config.load(provider, name or None)
+    if (ours.provider, ours.model) == (theirs.provider, theirs.model):
+        raise SystemExit(f"You already use {ours.model}. Name another provider or provider:model.")
+    stand_in_warning(ours)
+    calls = scenarios.suite("visible") + scenarios.suite("hidden") + scenarios.regressions()
+    callers, reports = caller_model(ours), {}
+    sides = [(s, models.load(s)) for s in (theirs, ours)]     # the newcomer first: its key may be bad
+    for settings, model in sides:
+        print(f"{len(calls)} test calls on {model.model}...", flush=True)
+        report = drill.run(calls, model, config.SKILLS_DIR, settings, callers,
+                           traces="swap-" + settings.model.replace("/", "-"))
+        fix.remember(report.results, config.SKILLS_DIR, settings)
+        reports[settings.provider, settings.model] = report
+    result = swap.table(reports[ours.provider, ours.model], reports[theirs.provider, theirs.model])
+    print("\n" + result)
+    folder = results_folder("standin" in (ours.provider, theirs.provider))
+    (folder / "swap.md").write_text(
+        f"# The same calls on two models\n\n{len(calls)} test calls with the same skills and the same "
+        f"callers, played by {ours.customer_model}. {datetime.date.today():%d %b %Y}, effort {ours.effort}."
+        f"\n\n{result}\n", encoding="utf-8")
+    print(f"\nSaved: {folder / 'swap.md'}")
+
+
+def results_folder(stand_in: bool) -> Path:
+    """Real results are kept in the repo. The stand-in's never overwrite them."""
+    folder = (config.state_dir() if stand_in else config.ROOT) / "results"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
 def cmd_exam(args) -> None:
     settings = config.load(args.provider, args.model)
     stand_in_warning(settings)
@@ -287,10 +321,7 @@ def compare(model, settings, callers) -> None:
             print(f"\n{label}:\n{report.text()}")
             rows.append((label, report.passed))
             runs[name] = report.to_dict()
-    results = config.ROOT / "results"
-    if settings.provider == "standin":        # never overwrite real results with fake ones
-        results = config.state_dir() / "results"
-    results.mkdir(parents=True, exist_ok=True)
+    results = results_folder(settings.provider == "standin")
     (results / "scores.json").write_text(json.dumps(runs, indent=2, ensure_ascii=False), "utf-8")
     subtitle = (f"{len(calls)} hidden test calls, graded by account changes. "
                 f"Model: {model.model}, {datetime.date.today():%d %b %Y}.")
@@ -521,6 +552,11 @@ def build_parser() -> argparse.ArgumentParser:
     drill_cmd.add_argument("--compare", action="store_true",
                            help="handbook vs. calls vs. the three answers, with a chart")
     drill_cmd.set_defaults(run=cmd_drill)
+
+    swap_cmd = sub.add_parser("swap", parents=[common], help="every test again on another model")
+    swap_cmd.add_argument("other", help="a provider, or provider:model, such as openai "
+                                        "or anthropic:claude-sonnet-5-6")
+    swap_cmd.set_defaults(run=cmd_swap)
 
     exam = sub.add_parser("exam", parents=[common], help="35 test calls on one skill")
     exam.add_argument("skill")

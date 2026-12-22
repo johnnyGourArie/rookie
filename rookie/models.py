@@ -283,11 +283,13 @@ def _read_openai(response) -> Reply:
             tool_calls = [ToolCall(c.call_id, c.name, json.loads(c.arguments or "{}")) for c in calls]
         except json.JSONDecodeError:
             stop = "bad_schema"
-    usage = response.usage
-    cached = usage.input_tokens_details.cached_tokens if usage.input_tokens_details else 0
+    usage, details = response.usage, response.usage.input_tokens_details
+    cached = details.cached_tokens if details else 0
+    written = getattr(details, "cache_write_tokens", 0) or 0      # both are part of input_tokens
     reply = Reply(text=response.output_text.strip(), tool_calls=tool_calls, stop=stop,
                   model=response.model,
-                  usage=Usage(usage.input_tokens - cached, usage.output_tokens, cached, 0))
+                  usage=Usage(usage.input_tokens - cached - written, usage.output_tokens,
+                              cached, written))
     BUDGET.add(reply)
     return reply
 

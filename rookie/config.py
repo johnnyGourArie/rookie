@@ -19,7 +19,7 @@ DEFAULT_MODELS = {
 }
 DEFAULT_CUSTOMER_MODELS = {             # plays the caller in drills; a small model is enough
     "anthropic": "claude-haiku-5-5",
-    "openai": "gpt-6.3-astra",
+    "openai": "gpt-6-luna",
     "standin": "stand-in",
 }
 
