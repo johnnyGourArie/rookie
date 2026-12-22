@@ -9,7 +9,7 @@ import json
 import re
 
 from . import skills as skill_files
-from .config import DAY_ONE_DIR, WORLD_DIR
+from .config import DAY_ONE_DIR, WORLD_DIR, state_dir
 
 VERDICTS = ["copy", "dont_copy", "ask"]
 RELATIONS = ["matches_handbook", "contradicts_handbook", "not_in_handbook"]
@@ -98,3 +98,18 @@ def score(findings: list) -> dict:
     return {"rows": rows, "total": len(rows), "found": sum(r["rule"] is not None for r in rows),
             "copied_bad_habits": sum(r["expected"] == "dont_copy" and r["verdict"] == "copy"
                                      for r in rows)}
+
+
+def study(model, skills_dir) -> tuple[list, list, dict]:
+    """Start from the handbook, read the calls, and take what is clearly right.
+
+    Returns (findings, dropped findings, score against the answer key). What needs
+    a person's decision is left for ask.py.
+    """
+    findings, dropped, _ = learn(model)
+    (state_dir() / "findings.json").write_text(
+        json.dumps(findings, indent=2, ensure_ascii=False), encoding="utf-8")
+    (state_dir() / "answers.json").unlink(missing_ok=True)
+    skill_files.copy_folder(DAY_ONE_DIR, skills_dir)
+    apply(findings, skills_dir)
+    return findings, dropped, score(findings)

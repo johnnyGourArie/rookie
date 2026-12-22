@@ -117,3 +117,16 @@ class SelfRepair(unittest.TestCase):
         self.assertEqual(case.scenario.expected, [["waive_late_fee", "2026-12"]])
         self.assertEqual((case.scenario.opening, case.scenario.lines),
                          ("What is this extra charge?", ["Can you cancel it?"]))
+
+
+class Blocked(unittest.TestCase):
+    def test_a_blocked_action_is_a_permission_matter_not_a_skill_mistake(self):
+        events = [{"kind": "call_start", "call": "x", "phone": "050-000-0001"},
+                  {"kind": "caller", "text": "Please cancel the fee."},
+                  {"kind": "gate", "action": "waive_late_fee", "skill": "late-fees",
+                   "level": "watch", "allowed": False},
+                  {"kind": "call_end", "actions": [], "reason": "late_fee", "handed_over": False,
+                   "violations": [], "at": 1000.0}]
+        case, lowered, blocked = fix.report_mistake(events, ["waive_late_fee"], "late_fee", False,
+                                                    "", "stand-in")
+        self.assertEqual((case.problems, lowered, blocked), ([], [], ["waive_late_fee"]))

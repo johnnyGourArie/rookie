@@ -54,15 +54,18 @@ def interpret(model, finding: dict, said: str) -> tuple[str, str]:
     return decision, (data["rule"] or said) if decision == "new_rule" else ""
 
 
+def record(finding: dict, decision: str, rule: str, said: str) -> dict:
+    return {"habit": habit_of(finding), "decision": decision, "rule": rule, "said": said,
+            "question": question(finding), "finding": finding}
+
+
 def interview(findings: list, answer_one) -> list:
     """answer_one(number, total, finding, text) -> (decision, rule, words said)."""
     chosen = pick(findings)
     answers = []
     for number, finding in enumerate(chosen, 1):
-        text = question(finding)
-        decision, rule, said = answer_one(number, len(chosen), finding, text)
-        answers.append({"habit": habit_of(finding), "decision": decision, "rule": rule,
-                        "said": said, "question": text, "finding": finding})
+        decision, rule, said = answer_one(number, len(chosen), finding, question(finding))
+        answers.append(record(finding, decision, rule, said))
     return answers
 
 

@@ -2,15 +2,13 @@
 from __future__ import annotations
 
 import argparse
-import dataclasses
 import datetime
 import json
-import subprocess
 import tempfile
 import time
 from pathlib import Path
 
-from . import ask, chart, config, console, drill, fix, gate, models, scenarios, shadow, skills
+from . import ask, chart, config, console, drill, fix, gate, models, scenarios, shadow, skills, voice
 from .loop import GREETING, Call
 from .tools import REASONS, Account
 from .trace import Trace
@@ -88,23 +86,18 @@ def review(events: list, account, model_name: str) -> None:
                       f"[{account.reason or 'other'}]: ", account.reason or "other")
     handover = ask_line("Should it have gone to a person? [y/N] ", "n").lower().startswith("y")
     note = ask_line("Anything Rookie should know? (optional) ")
-    case = fix.from_call(events, chosen, reason if reason in REASONS else account.reason,
-                         handover, note)
+    case, lowered, blocked = fix.report_mistake(events, chosen, reason, handover, note, model_name)
+    if blocked:
+        print(console.yellow(f"Rookie tried to ({', '.join(blocked)}) and was not allowed. That is its "
+                             "permission level, not its skill: python -m rookie levels"))
     if not case.problems:
-        print("Tests grade account changes, not wording, and on that measure the call was right.\n"
-              "If the words were wrong, edit the skill file.")
+        if not blocked:
+            print("Tests grade account changes, not wording, and on that measure the call was "
+                  "right.\nIf the words were wrong, edit the skill file.")
         return
     print(console.red(f"Recorded: {'; '.join(case.problems)}"))
-    ledger = gate.Ledger(gate.Policy(), model_name)
-    serious = any(p.startswith(drill.SERIOUS) for p in case.problems)
-    involved = {drill.SKILL_BEHIND.get(p.split()[-1]) for p in case.problems} - {None}
-    for skill in involved:
-        lowered = ledger.record(skill, False, serious)
-        if lowered:
-            print(console.yellow(f"  level: {skill} -> {lowered}"))
-    ledger.save()
-    (config.state_dir() / "mistake.json").write_text(
-        json.dumps(dataclasses.asdict(case), indent=2, ensure_ascii=False), encoding="utf-8")
+    for change in lowered:
+        print(console.yellow(f"  level: {change}"))
     print("Fix it: python -m rookie fix")
 
 
@@ -125,11 +118,11 @@ def show_progress(kind: str, **data) -> None:
 
 
 def pick_case(args) -> fix.Case:
-    saved = config.state_dir() / "mistake.json"
-    if not args.case and saved.exists():
-        data = json.loads(saved.read_text(encoding="utf-8"))
-        data["scenario"] = scenarios.Scenario(**dict(data["scenario"], id=fix.next_id()))
-        return fix.Case(**data)
+    """The live mistake the trainer reported, or else a failed call from the last drill."""
+    if not args.case:
+        case = fix.saved_mistake()
+        if case:
+            return case
     report = config.state_dir() / "drill.json"
     if not report.exists():
         raise SystemExit("Nothing to fix. Make a call (chat) or run the test calls (drill) first.")
@@ -163,20 +156,15 @@ def cmd_approve(args) -> None:
 def offer_commit(ask_first: bool) -> None:
     """Fixes are changes to what is committed, so offer to commit what was learned."""
     later = "Commit it before the first fix: git add skills && git commit -m 'What Rookie knows now'"
-    def git(*command):
-        return subprocess.run(["git", "-C", str(config.ROOT), *command],
-                              capture_output=True, text=True)
-    try:
-        if not git("status", "--porcelain", "--", "skills").stdout.strip():
-            return
-    except FileNotFoundError:
+    if not fix.learned():
         return
-    if not ask_first or not ask_line("Commit what Rookie learned to git? [Y/n] ", "y").lower().startswith("y"):
-        print(console.dim(later))
-        return
-    git("add", "skills")
-    done = git(*fix.identity(config.ROOT), "commit", "-q", "-m", "Rookie learns from the calls and the trainer", "--", "skills")
-    print(console.dim("Committed." if not done.returncode else later))
+    if ask_first and ask_line("Commit what Rookie learned to git? [Y/n] ", "y").lower().startswith("y"):
+        try:
+            fix.commit_learning()
+            later = "Committed."
+        except fix.FixError as error:
+            later = f"{error}"
+    print(console.dim(later))
 
 
 def cmd_levels(args) -> None:
@@ -327,21 +315,16 @@ def cmd_learn(args) -> None:
     stand_in_warning(settings)
     model = models.load(settings)
     print(f"Reading the handbook and {len(shadow.call_ids())} calls with {model.model}...")
-    findings, dropped, reply = shadow.learn(model)
-    (config.state_dir() / "findings.json").write_text(
-        json.dumps(findings, indent=2, ensure_ascii=False), encoding="utf-8")
+    findings, dropped, result = shadow.study(model, config.SKILLS_DIR)
     show_findings(findings)
     if dropped:
         print(console.dim(f"\nDropped {len(dropped)} finding(s) with no real call behind them."))
-    result = shadow.score(findings)
     print(f"\nAnswer key: found {result['found']} of {result['total']} planted habits, "
           f"copied {result['copied_bad_habits']} bad ones.")
     for row in result["rows"]:
         mark = "ok" if row["verdict"] == row["expected"] else "DIFFERS"
         print(console.dim(f"  {row['habit']:16} expected {row['expected']:9} "
                           f"got {row['verdict'] or 'nothing':9} {mark}"))
-    skills.copy_folder(config.DAY_ONE_DIR, config.SKILLS_DIR)
-    shadow.apply(findings, config.SKILLS_DIR)
     answers = ask.interview(findings, scripted_answer if args.auto else typed_answer(model))
     ask.save(answers)
     ask.apply(answers, config.SKILLS_DIR)
@@ -351,6 +334,19 @@ def cmd_learn(args) -> None:
 
 def count_rules() -> int:
     return sum(len(s.rules) for s in skills.load_all(config.SKILLS_DIR).values())
+
+
+def cmd_screen(args) -> None:
+    from .screen import server
+    server.serve(args.provider, args.model, args.port, args.open)
+
+
+def cmd_voice_test(args) -> None:
+    config.load(args.provider, args.model)          # reads .env
+    try:
+        voice.compare(config.state_dir() / "voice-test")
+    except voice.VoiceError as error:
+        raise SystemExit(str(error))
 
 
 def cmd_reset(args) -> None:
@@ -409,6 +405,15 @@ def build_parser() -> argparse.ArgumentParser:
     approve = sub.add_parser("approve", help="merge the fix that is waiting")
     approve.add_argument("id", nargs="?")
     approve.set_defaults(run=cmd_approve)
+
+    screen = sub.add_parser("screen", parents=[common], help="the page the video shows: calls, voice")
+    screen.add_argument("--port", type=int, default=8321)
+    screen.add_argument("--open", action="store_true", help="open the browser")
+    screen.set_defaults(run=cmd_screen)
+
+    voice_test = sub.add_parser("voice-test", parents=[common],
+                                help="compare the Hebrew speech services")
+    voice_test.set_defaults(run=cmd_voice_test)
 
     reset = sub.add_parser("reset", help="forget everything learned")
     reset.set_defaults(run=cmd_reset)

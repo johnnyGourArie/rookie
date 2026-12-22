@@ -1,4 +1,5 @@
 import unittest
+import uuid
 
 from rookie import config, gate
 from rookie.loop import Call
@@ -11,11 +12,16 @@ VERIFY = use(("verify_identity", {"id_last4": "3815"}))
 REFUND = use(("give_credit", {"amount_ils": 90, "why": "the caller insists"}))
 
 
+def fresh_ledger(policy):
+    """Levels of its own, so one test's trainer cannot affect another."""
+    return gate.Ledger(policy, path=config.state_dir() / f"levels-{uuid.uuid4().hex}.json")
+
+
 def call_with(model, ledger=None, approver=None):
     record = customer()
     account = Account(record)
     policy = gate.Policy()
-    checker = gate.Gate(policy, ledger or gate.Ledger(policy), approver)
+    checker = gate.Gate(policy, ledger or fresh_ledger(policy), approver)
     call = Call(model, account, checker, Trace(), config.DAY_ONE_DIR, config.load("standin"))
     return call, account
 
@@ -31,8 +37,7 @@ class PermissionCheck(unittest.TestCase):
 
     def test_ask_first_runs_only_with_approval(self):
         for answer, expected in ((False, []), (True, [["credit", 90]])):
-            policy = gate.Policy()
-            ledger = gate.Ledger(policy)
+            ledger = fresh_ledger(gate.Policy())
             ledger.set("credits", "ask_first")
             call, account = call_with(Script(VERIFY, REFUND), ledger, lambda *a, answer=answer: answer)
             call.hear("3815")

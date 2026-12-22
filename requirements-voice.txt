@@ -1,0 +1,4 @@
+# To talk instead of typing (python -m rookie screen, voice-test). Install what you have keys for.
+elevenlabs>=2.85
+openai>=3.74
+google-genai>=3.12

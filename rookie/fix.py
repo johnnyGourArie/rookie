@@ -24,6 +24,7 @@ from .config import ROOT, WORLD_DIR, state_dir
 from .gate import Ledger, Policy
 from .models import SavedModel
 from .scenarios import Scenario, regressions, suite
+from .tools import REASONS
 
 MAX_NEW_RULES = 3
 CHOICES = [("waive_late_fee", "cancel the late fee"), ("payment_plan", "split the bill in installments"),
@@ -31,6 +32,11 @@ CHOICES = [("waive_late_fee", "cancel the late fee"), ("payment_plan", "split th
            ("usage_alert", "turn on the usage alert"), ("stay_discount", "give the stay discount"),
            ("credit", "give money back")]
 ON_A_BILL = ("waive_late_fee", "payment_plan", "payment_link")
+# The tool behind each kind of account change.
+TOOL_FOR = {"waive_late_fee": "waive_late_fee", "payment_plan": "create_payment_plan",
+            "payment_link": "send_payment_link", "travel_bundle": "add_travel_bundle",
+            "usage_alert": "turn_on_usage_alert", "stay_discount": "apply_stay_discount",
+            "credit": "give_credit"}
 
 SYSTEM = """You repair the skill files of Rookie, a phone agent at Hoopoe Telecom. A call went wrong. Change exactly one skill so that calls like this go right, without changing what happens on other calls.
 
@@ -112,6 +118,44 @@ def from_call(events: list, chosen: list, reason: str | None, handover: bool, no
                                handed_over=end["handed_over"], violations=end["violations"])
     return Case(scenario, drill.grade(scenario, happened), transcript(events),
                 f"live call {start['call']}", note, end.get("at") or time.time())
+
+
+def report_mistake(events: list, chosen: list, reason: str | None, handover: bool, note: str,
+                   model_name: str) -> tuple[Case, list, list]:
+    """The trainer says a live call went wrong. Keep it for fixing and adjust trust.
+
+    Returns the case, the permission levels that dropped, and the changes Rookie
+    tried but was not allowed to make. Those are not mistakes in a skill. A case
+    with no problems leaves nothing to test.
+    """
+    case = from_call(events, chosen, reason if reason in REASONS else None, handover, note)
+    stopped = {e["action"] for e in events if e["kind"] == "gate" and not e["allowed"]}
+    blocked = [p.split()[-1] for p in case.problems
+               if p.startswith("missing ") and TOOL_FOR.get(p.split()[-1]) in stopped]
+    case.problems = [p for p in case.problems if p.split()[-1] not in blocked]
+    if not case.problems:
+        return case, [], blocked
+    ledger = Ledger(Policy(), model_name)
+    serious = any(p.startswith(drill.SERIOUS) for p in case.problems)
+    involved = {drill.SKILL_BEHIND.get(p.split()[-1]) for p in case.problems} - {None}
+    lowered = []
+    for skill in sorted(involved):
+        level = ledger.record(skill, False, serious)
+        if level:
+            lowered.append(f"{skill} -> {level}")
+    ledger.save()
+    (state_dir() / "mistake.json").write_text(
+        json.dumps(asdict(case), indent=2, ensure_ascii=False), encoding="utf-8")
+    return case, lowered, blocked
+
+
+def saved_mistake(root: Path = ROOT) -> Case | None:
+    path = state_dir() / "mistake.json"
+    if not path.exists():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["scenario"] = Scenario(**dict(data["scenario"], id=next_id(root)))
+    return Case(**data)
 
 
 # ------------------------------------------------------------- the change
@@ -216,8 +260,10 @@ class _Bench:
         with ThreadPoolExecutor(max_workers=self.settings.workers) as pool:
             running = {pool.submit(one, job): job[0] for job in jobs}
             for done, future in enumerate(as_completed(running), 1):
-                results[running[future]] = future.result()
-                self.progress("testing", done=done, total=len(jobs))
+                name = running[future]
+                results[name] = future.result()
+                self.progress("testing", done=done, total=len(jobs), side=name[0],
+                              id=results[name].scenario.id, passed=results[name].passed)
         return results
 
 
@@ -247,10 +293,13 @@ def verify(case: Case, current: Path, changed: Path, bench: _Bench, root: Path) 
 
     check = Verification(True, reproduced=not results[("before", "new")].passed)
     broken, hidden_broken = [], 0
+    rows = [{"id": case.scenario.id, "group": "the failed call", "before": not check.reproduced,
+             "after": True}]
     for group, scenario in cases:
         old = results.get(("before", scenario.id))
         passed_before = old.passed if old else not cache[_cache_key(scenario, current, bench.settings)]
         now = results[("after", scenario.id)]
+        rows.append({"id": scenario.id, "group": group, "before": passed_before, "after": now.passed})
         for table, value in ((check.before, passed_before), (check.after, now.passed)):
             passed, total = table.get(group, (0, 0))
             table[group] = (passed + value, total + 1)
@@ -261,6 +310,7 @@ def verify(case: Case, current: Path, changed: Path, bench: _Bench, root: Path) 
                 broken.append(f"{scenario.id} ({'; '.join(now.problems)})")
     remember([r for name, r in results.items() if name[0] == "before"], current, bench.settings)
     remember([r for name, r in results.items() if name[0] == "after"], changed, bench.settings)
+    bench.progress("verified", rows=rows)
     if broken or hidden_broken:
         check.ok = False
         parts = ([f"broke {', '.join(broken)}"] if broken else []) + (
@@ -352,6 +402,20 @@ def check_clean(root: Path = ROOT) -> None:
     if _git(root, "status", "--porcelain", "--", "skills", "tests"):
         raise FixError("There are uncommitted changes. Commit what Rookie learned first:\n"
                        "  git add skills tests && git commit -m 'What Rookie knows now'")
+
+
+def learned(root: Path = ROOT) -> bool:
+    """Is there something new in skills/ that is not committed yet?"""
+    try:
+        return bool(_git(root, "status", "--porcelain", "--", "skills"))
+    except (FixError, FileNotFoundError):
+        return False
+
+
+def commit_learning(root: Path = ROOT) -> None:
+    _git(root, "add", "skills")
+    _git(root, *identity(root), "commit", "-q", "-m",
+         "Rookie learns from the calls and the trainer", "--", "skills")
 
 
 def pull_request_text(result: Repair) -> str:

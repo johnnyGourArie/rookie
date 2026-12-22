@@ -1,0 +1,4 @@
+# For real calls. Replay, the tests and the stand-in need nothing but Python.
+anthropic>=2.24
+# Only if you set ROOKIE_PROVIDER=openai:
+# openai>=3.74

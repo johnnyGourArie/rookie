@@ -1,0 +1,392 @@
+"""A local page that shows what Rookie does, and lets you talk to it.
+
+It listens on 127.0.0.1 only, and runs the same code as the commands: the call
+loop, the study, the three questions and the repair. Events reach the page as
+server-sent events.
+"""
+from __future__ import annotations
+
+import json
+import queue
+import re
+import threading
+import time
+import traceback
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from .. import ask, config, console, fix, gate, models, shadow, voice
+from ..loop import GREETING, Call
+from ..tools import REASONS, Account, total
+from ..trace import Trace
+
+PAGE = Path(__file__).with_name("index.html")
+GREETINGS = {"en": GREETING, "he": "שלום, כאן רוקי מ-Hoopoe Telecom. איך אפשר לעזור?"}
+OPENING = "Hi, it's Rookie. My first shift starts in an hour and something doesn't add up. "
+THANKS = "Thank you. I wrote that down."
+MAX_BODY = 15_000_000
+
+
+class Refused(Exception):
+    pass
+
+
+def customers() -> list[dict]:
+    found = json.loads((config.WORLD_DIR / "customers.json").read_text(encoding="utf-8"))
+    for c in found:
+        before, now = c["bills"][-2:]
+        new = [f"{item} ₪{ils}" for item, ils in now["lines"] if [item, ils] not in before["lines"]]
+        c["news"] = f"bill ₪{total(before)} → ₪{total(now)}" + (f": {', '.join(new)}" if new else "")
+    return found
+
+
+def recorded_calls() -> list[dict]:
+    text = (config.WORLD_DIR / "calls.md").read_text(encoding="utf-8")
+    blocks = re.split(r"^## ", text, flags=re.M)[1:]
+    return [{"id": b.split()[0], "title": b.split("\n", 1)[0],
+             "lines": [line for line in b.split("\n")[1:] if line.strip()]} for b in blocks]
+
+
+def chosen(findings: list) -> list[str]:
+    return [f["title"] for f in ask.pick(findings)]
+
+
+class Screen:
+    """One trainer, one thing at a time."""
+
+    def __init__(self, provider: str | None, model: str | None):
+        self.settings = config.load(provider, model)
+        self.busy = threading.Lock()
+        self.listeners: set = set()
+        self.sounds: list = []
+        self.approvals: dict = {}
+        self.call = self.finished = None
+        self.language = "en"
+        self._model = None
+
+    @property
+    def model(self):
+        if self._model is None:          # built on first use, so the page loads without a key
+            self._model = models.load(self.settings)
+        return self._model
+
+    def publish(self, kind: str, **data) -> None:
+        for inbox in list(self.listeners):
+            inbox.put({"kind": kind, **data})
+
+    def sound(self, text: str) -> str | None:
+        if not text or not voice.voices():
+            return None
+        try:
+            audio = voice.speak(text)
+        except voice.VoiceError as error:
+            self.publish("problem", text=str(error))
+            return None
+        self.sounds.append(audio)
+        return f"/sound/{len(self.sounds) - 1}"
+
+    def state(self) -> dict:
+        folder = config.state_dir()
+
+        def saved(name, default=None):
+            path = folder / name
+            return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
+
+        policy = gate.Policy()
+        ledger = gate.Ledger(policy, self.settings.model)
+        findings, mistake = saved("findings.json", []), saved("mistake.json")
+        waiting = fix.pending()[-1:] or [None]
+        if waiting[0]:
+            waiting[0]["text"] = Path(waiting[0]["body"]).read_text(encoding="utf-8")
+        return {
+            "model": self.settings.model, "stand_in": self.settings.provider == "standin",
+            "ears": voice.ears(), "voices": voice.voices(),
+            "customers": customers(), "calls": recorded_calls(),
+            "levels": {s: ledger.level(s) for s in policy.skills()}, "level_names": gate.LEVELS,
+            "choices": fix.CHOICES, "reasons": REASONS,
+            "findings": findings, "score": shadow.score(findings) if findings else None,
+            "chosen": chosen(findings),
+            "answers": saved("answers.json", []),
+            "mistake": mistake and {k: mistake[k] for k in ("problems", "origin", "note", "failed_at")},
+            "waiting": waiting[0], "uncommitted": fix.learned(), "chart": self.chart() is not None,
+        }
+
+    def chart(self) -> Path | None:
+        root = config.state_dir() if self.settings.provider == "standin" else config.ROOT
+        path = root / "results" / "scores.svg"
+        return path if path.exists() else None
+
+    # ------------------------------------------------------------ the phone
+
+    def start_call(self, phone: str, language: str) -> None:
+        record = next((c for c in customers() if c["phone"] == phone), None)
+        if record is None:
+            raise Refused("No such customer.")
+        self.hang_up()
+        policy = gate.Policy()
+        trace = Trace(None, lambda event: self.publish("trace", event=event))
+        trace.path = config.state_dir() / "traces" / f"{trace.id}.jsonl"
+        trace.path.parent.mkdir(parents=True, exist_ok=True)
+        ledger = gate.Ledger(policy, self.model.model)
+        self.call = Call(self.model, Account(record), gate.Gate(policy, ledger, self.ask_trainer),
+                         trace, config.SKILLS_DIR, self.settings)
+        self.language = language if language in GREETINGS else "en"
+        greeting = GREETINGS[self.language]
+        self.publish("trace", event={"kind": "rookie", "text": greeting})
+        self.publish("sound", url=self.sound(greeting))
+
+    def say(self, text: str) -> None:
+        if not self.call or self.call.over:
+            raise Refused("Start a call first.")
+        reply = self.call.hear(text.strip())
+        self.publish("sound", url=self.sound(reply))
+
+    def hang_up(self) -> None:
+        if not self.call:
+            return
+        account = self.call.account
+        self.call.trace.log("call_end", actions=account.actions, reason=account.reason,
+                            handed_over=account.handed_over, violations=account.violations,
+                            at=time.time())
+        self.finished, self.call = self.call, None
+
+    def ask_trainer(self, action: str, args: dict, skill: str) -> bool:
+        """The permission check waits here while the trainer decides on the page."""
+        number = str(time.monotonic_ns())
+        waiting = self.approvals[number] = {"event": threading.Event(), "allow": False}
+        self.publish("approval", id=number, text=console.describe(action, args), skill=skill)
+        waiting["event"].wait(120)          # no answer means no
+        del self.approvals[number]
+        self.publish("approval_done", id=number, allow=waiting["allow"])
+        return waiting["allow"]
+
+    def answer_approval(self, number: str, allow: bool) -> None:
+        waiting = self.approvals.get(number)
+        if waiting:
+            waiting["allow"] = allow is True
+            waiting["event"].set()
+
+    def review(self, data: dict) -> dict:
+        if not self.finished:
+            raise Refused("There is no finished call to review.")
+        chosen = [name for name, _ in fix.CHOICES if name in data.get("chosen", [])]
+        case, lowered, blocked = fix.report_mistake(
+            self.finished.trace.events, chosen, data.get("reason"), bool(data.get("handover")),
+            str(data.get("note", "")).strip(), self.model.model)
+        return {"problems": case.problems, "lowered": lowered, "blocked": blocked}
+
+    # ------------------------------------------------------------ study and questions
+
+    def study(self) -> None:
+        self.publish("studying")
+        findings, _, result = shadow.study(self.model, config.SKILLS_DIR)
+        self.publish("findings", findings=findings, score=result, chosen=chosen(findings))
+
+    def next_question(self) -> None:
+        findings_file = config.state_dir() / "findings.json"
+        if not findings_file.exists():
+            raise Refused("Rookie has not studied the calls yet.")
+        questions = ask.pick(json.loads(findings_file.read_text(encoding="utf-8")))
+        done = len(ask.load())
+        if done >= len(questions):
+            self.publish("interview_done", text=THANKS, sound=self.sound(THANKS))
+            return
+        text = (OPENING if done == 0 else "") + ask.question(questions[done])
+        self.publish("question", number=done + 1, total=len(questions), text=text,
+                     sound=self.sound(text))
+
+    def answer(self, choice: str, words: str) -> None:
+        findings = json.loads((config.state_dir() / "findings.json").read_text(encoding="utf-8"))
+        questions, answers = ask.pick(findings), ask.load()
+        if len(answers) >= len(questions):
+            raise Refused("All the questions are answered.")
+        finding = questions[len(answers)]
+        if choice == "calls":
+            decision, rule, said = "calls", "", "Do what the representatives do."
+        elif choice == "handbook":
+            decision, rule, said = "handbook", "", "Follow the handbook."
+        elif words.strip():
+            decision, rule = ask.interpret(self.model, finding, words.strip())
+            said = words.strip()
+        else:
+            raise Refused("I did not catch an answer.")
+        answer = ask.record(finding, decision, rule, said)
+        ask.apply([answer], config.SKILLS_DIR)
+        ask.save(answers + [answer])
+        self.publish("answered", answer=answer)
+        self.next_question()
+
+    # ------------------------------------------------------------ repair
+
+    def repair(self, open_pr: bool) -> None:
+        fix.check_clean()
+        case = fix.saved_mistake()
+        if case is None:
+            raise Refused("No mistake is waiting to be fixed.")
+        callers = None
+        if self.settings.provider != "standin":
+            callers = models.load(self.settings, self.settings.customer_model, effort="low")
+        result = fix.repair(case, self.settings, self.model, callers,
+                            progress=lambda step, **data: self.publish("fix", step=step, **data))
+        if not result.ok:
+            self.publish("fix", step="failed", attempts=result.attempts)
+            return
+        record = fix.publish(result, open_pr=open_pr)
+        (config.state_dir() / "mistake.json").unlink(missing_ok=True)
+        self.publish("fix", step="published", branch=record["branch"], url=record["url"],
+                     body=Path(record["body"]).read_text(encoding="utf-8"))
+
+    def approve(self) -> None:
+        record = fix.approve()
+        self.publish("fix", step="approved", id=record["id"], waited=fix.waiting_time(record))
+
+    # ------------------------------------------------------------ requests
+
+    def handle(self, path: str, kind: str, body: bytes, query: dict) -> dict:
+        data = json.loads(body or b"{}") if kind == "application/json" else {}
+        if path == "/call":
+            self.start_call(data.get("phone", ""), data.get("language", "en"))
+        elif path == "/say":
+            self.say(str(data.get("text", "")))
+        elif path == "/audio" and kind.startswith("audio/"):
+            answering = query.get("for") == ["question"]
+            hint = "he" if not answering and self.language == "he" else None
+            heard = voice.transcribe(body, kind, hint)
+            if not heard:
+                raise Refused("I did not catch that.")
+            self.answer("own", heard) if answering else self.say(heard)
+        elif path == "/hangup":
+            self.hang_up()
+        elif path == "/review":
+            return self.review(data)
+        elif path == "/level":
+            policy = gate.Policy()
+            if data.get("skill") not in policy.skills() or data.get("level") not in gate.LEVELS:
+                raise Refused("No such skill or level.")
+            gate.Ledger(policy, self.settings.model).set(data["skill"], data["level"])
+        elif path == "/study":
+            self.study()
+        elif path == "/ring":
+            self.next_question()
+        elif path == "/answer":
+            self.answer(str(data.get("choice", "")), str(data.get("text", "")))
+        elif path == "/commit":
+            fix.commit_learning()
+        elif path == "/fix":
+            self.repair(data.get("pr") is True)
+        elif path == "/approve":
+            self.approve()
+        else:
+            raise Refused("No such thing.")
+        return {}
+
+
+class Handler(BaseHTTPRequestHandler):
+    screen: Screen
+
+    def log_message(self, *args):
+        pass
+
+    def _from_here(self) -> bool:
+        """Only this computer's own page: stops other sites and DNS rebinding."""
+        host = self.headers.get("Host") or ""
+        return (host.rsplit(":", 1)[0] in ("127.0.0.1", "localhost")
+                and self.headers.get("Origin") in (None, f"http://{host}"))
+
+    def _send(self, code: int, body: bytes, kind: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, data: dict, code: int = 200) -> None:
+        self._send(code, json.dumps(data, ensure_ascii=False).encode(), "application/json")
+
+    def do_GET(self):
+        if not self._from_here():
+            return self._json({"error": "Only from this computer."}, 403)
+        path = urlsplit(self.path).path
+        if path == "/":
+            self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+        elif path == "/events":
+            self._stream()
+        elif path == "/state":
+            self._json(self.screen.state())
+        elif path == "/chart.svg" and self.screen.chart():
+            self._send(200, self.screen.chart().read_bytes(), "image/svg+xml")
+        elif re.fullmatch(r"/sound/\d+", path) and int(path[7:]) < len(self.screen.sounds):
+            audio, kind = self.screen.sounds[int(path[7:])]
+            self._send(200, audio, kind)
+        else:
+            self._json({"error": "Not found."}, 404)
+
+    def _stream(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        inbox: queue.Queue = queue.Queue()
+        self.screen.listeners.add(inbox)
+        try:
+            self.wfile.write(b": hello\n\n")
+            while True:
+                try:
+                    line = f"data: {json.dumps(inbox.get(timeout=15), ensure_ascii=False)}\n\n"
+                except queue.Empty:
+                    line = ": still here\n\n"
+                self.wfile.write(line.encode())
+                self.wfile.flush()
+        except (OSError, ValueError):
+            pass                              # the page was closed
+        finally:
+            self.screen.listeners.discard(inbox)
+
+    def do_POST(self):
+        kind = (self.headers.get("Content-Type") or "").split(";")[0].strip()
+        # A form on another site cannot send these types without asking first.
+        if not self._from_here() or not (kind == "application/json" or kind.startswith("audio/")):
+            return self._json({"error": "Refused."}, 403)
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_BODY:
+            return self._json({"error": "Too large."}, 413)
+        body = self.rfile.read(length)
+        url = urlsplit(self.path)
+        if url.path == "/approval":           # answers a call that is busy waiting
+            data = json.loads(body or b"{}")
+            self.screen.answer_approval(str(data.get("id")), data.get("allow"))
+            return self._json({})
+        if not self.screen.busy.acquire(blocking=False):
+            return self._json({"error": "Rookie is still busy with the last thing."}, 409)
+        try:
+            self._json(self.screen.handle(url.path, kind, body, parse_qs(url.query)))
+        except (Refused, models.ModelError, fix.FixError, voice.VoiceError, SystemExit) as error:
+            self._json({"error": str(error)}, 400)
+        except Exception as error:            # show it on the page rather than hang it
+            traceback.print_exc()
+            self._json({"error": f"{type(error).__name__}: {error}"}, 500)
+        finally:
+            self.screen.busy.release()
+
+
+def make_server(provider: str | None, model: str | None, port: int) -> ThreadingHTTPServer:
+    handler = type("Handler", (Handler,), {"screen": Screen(provider, model)})
+    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    server.daemon_threads = True
+    return server
+
+
+def serve(provider: str | None, model: str | None, port: int, open_browser: bool) -> None:
+    server = make_server(provider, model, port)
+    url = f"http://127.0.0.1:{server.server_port}"
+    print(f"Rookie's screen: {url}   (Ctrl+C to stop)")
+    if open_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
