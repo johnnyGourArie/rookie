@@ -158,6 +158,7 @@ class SelfRepair(RepoTest):
         second = fix.repair(case, self.settings, self.model, None, root=self.root)
         self.assertEqual((second.ok, second.attempts, second.change()), (True, 2, first.change()))
         self.assertIn("1. The trainer said no: Leave out the last line.", pulls.text(second))
+        self.assertEqual((second.proposal["why"], second.proposal["heard"]), (first.proposal["why"], "The trainer said so."))
         case.tried.append(dict(second.change(), by="trainer", why="Only once a year."))
         third = fix.repair(case, self.settings, self.model, None, root=self.root)
         self.assertEqual(third.change()["added"], [*first.change()["added"], "Only once a year."])

@@ -80,7 +80,7 @@ The page shows each call as it happens: the skill Rookie opened, where every rul
 
 ![A call in Hebrew with English under each line. Beside it, the rules Rookie opened with the source of each, and what it did on the account.](docs/screen.png)
 
-*A scripted call, to show the page. No real model was used.*
+*A real call from 22 December, with the free model from the results. The clock is real too: without a graphics card it takes its time.*
 
 When Rookie has read the calls and something doesn't add up, it calls you. R makes it call again; M starts and stops the microphone.
 Lines in Hebrew get English under them, written by the small model.
@@ -106,7 +106,7 @@ Why, and what is weak about it: [DESIGN.md](DESIGN.md). What went wrong on the w
 
 ## Rookie's pull requests
 
-None yet. `python3 -m rookie fix --pr` opens one for a failed call: the call, the change to one skill and the test scores before and after. `approve` waits for the tests on GitHub and merges it. `reject --why "..."` closes it, and Rookie reads the reason before it tries again. Pull requests need the [GitHub CLI](https://cli.github.com).
+None yet. `python3 -m rookie fix --pr` opens one for a failed call: the call, the change to one skill and the test scores before and after. `approve` waits for the tests on GitHub and merges it. `reject --why "..."` closes it: on the next `fix`, Rookie takes out the lines you mean and proves the rest again. Pull requests need the [GitHub CLI](https://cli.github.com).
 
 ## Commands
 

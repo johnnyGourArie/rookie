@@ -69,6 +69,7 @@ What stays however good the model gets: the identity lock, the permission check,
 - There are two calls of each kind, so the scores are coarse and one unlucky answer shows. The comparison behind the chart runs a call again only if a rule it read has changed, so luck adds little to the *difference* between the bars.
 - Hidden test calls come from the same generator as visible ones. They catch a fix that memorizes a call, not kinds of calls nobody thought of.
 - Grading looks at account changes and the logged reason. A rude or wrong sentence passes.
+- Tests only see what the test callers do. In the first real repair, a change passed all of them and still held a rule nobody had given. The person who reads it has to catch that.
 - The tests take the trainer's answers as the truth. The third bar of the chart shows whether Rookie applies what it was told, not whether the trainer was right.
 - Studying again, or `reset`, throws away the saved answers of past mistakes, because they were given with other skills. CI has nothing to replay until the next repair saves new ones.
 

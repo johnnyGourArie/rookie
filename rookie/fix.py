@@ -244,8 +244,8 @@ def revise(model, tried: dict) -> dict:
         "leave_out": {"type": "array", "items": {"type": "integer", "enum": [*added] or [0]}, "maxItems": len(added)},
         "add_rules": {"type": "array", "items": text, "maxItems": MAX_NEW_RULES}}), effort="high")
     stays = [rule for number, rule in added.items() if number not in data["leave_out"]]
-    return {"why": data["why"], "skill": tried["skill"], "remove_rules": tried["removed"],
-            "add_rules": stays + data["add_rules"][:MAX_NEW_RULES]}
+    return {"why": tried["because"], "heard": data["why"], "skill": tried["skill"],
+            "remove_rules": tried["removed"], "add_rules": stays + data["add_rules"][:MAX_NEW_RULES]}
 
 
 def _shape(fields: dict) -> dict:
@@ -386,8 +386,8 @@ class Repair:
     model: str = ""
 
     def change(self) -> dict:
-        return {"skill": self.proposal["skill"], "removed": [rule.text for rule in self.removed],
-                "added": [rule.text for rule in self.added]}
+        return {"skill": self.proposal["skill"], "because": self.proposal["why"],
+                "removed": [rule.text for rule in self.removed], "added": [rule.text for rule in self.added]}
 
 
 def repair(case: Case, settings, model, callers, root: Path = ROOT, attempts: int = 3,
@@ -421,10 +421,11 @@ def repair(case: Case, settings, model, callers, root: Path = ROOT, attempts: in
         except FixError as error:
             no("guard", str(error))
             continue
-        if any(result.change().items() <= tried.items() for tried in case.tried):
+        this = result.change()
+        if any(all(tried[part] == this[part] for part in ("skill", "removed", "added")) for tried in case.tried):
             no("guard", "exactly this change was tried before")       # a small model likes to repeat itself
             continue
-        progress("proposal", attempt=attempt, skill=result.proposal["skill"], why=result.proposal["why"],
+        progress("proposal", attempt=attempt, skill=this["skill"], why=result.proposal.get("heard") or this["because"],
                  removed=[r.line() for r in result.removed], added=[r.line() for r in result.added])
         result.check = verify(case, current, changed, _Bench(settings, model, callers, answers, progress),
                               root)

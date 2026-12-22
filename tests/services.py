@@ -380,7 +380,7 @@ class AtHome(ServiceTest):
                                    json.dumps({"why": "", "leave_out": [2], "add_rules": []})]))
         shadow.learn(self.model)
         fix.propose(self.model, fix.Case(scenarios.suite("visible")[0], ["missing credit"], [], "a test"), config.DAY_ONE_DIR)
-        no = {"skill": "credits", "removed": [], "added": ["One.", "Two."], "why": "Not the second one."}
+        no = {"skill": "credits", "because": "", "removed": [], "added": ["One.", "Two."], "why": "Not the second one."}
         self.assertEqual(fix.revise(self.model, no)["add_rules"], ["One."])
         for body in (self.asked(0), self.asked(-2), self.asked(-1)):
             sent = json.dumps(body["response_format"])
