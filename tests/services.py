@@ -162,9 +162,9 @@ class Handler(BaseHTTPRequestHandler):
         default = {"/v1/messages": lambda: claude(text(goodbye), model=body["model"]),
                    "/v1/responses": lambda: gpt(says(goodbye)), "/v1/chat/completions": lambda: at_home(goodbye)}
         answer = self.server.answers.pop(0) if self.server.answers else default[path]()
-        if path == "/v1/chat/completions" and answer["usage"]["prompt_tokens"] is None:
-            answer["usage"]["prompt_tokens"] = len(json.dumps(body)) // 4
         if not isinstance(answer, Failure):
+            if path == "/v1/chat/completions" and answer["usage"]["prompt_tokens"] is None:
+                answer["usage"]["prompt_tokens"] = len(json.dumps(body)) // 4
             if body.get("stream"):
                 return self.reply(b"".join(as_stream(answer)), "text/event-stream")
             return self.reply(answer)
@@ -421,6 +421,11 @@ class AtHome(ServiceTest):
         with mock.patch.dict(os.environ, ROOKIE_LOCAL_URL="http://127.0.0.1:9/v1"):
             with self.assertRaisesRegex(models.ModelError, "Start one first.*ollama serve"):
                 check.calls(self.settings)
+
+    def test_a_model_that_is_not_there_yet_says_how_to_get_it(self):
+        self.answer(Failure(404, "not_found_error"))
+        with self.assertRaisesRegex(models.ModelError, "ollama pull qwen3.5:9b"):
+            check.calls(self.settings)
 
     def test_a_model_that_ignores_tools_is_not_ready(self):
         self.answer(at_home('{"ready": true}'), at_home("Billing is a skill."))

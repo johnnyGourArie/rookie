@@ -342,6 +342,8 @@ class LocalModel(OpenAIModel):
         except self.sdk.APIConnectionError:
             raise ModelError(f"No model answers at {self.url}. Start one first, for example with Ollama:  "
                              "OLLAMA_CONTEXT_LENGTH=32768 ollama serve")
+        except self.sdk.NotFoundError:
+            raise ModelError(f"{self.url} has no model called {self.model}. With Ollama:  ollama pull {self.model}")
         except self.sdk.OpenAIError as error:
             raise ModelError(f"The model server on this computer said: {error}")
 
