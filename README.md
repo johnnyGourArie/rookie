@@ -14,7 +14,7 @@ python3 -m rookie replay
 
 That plays a saved session: a call on day one, the reading, three questions to the trainer and the same call again.
 It needs Python 3.9 or newer, which a Mac may already have, and no packages or API key. On Windows, type `py` instead of `python3`.
-The saved session was recorded with a scripted stand-in, not a real model, so it shows how Rookie works, not how well a model does.
+The answers are real. They come from the small free model in the results below, and only the waiting is left out.
 
 ## Results
 

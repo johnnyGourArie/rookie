@@ -32,15 +32,18 @@ def play(path: Path = DEMO, fast: bool = False) -> None:
         raise SystemExit(f"No recording at {path}.")
     events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
     wait = not fast and sys.stdout.isatty()
+    session = events[0]["kind"] == "start"          # not a plain call log
     for event in events:
         kind = event["kind"]
+        if session and kind == "model":             # how long each answer took says more about the computer
+            continue
         if kind == "start":
             print(console.bold(f"A saved session, recorded {event['date']}. No key needed."))
             if event["stand_in"]:
                 print(console.yellow("Recorded with the scripted stand-in, not a real model: it shows "
                                      "how Rookie works, not how well a model does."))
             else:
-                print(console.dim(f"Model: {event['model']}"))
+                print(console.dim(f"Model: {event['model']}. The waiting for its answers is left out."))
         elif kind == "chapter":
             print(console.bold(f"\n== {event['text']}"))
         elif kind == "note":
