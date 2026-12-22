@@ -1,4 +1,4 @@
-"""Picks three questions, by how many calls each affects and how much is at stake.
+"""Picks up to three questions, by how many calls each affects and how much is at stake.
 
 The answers become rules in Rookie's skills, with a person named as the source.
 """

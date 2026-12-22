@@ -242,7 +242,7 @@ def update_levels(report: Report, ledger) -> list[str]:
 
 
 KNOWLEDGE = [("handbook", "Handbook only"), ("calls", "+ the recorded calls"),
-             ("answers", "+ three answers")]
+             ("answers", "+ the trainer's answers")]
 
 
 def build_versions(folder: Path, findings: list, answers: list) -> dict:

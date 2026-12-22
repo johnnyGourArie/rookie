@@ -572,7 +572,7 @@ def build_parser() -> argparse.ArgumentParser:
     drill_cmd.add_argument("--regressions", action="store_true", help="run the calls that once failed")
     drill_cmd.add_argument("--strict", action="store_true", help="exit with an error on any failure")
     drill_cmd.add_argument("--compare", action="store_true",
-                           help="handbook vs. calls vs. the three answers, with a chart")
+                           help="handbook vs. calls vs. the trainer's answers, with a chart")
     drill_cmd.set_defaults(run=cmd_drill)
 
     swap_cmd = sub.add_parser("swap", parents=[common], help="every test again on another model")
@@ -585,7 +585,7 @@ def build_parser() -> argparse.ArgumentParser:
     exam.add_argument("--calls", type=int, default=35)
     exam.set_defaults(run=cmd_exam)
 
-    learn = sub.add_parser("learn", parents=[common], help="start from the handbook, read the calls, ask three questions")
+    learn = sub.add_parser("learn", parents=[common], help="start from the handbook, read the calls, ask up to three questions")
     learn.add_argument("--auto", action="store_true", help="answer from the answer key")
     learn.set_defaults(run=cmd_learn)
 

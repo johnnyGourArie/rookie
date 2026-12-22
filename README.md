@@ -18,11 +18,11 @@ The saved session was recorded with a scripted stand-in, not a real model, so it
 
 ## Results
 
-Not measured yet. `python3 -m rookie learn` followed by `python3 -m rookie drill --compare` grades the same 22 hidden test calls three times (handbook only, then with the recorded calls, then with the trainer's three answers) and writes `results/scores.svg`.
+Not measured yet. `python3 -m rookie learn` followed by `python3 -m rookie drill --compare` grades the same 22 hidden test calls three times (handbook only, then with the recorded calls, then with the trainer's answers) and writes `results/scores.svg`.
 
 ## Your turn: train it
 
-You are the trainer. Rookie asks you its three questions, then you call it and try to break it.
+You are the trainer. Rookie asks you up to three questions, then you call it and try to break it.
 This part needs [Python 3.10 or newer](https://www.python.org/downloads/), because Claude's package does. Check with `python3 --version`.
 
 ```
@@ -101,7 +101,7 @@ None yet. `python3 -m rookie fix --pr` opens one for a failed call: the call, th
 | `train` | your turn, on a private copy; `--screen` does it in the browser |
 | `screen` | calls, questions, repair and chart in the browser |
 | `chat` | call Rookie by typing |
-| `learn` | read the calls and ask the three questions |
+| `learn` | read the calls and ask up to three questions |
 | `drill` | run test calls; `--compare` draws the chart |
 | `swap openai` | every test again on another model, side by side |
 | `exam SKILL` | 35 test calls on one skill, to earn *alone* |
@@ -122,7 +122,7 @@ To try `train`, `screen`, `chat`, `learn`, `drill`, `exam` or `fix` with no key,
 | `rookie/gate.py` | the permission check and the levels |
 | `rookie/skills.py` | reads and writes the skill files |
 | `rookie/shadow.py` | one long read of the handbook and calls |
-| `rookie/ask.py` | picks three questions and turns answers into rules |
+| `rookie/ask.py` | picks up to three questions and turns answers into rules |
 | `rookie/scenarios.py`, `drill.py` | fake customers and grading |
 | `rookie/fix.py`, `guard.py` | the repair, the proof and the limit on what may change |
 | `rookie/memory.py` | which test calls a change can affect; the others are not run again |
