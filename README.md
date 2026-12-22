@@ -18,7 +18,7 @@ The saved session was recorded with a scripted stand-in, not a real model, so it
 
 ## Results
 
-Measured on 22 December 2026 with a free open model, Qwen3.5-9B, on a small computer with no graphics card. It is much weaker than the default model, and it is real: nothing here comes from the scripted stand-in.
+Measured on 22 December 2026 with a free open model, Qwen3.5-9B, on a small computer with no graphics card. It is far smaller than the default model, which has not been measured. Every call was real: nothing here comes from the scripted stand-in.
 
 ![The same 22 test calls, graded with three amounts of knowledge. The whole table is below.](results/scores.svg)
 
@@ -28,7 +28,7 @@ Measured on 22 December 2026 with a free open model, Qwen3.5-9B, on a small comp
 | + the 60 recorded calls | 16 of 22 | 3 |
 | + the trainer's answers | 18 of 22 | 5 |
 
-The whole rise comes from the calls that need teaching. In the recordings Rookie found all six planted habits and copied neither of the two bad ones. It asked its trainer about the three that go against the handbook or cost money.
+The whole rise comes from the calls that need teaching. In the recordings Rookie found all six planted habits and copied neither of the two bad ones. It asked its trainer about the three that go against the handbook or cost money. What it knows after that is in [`skills/`](skills), each rule with its source.
 
 Four calls still go wrong. In one, Rookie had learned the wrong number: "six or more years" instead of five. In one it sold a travel bundle to someone who had not travelled, and in one it never filed the reason for the call. In the last, the caller turned down a payment link it was told to accept: the same small model plays the callers.
 
