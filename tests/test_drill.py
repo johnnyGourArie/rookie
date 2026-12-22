@@ -71,6 +71,8 @@ class Comparison(RepoTest):
         scores = json.loads((config.state_dir() / "results" / "scores.json").read_text(encoding="utf-8"))
         self.assertEqual([scores[name]["passed"] for name, _ in drill.KNOWLEDGE], [16, 18, 18])
         self.assertFalse((config.state_dir() / "compare.json").exists())      # the next one starts fresh
+        picture = (config.state_dir() / "results" / "scores.svg").read_text(encoding="utf-8")
+        self.assertIn("+ the recorded calls: 18 of 22, with 2 of the 6 that need teaching", picture)
 
 
 class Money(unittest.TestCase):

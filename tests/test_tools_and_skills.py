@@ -10,7 +10,7 @@ from .helpers import customer
 class Accounts(unittest.TestCase):
     def test_nothing_is_read_before_identity(self):
         account = Account(customer())
-        self.assertIn("error", account.run("get_bills", {}))
+        self.assertIn("error", account.run("turn_on_usage_alert", {}))
         self.assertTrue(account.violations)
 
     def test_identity_locks_after_three_wrong_tries(self):

@@ -115,7 +115,7 @@ class Screen:
             "ears": voice.ears(), "voices": voice.voices(),
             "customers": customers(), "calls": recorded_calls(),
             "levels": {s: ledger.level(s) for s in policy.skills()}, "level_names": gate.LEVELS,
-            "choices": fix.CHOICES, "reasons": REASONS,
+            "choices": fix.CHOICES, "reasons": list(REASONS),
             "findings": findings, "score": shadow.score(findings) if findings else None,
             "chosen": chosen(findings),
             "answers": saved("answers.json", []),

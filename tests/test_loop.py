@@ -42,13 +42,13 @@ class OneCall(unittest.TestCase):
     def test_a_hebrew_call_uses_the_companys_own_names(self):
         for opening, named in (("למה החשבון שלי עלה?", True), ("Why did my bill go up?", False)):
             with self.subTest(opening):
-                model = Script(use(("get_bills", {})), use(("open_skill", {"name": "late-fees"})))
-                call, account = call_with(model)
-                account.verified = True
+                model = Script(Reply("?", model="stand-in"), use(("verify_identity", {"id_last4": "3815"})),
+                               use(("open_skill", {"name": "late-fees"})))
+                call, _ = call_with(model)
                 call.hear(opening)
-                self.assertEqual(["קנס איחור בתשלום" in result.content for result in model.results], [named, named])
                 call.hear("3815")
-                notes = ["תעודת זהות" in text for text in model.said if opening in text or text == "3815"]
+                self.assertEqual(["קנס איחור בתשלום" in result.content for result in model.results], [named, named])
+                notes = ["תעודת הזהות" in text for text in model.said if opening in text or text == "3815"]
                 self.assertEqual(notes, [named, False])         # once, with the first line
 
     def test_only_digits_the_caller_said_are_checked(self):
@@ -77,9 +77,36 @@ class OneCall(unittest.TestCase):
         self.assertEqual(talk(use(("open_skill", {"name": "billing"})), checked)[1].count("held_back"), 0)
         heard, kinds = talk(use(("open_skill", {"name": "identity"})), guess, guess)     # asked once, not for ever
         self.assertEqual((heard, kinds.count("held_back")), (guess.text, 1))
-        looks = use(("get_bills", {}))
-        self.assertEqual(talk(looks, use(("open_skill", {"name": "late-fees"})), looks, checked)[1].count("reminded"), 1)
-        self.assertEqual(talk(use(("open_skill", {"name": "billing"})), looks, checked)[1].count("reminded"), 0)
+        both = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "billing"}))
+        self.assertEqual(talk(checked)[1].count("reminded"), 1)          # it has seen the bills and no rules
+        self.assertEqual(self.reminders(both), 0)
+
+    def reminders(self, *steps):
+        call, _ = call_with(Script(*steps))
+        call.hear("It's 3815. Why is my bill higher?")
+        return [e["kind"] for e in call.trace.events].count("reminded")
+
+    def test_it_says_nothing_twice_in_a_row(self):
+        done = Reply("Done. Anything else?", tool_calls=use(("log_call_reason", {"reason": "other"})).tool_calls,
+                     stop="tools", model="stand-in")
+        call, _ = call_with(Script(done, Reply("Done. Anything else?", model="stand-in")))
+        self.assertEqual(call.hear("Hello?"), "Done. Anything else?")
+
+    def test_the_rules_come_with_the_customers_numbers(self):
+        look = use(("open_skill", {"name": "late-fees"}))
+        model = Script(look, use(("verify_identity", {"id_last4": "3815"})), look)
+        call, _ = call_with(model)
+        call.hear("It's 3815.")
+        self.assertEqual(["8 years with the company" in model.results[n].content for n in (0, 2)], [False, True])
+
+    def test_the_account_comes_with_the_right_id_only(self):
+        for digits, seen in (("3815", True), ("0000", False)):
+            with self.subTest(digits):
+                model = Script(use(("verify_identity", {"id_last4": digits})))
+                call, _ = call_with(model)
+                call.hear(f"It's {digits}.")
+                self.assertEqual("Late payment fee" in model.results[0].content, seen)
+                self.assertEqual("years_as_customer" in model.results[0].content, seen)
 
     def test_the_reason_is_logged_when_the_caller_just_hangs_up(self):
         hello, wrong = Reply("Hello.", model="stand-in"), use(("log_call_reason", {"reason": "billing"}))

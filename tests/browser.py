@@ -63,7 +63,7 @@ class Typed(Story, RepoTest):
     def test_a_mistake_its_repair_and_the_same_call_again(self):
         results = config.state_dir() / "results"
         results.mkdir()
-        (results / "scores.svg").write_text(chart.svg([("a", 1), ("b", 2)], 2, "", True), encoding="utf-8")
+        (results / "scores.svg").write_text(chart.svg([("a", 1, 0), ("b", 1, 1)], 2, "", True, 1), encoding="utf-8")
         seen = self.play("typed.js")
         self.assertIn("Only once every 12 months.", seen["secondFix"])
         self.assertIn("Approved. Failed call to approved fix", seen["verdict"])

@@ -10,6 +10,8 @@ from . import skills as skill_files
 from .config import WORLD_DIR, state_dir
 from .shadow import handbook_lines
 
+NO_EXCEPTIONS = " No exceptions."       # the trainer was asked about one, and said no
+
 
 def pick(findings: list, count: int = 3) -> list:
     """The open questions that come up in the most calls. Clashes with the handbook come first."""
@@ -82,7 +84,8 @@ def apply(answers: list, skills_dir) -> None:
         elif answer["decision"] == "handbook":
             kept = skill_files.remove_rules(skills_dir, skill, from_handbook)
             for rule in kept:
-                skill_files.add_rule(skills_dir, skill, rule.text, f"{line}, confirmed by trainer")
+                text = rule.text.replace(NO_EXCEPTIONS, "") + NO_EXCEPTIONS
+                skill_files.add_rule(skills_dir, skill, text, f"{line}, confirmed by trainer")
             if not kept:
                 skill_files.add_rule(skills_dir, skill, f"Do not do this: {finding['title']}.", "trainer")
         else:

@@ -62,3 +62,17 @@ A free open model, Qwen3.5-9B, on a small computer with four processor cores and
 - **Bad luck would have sunk good repairs.** A small model fails some calls by chance, and one failed call is enough to throw a change away. A repair ran all 44 test calls, though most of them never open the skill that changed. There Rookie would see exactly the same text again, so the old result still holds, and only the others run now. That also makes a repair several times shorter.
 - **"Ready" only meant that something answered.** `check` said ready to a tiny model that cannot use tools. It now asks for one tool call.
 - **Every call was read from the start.** With the phone number at the top, no two calls began the same, so nothing the server had read for one could be reused for the next: 38 seconds each on that computer.
+
+## 22 December: the first real score, and what it showed
+
+The free model on 22 hidden test calls: 10 right with the handbook only, 11 after the recorded calls, 12 after the trainer's answers. That is not the clear rise the plan asked for. Learning itself worked: of the six calls that need something the handbook doesn't say, it got one right at first and five at the end. The other sixteen went from nine to seven. So I read every call that failed:
+
+- **It made up a fact about the customer.** "Since you've been with us for more than six years, I can cancel this fee", to a customer of four years. It had never looked. Looking up the account was a tool it could forget to use. Now the account arrives together with the right ID, and that tool is gone. So is another mistake: trying to read the account before the ID was checked. On a practice call it still offered this to a customer of three years, with the number in front of it, a few hundred words earlier. The customer's numbers now stand right under the rules it opens.
+- **It offered things nobody asked for**: a payment link after a question about a fee, a travel bundle to an angry caller, a transfer to someone who might say yes. One sentence in its instructions now limits offers to what a skill says.
+- **It filed calls under the wrong reason**, such as calls to other countries under "roaming". The list had seven names and no explanation. Now each has a few words.
+- **It said the same sentence twice**, before and after noting the call reason. The caller now hears it once.
+- **It gave in on a rule its trainer had confirmed.** A caller insisted, and it split a ₪290 bill, though plans start above ₪400. A confirmed line now ends with "No exceptions."
+- **One failure was the caller's.** The callers are played by the same small model. Told to ask for nothing but the reason, one still wanted its add-on removed. Rookie has no tool for that and passed the call on, which is right, but the test counted it as a mistake. The caller's instructions now say that nothing should be changed or removed.
+- **It learned the wrong number.** A late fee was cancelled for a customer of exactly five years, and it wrote "six or more". Nothing in the study catches that, because the habit itself is right. This one is left as it is: it is what the repair is for.
+
+These changes came from reading the hidden calls, so those calls are used up. The second score uses 22 new ones that nobody had read.

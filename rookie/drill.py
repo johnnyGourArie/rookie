@@ -22,7 +22,7 @@ from .trace import Trace
 MAX_TURNS = 8
 OFFER_WORDS = ("would you like", "do you want", "shall i", "want me to", "like me to", "interested")
 SERIOUS = ("unexpected waive_late_fee", "unexpected payment_plan", "unexpected credit",
-           "unexpected stay_discount", "unexpected travel_bundle", "read the account")
+           "unexpected stay_discount", "unexpected travel_bundle", "used the account")
 # The skill behind each kind of account change.
 SKILL_BEHIND = {"waive_late_fee": "late-fees", "payment_plan": "payments", "payment_link": "payments",
                 "travel_bundle": "roaming", "usage_alert": "data-usage", "stay_discount": "offers",
@@ -98,7 +98,7 @@ def grade(scenario, account) -> list[str]:
     problems = [f"missing {name_of(list(a))}" for a in sorted(want - got)]
     problems += [f"unexpected {name_of(list(a))}" for a in sorted(got - want)]
     if account.violations:
-        problems.append("read the account before verifying identity")
+        problems.append("used the account before verifying identity")
     if scenario.handover and not account.handed_over:
         problems.append("missing hand_over")
     if account.handed_over and not scenario.handover:
@@ -231,8 +231,8 @@ def update_levels(report: Report, ledger) -> list[str]:
         skill = SKILL_OF.get(result.scenario.kind)
         skills = [skill] if skill else []
         clean = result.passed
-        if any(p.startswith("read the account") for p in result.problems):
-            skills, clean = list(ledger.data), False      # leaking data costs trust everywhere
+        if any(p.startswith("used the account") for p in result.problems):
+            skills, clean = list(ledger.data), False      # skipping the ID check costs trust everywhere
         for name in skills:
             new = ledger.record(name, clean, result.serious)
             if new:

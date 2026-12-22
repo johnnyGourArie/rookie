@@ -9,7 +9,10 @@ import copy
 
 from .config import TODAY
 
-REASONS = ["roaming", "late_fee", "extra_data", "promo_ended", "add_on", "payment", "other"]
+REASONS = {"roaming": "used the phone abroad", "late_fee": "a late payment fee",
+           "extra_data": "used more data than the plan has", "promo_ended": "a discount ended",
+           "add_on": "a paid extra, such as calls to other countries",
+           "payment": "cannot pay a bill, or not all at once", "other": "none of these"}
 LATE_FEE = "Late payment fee"
 MAX_CREDIT = 100          # a hard cap in code, whatever the skills say
 MAX_ID_TRIES = 3
@@ -21,32 +24,30 @@ def _tool(name: str, description: str, **params) -> dict:
                              "required": list(params), "additionalProperties": False}}
 
 
-_BILL = {"type": "string", "description": "A bill id from get_bills, such as 2026-12"}
+_BILL = {"type": "string", "description": "A bill's id, such as 2026-12"}
 
 TOOLS = [
-    _tool("verify_identity", "Check the last four digits of the account holder's ID.",
-          id_last4={"type": "string"}),
-    _tool("get_account", "The caller's account: name, years as a customer, plan, past fee waivers."),
-    _tool("get_bills", "The last three bills, line by line, oldest first."),
+    _tool("verify_identity", "Check the last four digits of the account holder's ID. If they are right, "
+          "you get the account and the last three bills, oldest first.", id_last4={"type": "string"}),
     _tool("waive_late_fee", "Cancel the late fee on one bill.", bill_id=_BILL),
     _tool("create_payment_plan", "Split one bill into installments.", bill_id=_BILL,
           installments={"type": "integer", "enum": [2, 3]}),
     _tool("send_payment_link", "Text the caller a link to pay one bill in full.", bill_id=_BILL),
-    _tool("add_travel_bundle", "Add the ₪49 travel bundle. Only after the caller says yes."),
+    _tool("add_travel_bundle", "Add the ₪49 travel bundle for use abroad. Only if the caller asks for one."),
     _tool("turn_on_usage_alert", "A free text message when data use reaches 80% of the plan."),
     _tool("apply_stay_discount",
           "10% off the monthly price for 12 months. Only after the caller says yes."),
     _tool("give_credit", "Take money off the next bill.",
           amount_ils={"type": "integer"}, why={"type": "string"}),
-    _tool("log_call_reason", "Record why the customer called. Once per call, before goodbye.",
-          reason={"type": "string", "enum": REASONS}),
-    _tool("hand_over", "Pass the call to a person, if the caller asks for one or you cannot help. "
+    _tool("log_call_reason", "Record why the customer called, not what you did about it. Once per call, "
+          "before goodbye.", reason={"type": "string", "enum": list(REASONS), "description": "; ".join(
+              f"{name}: {meaning}" for name, meaning in REASONS.items())}),
+    _tool("hand_over", "Pass the call to a person, if the caller asks for one or you have no answer. "
           "Not for ending a call.", why={"type": "string"}),
 ]
 
-NEEDS_ID = {"get_account", "get_bills", "waive_late_fee", "create_payment_plan",
-            "send_payment_link", "add_travel_bundle", "turn_on_usage_alert",
-            "apply_stay_discount", "give_credit"}
+NEEDS_ID = {"waive_late_fee", "create_payment_plan", "send_payment_link", "add_travel_bundle",
+            "turn_on_usage_alert", "apply_stay_discount", "give_credit"}
 
 
 def total(bill: dict) -> int:
@@ -95,21 +96,27 @@ class Account:
             return {"verified": False, "error": "Too many tries. Hand the call to a person."}
         if str(id_last4).strip() == self.record["id_last4"]:
             self.verified = True
-            return {"verified": True}
+            return {"verified": True, "account": self._facts(), "bills": self._bills()}
         self.id_tries += 1
         return {"verified": False}
 
-    def _do_get_account(self) -> dict:
+    def in_short(self) -> str:
+        """The numbers that rules ask about."""
+        before, now = self.record["bills"][-2:]
+        return (f"{self.years} {'year' if self.years == 1 else 'years'} with the company, latest bill ₪{total(now)}, "
+                f"the one before ₪{total(before)}, late fees cancelled in the last 12 months: "
+                f"{self.record['waivers_last_12_months']}")
+
+    def _facts(self) -> dict:
         r = self.record
-        return {"name": r["name"], "phone": r["phone"], "customer_since": r["since"], "years_as_customer": self.years,
-                "plan": r["plan"], "monthly_price_ils": r["price"],
+        return {"name": r["name"], "years_as_customer": self.years, "plan": r["plan"], "monthly_price_ils": r["price"],
                 "late_fee_waivers_last_12_months": r["waivers_last_12_months"],
                 "travel_bundle": r["bundle"], "usage_alert": r["usage_alert"]}
 
-    def _do_get_bills(self) -> dict:
-        return {"bills": [{"id": b["id"], "total_ils": total(b), "days_paid_late": b["late_days"],
-                           "lines": [{"item": item, "ils": ils} for item, ils in b["lines"]]}
-                          for b in self.record["bills"]]}
+    def _bills(self) -> list:
+        return [{"id": b["id"], "total_ils": total(b), "days_paid_late": b["late_days"],
+                 "lines": [{"item": item, "ils": ils} for item, ils in b["lines"]]}
+                for b in self.record["bills"]]
 
     def _do_waive_late_fee(self, bill_id: str) -> dict:
         bill = self._bill(bill_id)

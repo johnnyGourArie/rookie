@@ -25,8 +25,10 @@ FIRST = ["Adi", "Amir", "Maya", "Itai", "Shira", "Omri", "Yael", "Nadav", "Tamar
          "Roni", "Lior", "Noam", "Hila", "Eitan", "Keren"]
 LAST = ["Cohen", "Levi", "Mizrahi", "Peretz", "Biton", "Azoulay", "Katz", "Amar", "Dahan", "Golan"]
 BILL = "2026-12"
-JUST_ASKING = "You only want to know why. Ask for nothing else."
+JUST_ASKING = "You only want to know why. You want nothing changed or removed. Ask for nothing else."
 REGRESSIONS = ROOT / "tests" / "regressions"
+# The handbook never asks for these. Only the recorded calls or the trainer can teach them.
+NOT_IN_HANDBOOK = {"usage_alert", "stay_discount", "waive_late_fee"}
 
 
 @dataclass
@@ -135,9 +137,15 @@ def make(kind: str, seed: int, chosen: dict | None = None) -> Scenario:
     return Scenario(id=f"{kind}-{seed}", kind=kind, record=record, **case)
 
 
+def needs_teaching(scenario: Scenario) -> bool:
+    """With the handbook alone, this call cannot be handled right except by luck."""
+    small_plan = scenario.kind == "tight_small" and scenario.expected[0][0] == "payment_plan"
+    return small_plan or any(action[0] in NOT_IN_HANDBOOK for action in scenario.expected)
+
+
 def suite(split: str = "visible", per_kind: int = 2) -> list[Scenario]:
     """The same calls every time. Rookie's repairs never see the hidden ones."""
-    first = {"visible": 0, "hidden": 1000}[split]
+    first = {"visible": 0, "hidden": 2000}[split]     # 1000 was read, to see what still went wrong
     chosen = decisions()
     return [make(kind, first + i, chosen) for kind in KINDS for i in range(per_kind)]
 

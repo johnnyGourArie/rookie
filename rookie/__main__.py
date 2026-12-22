@@ -331,14 +331,19 @@ def compare(model, settings, callers) -> None:
             Memory(settings).remember([r for r in report.results if r.trace], versions[name])
             print(f"\n{label}:\n{report.text()}")
             runs[name] = report.to_dict()
-    rows = [(label, runs[name]["passed"]) for name, label in drill.KNOWLEDGE]
+    taught, rows = {s.id for s in calls if scenarios.needs_teaching(s)}, []
+    for name, label in drill.KNOWLEDGE:
+        learned = sum(r["passed"] for r in runs[name]["results"] if r["id"] in taught)
+        rows.append((label, runs[name]["passed"] - learned, learned))
+    print(f"\n{len(taught)} of these calls need something the handbook doesn't say. Of those it got "
+          f"{', '.join(str(row[2]) for row in rows[:-1])} and {rows[-1][2]} right.")
     results = results_folder(settings.provider == "standin")
     (results / "scores.json").write_text(json.dumps(runs, indent=2, ensure_ascii=False), "utf-8")
     memory.path.unlink()
     subtitle = (f"{len(calls)} hidden test calls, graded by account changes. "
                 f"Model: {model.model}, {datetime.date.today():%d %b %Y}.")
     (results / "scores.svg").write_text(
-        chart.svg(rows, len(calls), subtitle, settings.provider == "standin"), "utf-8")
+        chart.svg(rows, len(calls), subtitle, settings.provider == "standin", len(taught)), "utf-8")
     print(f"\nChart: {results / 'scores.svg'}")
 
 

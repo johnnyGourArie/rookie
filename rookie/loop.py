@@ -24,9 +24,10 @@ READ_FIRST = "(Phone system: before you answer, open each skill that fits this c
 NOT_READ = ("(Phone system: the caller has not heard that. First open each skill that fits this call, "
             "then answer in the caller's language.)")
 HUNG_UP = "(Phone system: the caller has hung up. Log the call reason now.)"
-IN_HEBREW = ("(Phone system: this caller speaks Hebrew. The ID is called תעודת זהות. "
-             "Once it is verified, say תודה, הזיהוי הצליח. To offer more help, say יש עוד משהו שאפשר לעזור בו? "
-             "At the end, say תודה שהתקשרת, להתראות.)")
+CHECK = "Before you offer or do anything, check each condition in these rules against this customer: "
+IN_HEBREW = ("(Phone system: this caller speaks Hebrew. To ask for the ID, say מהן ארבע הספרות האחרונות של "
+             "תעודת הזהות שלך? Once it is verified, say תודה, הזיהוי הצליח. To offer more help, say יש עוד משהו "
+             "שאפשר לעזור בו? When the caller says goodbye, say תודה שהתקשרת, להתראות.)")
 NUMBER_WORD = re.compile(r"\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b"
                          "|אפס|אחת|שתיים|שתים|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע", re.I)
 
@@ -39,11 +40,13 @@ def system_prompt(skills: dict) -> str:
 You are on a phone call with a customer. Today is {TODAY}. You have already greeted them.
 
 - Reply in the language the caller speaks. This is a phone call: one or two short sentences, 30 words at most. No lists or markdown.
+- Once verify_identity succeeds, you see the account and the bills. The account tools work only after that.
 - Before you answer or act on a topic, read its skill with open_skill and follow it. Your skills are what you know about how this company works. If two rules disagree, a trainer's rule beats the handbook.
-- Account tools work only after verify_identity succeeds.
+- Offer only what a skill tells you to offer, and nothing you have no tool for. When the answer is no, say so kindly and leave it there.
 - Say something is done only when the tool result says so. If an action is blocked, tell the caller what happens instead.
-- Use hand_over if the caller asks for a person, or you cannot help.
-- Log the call reason with log_call_reason before you say goodbye. Do not tell the caller about it.
+- Use hand_over if the caller asks for a person, the ID stays wrong, or you have no answer. A no is an answer too.
+- Log the call reason with log_call_reason before you say goodbye.
+- The caller knows nothing of skills, tools and call reasons. Do not mention them.
 
 Your skills:
 {listing}"""
@@ -80,7 +83,7 @@ class Call:
             self.language = "he" if HEBREW.search(text) else "en"
         self.chat.say(f"{text}\n{IN_HEBREW}" if before == "en" and self.language == "he" else text)
         said: list[str] = []
-        retried = reminded = held_back = False
+        retried = held_back = False
         started = self.trace.elapsed
         for _ in range(self.settings.max_steps):
             if self.trace.elapsed - started > self.settings.max_seconds:
@@ -103,15 +106,15 @@ class Call:
                 self.trace.log("held_back", text=reply.text)
                 self.chat.say(NOT_READ)
                 continue
-            if reply.text:
+            if reply.text and reply.text not in said:       # a small model may say it again after a tool
                 said.append(reply.text)
                 self.trace.log("rookie", text=reply.text)
             if not reply.tool_calls:
                 return " ".join(said)
+            was_verified = self.account.verified
             self.chat.add_results([self._run(call) for call in reply.tool_calls])
             self.read |= {call.args.get("name") for call in reply.tool_calls if call.name == "open_skill"}
-            if self._knows_no_rules() and not reminded and "get_bills" in [c.name for c in reply.tool_calls]:
-                reminded = True
+            if self._knows_no_rules() and not was_verified:      # it has just seen the bills
                 self.trace.log("reminded")
                 self.chat.say(READ_FIRST)
         return self._give_up("step limit", said)
@@ -153,6 +156,8 @@ class Call:
             self.trace.log("skill", name=skill.name,
                            rules=[{"text": r.text, "source": r.source} for r in skill.rules])
             rules = "\n".join(r.line() for r in skill.rules)
+            if self.account.verified:       # a small model compares what stands side by side
+                rules += f"\n{CHECK}{self.account.in_short()}."
             names = self._in_hebrew(rules)
             return ToolResult(call.id, f"{rules}\nIn Hebrew, say: {names}" if names else rules)
         if call.name == "verify_identity" and not self._was_said(str(call.args.get("id_last4"))):

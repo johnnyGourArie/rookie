@@ -474,9 +474,9 @@ const short = (text) => text.length > 110 ? text.slice(0, 107) + "..." : text;
 function summary(name, result) {
   if (result.error || result.blocked) return result.error || "blocked: " + result.blocked;
   if (result.done) return result.note || "done";
-  if (name === "get_bills") return result.bills.map((b) => `${b.id} ₪${b.total_ils}`).join(", ");
-  if (name === "get_account") return `${result.name}, customer for ${result.years_as_customer} years`;
-  if (name === "verify_identity") return result.verified ? "identity verified" : "not verified";
+  if (name === "verify_identity") return !result.verified ? "not verified" : "identity verified: "
+    + `${result.account.name}, customer for ${result.account.years_as_customer} years, bills `
+    + result.bills.map((b) => `₪${b.total_ils}`).join(", ");
   return short(JSON.stringify(result));
 }
 

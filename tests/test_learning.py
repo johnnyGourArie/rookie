@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from rookie import ask, config, drill, shadow, skills
-from rookie.scenarios import decisions, suite
+from rookie.scenarios import decisions, needs_teaching, suite
 from rookie.standin import FINDINGS, StandInModel
 
 
@@ -93,6 +93,8 @@ class Learning(unittest.TestCase):
     def test_each_step_of_knowledge_passes_more_hidden_calls(self):
         with tempfile.TemporaryDirectory() as folder:
             versions = drill.build_versions(Path(folder), self.findings, self.answers)
-            passed = [drill.run(suite("hidden"), self.model, versions[name], self.settings).passed
-                      for name, _ in drill.KNOWLEDGE]
-        self.assertEqual(passed, [16, 18, 22])
+            reports = [drill.run(suite("hidden"), self.model, versions[name], self.settings)
+                       for name, _ in drill.KNOWLEDGE]
+        self.assertEqual([report.passed for report in reports], [16, 18, 22])
+        taught = [sum(r.passed for r in report.results if needs_teaching(r.scenario)) for report in reports]
+        self.assertEqual(taught, [0, 2, 6])             # the whole gain is what it was taught

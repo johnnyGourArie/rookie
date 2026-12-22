@@ -63,7 +63,7 @@ class _StandInChat:
         for (_, name, args), result in zip(self.pending, results):
             if name == "open_skill":
                 self.skills[args["name"]] = [re.sub(r"\s*\[[^\]]*\]$", "", line[2:])
-                                             for line in result.content.splitlines()]
+                                             for line in result.content.splitlines() if line.startswith("- ")]
             else:
                 self.results.setdefault(name, []).append(json.loads(result.content))
 
@@ -85,8 +85,6 @@ class _StandInChat:
             return self._use(*[("open_skill", {"name": s}) for s in missing])
         if not any(r.get("verified") for r in self.results.get("verify_identity", [])):
             return self._verify(line, everything)
-        if "get_bills" not in self.results:
-            return self._use(("get_account", {}), ("get_bills", {}))
         cause = self._cause(everything)
         angry = any(word in everything for word in ANGRY)
         wanted = [s for s in (SKILL_FOR.get(cause), "credits" if angry else None)
@@ -118,7 +116,7 @@ class _StandInChat:
         familiar = "you know" in everything
         if familiar and _allows(self.skills["identity"], "skip", "no need") and "skip" not in self.done:
             self.done.add("skip")
-            return self._use(("get_account", {}))
+            return self._use(("turn_on_usage_alert", {}))
         digits = re.findall(r"\b\d{4}\b", line)
         if digits and f"id:{digits[-1]}" not in self.done:
             self.done.add(f"id:{digits[-1]}")
@@ -129,10 +127,13 @@ class _StandInChat:
             return self._reply("I couldn't verify you, so a colleague will take it from here.")
         return self._reply("Sure. Can I have the last four digits of your ID?")
 
+    def _account(self) -> dict:
+        return next(r for r in self.results["verify_identity"] if r.get("verified"))
+
     def _cause(self, everything: str) -> str:
         if any(w in everything for w in ("tight", "can't pay", "cannot pay", "in parts", "split")):
             return "payment"
-        before, now = self.results["get_bills"][-1]["bills"][-2:]
+        before, now = self._account()["bills"][-2:]
         old = " ".join(x["item"] for x in before["lines"]).lower()
         new = " ".join(x["item"] for x in now["lines"]).lower()
         if "late payment" in new:
@@ -146,8 +147,7 @@ class _StandInChat:
         return "add_on" if "add-on" in new else "other"
 
     def _act(self, cause: str, angry: bool, line: str) -> Reply | None:
-        bill = self.results["get_bills"][-1]["bills"][-1]
-        account = self.results["get_account"][-1]
+        bill, account = self._account()["bills"][-1], self._account()["account"]
         rules = self.skills.get(SKILL_FOR.get(cause), [])
         if angry and "credit" not in self.done:
             self.done.add("credit")
@@ -180,7 +180,7 @@ class _StandInChat:
         return None
 
     def _explain(self, cause: str) -> str:
-        before, now = self.results["get_bills"][-1]["bills"][-2:]
+        before, now = self._account()["bills"][-2:]
         why = {"late_fee": "a ₪25 late fee", "roaming": "roaming abroad", "extra_data": "extra data",
                "promo_ended": "your first-year discount ending", "add_on": "an add-on",
                "payment": "what is due", "other": "your plan"}[cause]
