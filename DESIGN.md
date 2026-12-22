@@ -2,7 +2,7 @@
 
 ## No agent framework
 
-The task was an agent from scratch. Much of an agent is the program around the model: the loop, what the model may see, what it may do and how you know it did it right. Those are the parts worth reading here, and a framework would hide them. The provider SDKs already handle retries and streaming.
+The task was an agent from scratch. Much of an agent is the program around the model: the loop, what the model may see, what it may do and how you know it did it right. Those are the parts worth reading here, and a framework would hide them. The provider SDKs already handle streaming and most retries.
 
 ## One long read, not retrieval
 
@@ -24,9 +24,13 @@ A skill moves up after clean test calls in a row. *Alone* takes 35: with 35 of 3
 2. The model proposes a change to one skill.
 3. The failed call runs first, then every past mistake, the visible test calls and the hidden ones. A failing call runs once more, because a model can stumble.
 4. If a call that passed before now fails, the change is thrown away. The model is told which visible calls broke, but only how many hidden ones.
-5. What survives goes on a branch, and a person approves it.
+5. What survives goes on a branch, and a person says yes or no. A yes merges only if the guard accepts that exact commit and the tests on GitHub have passed. A no closes it, and the reason goes into the next attempt.
 
-The guard stops a fix from touching tests, grading or permissions. It is a check in CI, so it is only as strong as the repository's settings: protect `main` and require a review.
+The guard stops a fix from touching tests, grading or permissions. It runs in CI and again before Rookie merges. Someone who merges on the website can still skip it, so protect `main` and require the test to pass.
+
+## Changing the model
+
+The provider and the model are settings, and one file knows how to talk to each provider. `swap` runs every test call on two models with the same skills and the same callers, then compares calls passed, serious mistakes, cost and waiting time. It also says how often chance alone would give the same gap. Trust does not carry over: the new model starts at *watch*.
 
 ## Voice
 
@@ -54,12 +58,6 @@ What stays however good the model gets: the identity lock, the permission check,
 - The tests take the trainer's answers as the truth. The third bar of the chart shows whether Rookie applies what it was told, not whether the trainer was right.
 - Changing the skills by hand, or with `reset`, can leave saved answers that no longer match; CI then fails until they are recorded again.
 
-## Things that went wrong while building
-
-- Studying the calls again silently dropped rules that came from fixed mistakes, while their tests stayed. An approved change is now stored with its test and reapplied.
-- The Gemini voice would have failed on every request: its client was garbage-collected, and so closed, before the request left. Running the adapters against a fake server on localhost found it.
-- After a good fix the repair screen could show a wall of red, because the second run of calls that were already failing replaced the first. Red now means only "broken by this change".
-
 ## Who wrote it
 
-Claude, through Claude Code, wrote the first version of the code, tests, documents and practice company from a written plan.
+Claude, through Claude Code, wrote the first version of the code, tests, documents and practice company from a written plan. The bugs and decisions along the way are in the [build diary](docs/diary.md).

@@ -59,29 +59,30 @@ Speech to text uses ElevenLabs or OpenAI, and text to speech uses ElevenLabs or 
 - **Calls are graded by what happened to the account**, not by how the answer sounded.
 - **Rookie can't mark its own exam.** A fix changes the rules of one skill, adds a test and saves the model's answers. [`rookie/guard.py`](rookie/guard.py) refuses any change outside skill rules, new tests and saved answers, and CI runs the guard from the base branch.
 
-Why, and what is weak about it: [DESIGN.md](DESIGN.md).
+Why, and what is weak about it: [DESIGN.md](DESIGN.md). What went wrong on the way: the [build diary](docs/diary.md).
 
 ## Rookie's pull requests
 
-None yet. `python3 -m rookie fix --pr` opens one for a failed call: the call, the change to one skill and the test scores before and after. It needs the [GitHub CLI](https://cli.github.com).
+None yet. `python3 -m rookie fix --pr` opens one for a failed call: the call, the change to one skill and the test scores before and after. `approve` waits for the tests on GitHub and merges it. `reject --why "..."` closes it, and Rookie reads the reason before it tries again. Pull requests need the [GitHub CLI](https://cli.github.com).
 
 ## Commands
 
 | `python3 -m rookie …` | |
 |---|---|
 | `replay` | play the saved session, or a call log |
-| `train` | your turn, on a private copy |
+| `train` | your turn, on a private copy; `--screen` does it in the browser |
 | `screen` | calls, questions, repair and chart in the browser |
 | `chat` | call Rookie by typing |
 | `learn` | read the calls and ask the three questions |
 | `drill` | run test calls; `--compare` draws the chart |
+| `swap openai` | every test again on another model, side by side |
 | `exam SKILL` | 35 test calls on one skill, to earn *alone* |
-| `fix`, `approve` | repair a mistake, then merge it |
+| `fix`, `approve`, `reject` | repair a mistake, then say yes or no |
 | `levels` | see or set what each skill may do |
 | `voice-test` | compare the Hebrew speech services |
 | `reset` | forget everything learned |
 
-To try `train`, `screen`, `chat`, `learn`, `drill`, `exam` or `fix` with no key, add `--provider standin`.
+To try `train`, `screen`, `chat`, `learn`, `drill`, `exam` or `fix` with no key, add `--provider standin`. That is a scripted model: it shows how each step works and measures nothing.
 
 ## The files
 
@@ -96,6 +97,8 @@ To try `train`, `screen`, `chat`, `learn`, `drill`, `exam` or `fix` with no key,
 | `rookie/ask.py` | picks three questions and turns answers into rules |
 | `rookie/scenarios.py`, `drill.py` | fake customers and grading |
 | `rookie/fix.py`, `guard.py` | the repair, the proof and the limit on what may change |
+| `rookie/pulls.py` | the branch, the pull request and the trainer's yes or no |
+| `rookie/swap.py`, `chart.py` | two models side by side; the chart of the three scores |
 | `rookie/voice.py`, `screen/` | speech and the browser page |
 | `rookie/trace.py`, `console.py`, `replay.py` | the log of every step and how it is shown |
 | `rookie/standin.py` | a scripted model for tests |

@@ -1,0 +1,35 @@
+# Build diary
+
+Bugs and decisions, in the order they came up.
+Claude wrote the code and this diary through Claude Code, working from a written plan.
+
+## 21 December: the agent, its tests, learning and repair
+
+- **Studying twice lost approved fixes.** Reading the calls again rebuilt the skills and silently dropped the rules that came from fixed mistakes, while their tests stayed. An approved change is now stored with its test and applied again after every study.
+- **The Gemini voice would have failed every time.** Its client was cleaned up by Python, and so closed, before the request left. Running the real adapters against a fake server on the same computer found it, so every adapter is now tested that way.
+- **A wall of red after a good fix.** Calls that already failed before the change were shown as if the change had broken them. Red now means only "broken by this change".
+
+## 22 December: safe to run with a real model
+
+- **An outage counted as Rookie's mistake.** If the model service went down during a drill, the unfinished calls were graded as failures, and that costs trust. The run now stops and nothing is graded.
+- **The time limit counted the caller's typing.** A person who typed slowly could end their own call. The limit is now per answer.
+- **An answer that broke off was not asked for again.** The SDK retries a refused or overloaded request, but not one that stops halfway. Rookie now tries three times before it gives up.
+- **Nothing capped the whole bill.** Each call had a limit, but a repair runs more than 40 calls. One budget per command now covers Rookie, the fake customers, the study and the repairs.
+
+## 22 December: pull requests
+
+- **The trainer could only say yes.** A no now closes the pull request, and the reason goes into the next attempt.
+- **A yes did not wait for GitHub.** It merged before the tests there had finished. It now checks the exact commit with the guard, waits for the tests, and refuses if either fails.
+
+## 22 December: a Hebrew call through a real browser
+
+- **Rookie talked over the caller.** Anyone who started speaking before Rookie's voice arrived heard it play over them, and so did the microphone.
+- **M and R did nothing on a Hebrew keyboard**, where those keys type צ and ר. Holding M also switched the microphone on and off.
+- **"Still busy" after a quick click.** The server answered before it marked itself free. It showed up as a test that failed 2 times in 12 on a loaded computer. It was tempting to add a pause to the test; the bug was in the server.
+- **A repair held one request open for minutes**, and a browser may give up on that. Long jobs now answer at once and report their end separately.
+
+## 22 December: other computers, other models
+
+- **The replay crashed at the first ₪** with the text encoding of a Western Windows computer. Rookie now prints UTF-8 everywhere, and GitHub runs it on fresh Windows, Mac and Linux machines.
+- **Comparing two models needs the same callers.** If each model also played its own customers, the score would measure both. `swap` keeps one small model as the caller for both sides.
+- **A small lead is not a win.** On 44 calls, beating another model by 3 to 1 on the calls they disagree on happens 62% of the time by chance. `swap` prints that number next to the score.
