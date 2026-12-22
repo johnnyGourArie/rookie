@@ -6,13 +6,22 @@ import unittest
 from collections import Counter
 from unittest import mock
 
-from rookie import config, drill, fix, guard, models, pulls, shadow
+from rookie import config, drill, fix, guard, models, pulls, shadow, skills
 from rookie.__main__ import main
 from rookie.config import state_dir
 from rookie.scenarios import regressions, suite
 from rookie.standin import StandInModel
 
 from .helpers import RepoTest, git
+
+
+LIVE_CALL = [{"kind": "call_start", "call": "x", "phone": "050-000-0001"},
+             {"kind": "caller", "text": "What is this extra charge?"},
+             {"kind": "caller", "text": "3815"},
+             {"kind": "caller", "text": "Can you cancel it?"},
+             {"kind": "caller", "text": "bye"},
+             {"kind": "call_end", "actions": [], "reason": "late_fee", "handed_over": False,
+              "violations": [], "at": 1000.0}]
 
 
 class CancelsEverything(StandInModel):
@@ -105,6 +114,15 @@ class SelfRepair(RepoTest):
         self.assertEqual((first.check.ran, sum(total for _, total in first.check.after.values())), (8, 44))
         self.assertIn("8 of the 44 test calls were run again", pulls.text(first))
 
+    def test_the_same_change_is_not_tested_twice(self):
+        steps = []
+        fix.repair(self.failed_test_call(), self.settings, CancelsEverything(), None, root=self.root,
+                   progress=lambda step, **data: steps.append((step, data)))
+        self.assertEqual([step for step, _ in steps if step != "testing"],
+                         ["thinking", "proposal", "verified", "rejected", *["thinking", "rejected"] * 2])
+        self.assertEqual([data["attempt"] for step, data in steps if step == "rejected"], [1, 2, 3])
+        self.assertIn("tried before", steps[-1][1]["why"])
+
     def test_a_fix_that_breaks_other_calls_is_refused(self):
         case = self.failed_test_call()
         result = fix.repair(case, self.settings, CancelsEverything(), None, root=self.root)
@@ -112,6 +130,58 @@ class SelfRepair(RepoTest):
         self.assertEqual(result.attempts, 3)
         self.assertIn("broke late_fee_new", result.check.failure)
         self.assertEqual(git(self.root, "status", "--porcelain"), "")
+
+    def test_a_change_the_trainer_turned_down_never_comes_back(self):
+        case = self.failed_test_call()
+        first = fix.repair(case, self.settings, self.model, None, root=self.root)
+        case.tried.append(fix.not_this(case.failed_at, first.change(), "trainer", "Only once a year."))
+        stubborn, prompts = StandInModel(), []
+
+        def the_same_again(system, prompt, schema, effort="high"):
+            prompts.append(prompt)
+            return first.proposal, models.Reply(model="stand-in")
+        with mock.patch.object(stubborn, "structured", the_same_again), mock.patch.object(
+                fix, "revise", lambda model, tried: first.proposal):
+            again = fix.repair(case, self.settings, stubborn, None, root=self.root)
+        self.assertFalse(again.ok)
+        self.assertIsNone(again.check)                 # refused before any test call was paid for
+        self.assertIn(first.added[0].text, prompts[0])
+        self.assertIn('said: "Only once a year."', prompts[0])
+        self.assertIn("exactly this change was tried before", prompts[0])
+
+    def test_after_a_no_the_lines_the_trainer_means_go_and_the_rest_stays(self):
+        case = self.failed_test_call()
+        first = fix.repair(case, self.settings, self.model, None, root=self.root)
+        change = first.change()
+        change["added"] = [*change["added"], "Say it twice."]
+        case.tried.append(dict(change, by="trainer", why="Leave out the last line."))
+        second = fix.repair(case, self.settings, self.model, None, root=self.root)
+        self.assertEqual((second.ok, second.attempts, second.change()), (True, 2, first.change()))
+        self.assertIn("1. The trainer said no: Leave out the last line.", pulls.text(second))
+        case.tried.append(dict(second.change(), by="trainer", why="Only once a year."))
+        third = fix.repair(case, self.settings, self.model, None, root=self.root)
+        self.assertEqual(third.change()["added"], [*first.change()["added"], "Only once a year."])
+
+    def test_a_rule_that_is_taken_out_and_put_back_keeps_its_source(self):
+        skills_dir = self.root / "skills"
+        rule = skills.load_all(skills_dir)["late-fees"].rules[0]
+        other = "Say the date."
+        proposal = {"skill": "late-fees", "remove_rules": [rule.text], "add_rules": [rule.text.lower(), other], "why": ""}
+        removed, added = fix.apply_change(proposal, skills_dir, "mistake R001")
+        self.assertEqual((removed, [r.text for r in added]), ([], [other]))
+        self.assertIn(rule, skills.load_all(skills_dir)["late-fees"].rules)
+        with self.assertRaisesRegex(fix.FixError, "changes nothing"):
+            fix.apply_change(proposal, skills_dir, "mistake R001")
+
+    def test_what_was_tried_is_known_the_next_day(self):
+        fix.report_mistake(LIVE_CALL, ["waive_late_fee"], "late_fee", False, "", "stand-in", self.root)
+        for expected in (3, 6):
+            case = fix.saved_mistake(self.root)
+            result = fix.repair(case, self.settings, CancelsEverything(), None, root=self.root)
+            self.assertEqual((result.ok, result.attempts), (False, expected))
+        self.assertEqual([tried["by"] for tried in fix.saved_mistake(self.root).tried], ["tests", *["guard"] * 5])
+        result = fix.repair(fix.saved_mistake(self.root), self.settings, self.model, None, root=self.root)
+        self.assertIn("1. The tests said no: broke late_fee_new", pulls.text(result))
 
     def test_uncommitted_skills_are_refused(self):
         (self.root / "skills" / "credits.md").write_text("changed", encoding="utf-8")
@@ -141,14 +211,7 @@ class SelfRepair(RepoTest):
             self.assertIn(expected, found)
 
     def test_a_live_call_becomes_a_test_of_what_the_trainer_expected(self):
-        events = [{"kind": "call_start", "call": "x", "phone": "050-000-0001"},
-                  {"kind": "caller", "text": "What is this extra charge?"},
-                  {"kind": "caller", "text": "3815"},
-                  {"kind": "caller", "text": "Can you cancel it?"},
-                  {"kind": "caller", "text": "bye"},
-                  {"kind": "call_end", "actions": [], "reason": "late_fee", "handed_over": False,
-                   "violations": [], "at": 1000.0}]
-        case = fix.from_call(events, ["waive_late_fee"], "late_fee", False, "Five years or more.",
+        case = fix.from_call(LIVE_CALL, ["waive_late_fee"], "late_fee", False, "Five years or more.",
                              root=self.root)
         self.assertEqual(case.problems, ["missing waive_late_fee"])
         self.assertEqual(case.scenario.expected, [["waive_late_fee", "2026-12"]])

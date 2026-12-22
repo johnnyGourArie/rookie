@@ -376,10 +376,13 @@ class AtHome(ServiceTest):
         self.assertEqual(self.asked(0)["response_format"]["json_schema"]["schema"]["required"], ["findings"])
 
     def test_every_list_it_writes_has_an_end(self):
-        self.answer(*map(at_home, [*STUDY, "{}"]))
+        self.answer(*map(at_home, [*STUDY, json.dumps({"why": "", "skill": "credits", "remove_rules": [], "add_rules": []}),
+                                   json.dumps({"why": "", "leave_out": [2], "add_rules": []})]))
         shadow.learn(self.model)
-        fix.propose(self.model, fix.Case(scenarios.suite("visible")[0], ["missing credit"], [], "a test"), config.DAY_ONE_DIR, [])
-        for body in (self.asked(0), self.asked(-1)):
+        fix.propose(self.model, fix.Case(scenarios.suite("visible")[0], ["missing credit"], [], "a test"), config.DAY_ONE_DIR)
+        no = {"skill": "credits", "removed": [], "added": ["One.", "Two."], "why": "Not the second one."}
+        self.assertEqual(fix.revise(self.model, no)["add_rules"], ["One."])
+        for body in (self.asked(0), self.asked(-2), self.asked(-1)):
             sent = json.dumps(body["response_format"])
             self.assertEqual((sent.count('"array"'), sent.count('"maxItems"')), (2, 2))
 

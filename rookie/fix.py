@@ -39,6 +39,10 @@ SYSTEM = """You repair the skill files of Rookie, a phone agent at Hoopoe Teleco
 
 Start with `why`: one sentence on what went wrong and what has to change. In `remove_rules`, put the rules that caused the mistake, and only those. In `add_rules`, write at most three short instructions. A rule has to work for any customer, so never mention a name, a number that identifies someone, or a test. State conditions exactly: how long, how much, how often. Never weaken the identity check."""
 
+REVISE = """You are Rookie, a phone agent in training. You wanted to change your own instructions. Your trainer read every line of that change and said no. Do exactly what the trainer says, and nothing else.
+
+Start with `why`: one sentence on what the trainer wants. In `leave_out`, put the numbers of the lines you added that have to go again. In `add_rules`, write a short instruction only if the trainer asks for something that no line says yet, or wants a line back that you took out. A list can stay empty."""
+
 
 class FixError(Exception):
     pass
@@ -52,6 +56,7 @@ class Case:
     origin: str                 # where the mistake was seen
     note: str = ""              # what the trainer said about it
     failed_at: float = field(default_factory=time.time)
+    tried: list = field(default_factory=list)       # changes that did not make it, and why
 
     def to_test(self) -> dict:
         return {"id": self.scenario.id, "added": time.strftime("%Y-%m-%d"), "from": self.origin,
@@ -176,7 +181,31 @@ def _norm(rule: str) -> str:
     return rule.split(" [")[0].strip().lstrip("- ").rstrip(".").lower()
 
 
-def propose(model, case: Case, skills_dir: Path, feedback: list) -> dict:
+def not_this(failed_at: float, change: dict, by: str, why: str) -> dict:
+    """Write down a change that did not make it, so that the next attempt knows, today or tomorrow."""
+    tried = dict(change, by=by, why=why)
+    mistake = state_dir() / "mistake.json"
+    if mistake.exists():
+        data = json.loads(mistake.read_text(encoding="utf-8"))
+        if data["failed_at"] == failed_at:
+            data.setdefault("tried", []).append(tried)
+            mistake.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    return tried
+
+
+def _told(number: int, tried: dict) -> str:
+    """The lines as well as the reason: "the last line is not from me" says nothing alone."""
+    if tried["by"] == "guard":
+        return f"Attempt {number} was refused: {tried['why']}"
+    if tried["by"] == "tests":
+        return f"Attempt {number} ({tried['skill']}: {tried['added']}) {tried['why']}."
+    lines = "".join(f"\n  {n}. {rule}" for n, rule in enumerate(tried["added"], 1))
+    said = f'said: "{tried["why"]}" Do what that asks.' if tried["why"] else "gave no reason."
+    return (f"Attempt {number} passed the tests. It added these lines to {tried['skill']}:{lines}\n"
+            f"The trainer turned it down and {said}")
+
+
+def propose(model, case: Case, skills_dir: Path) -> dict:
     current = skill_files.load_all(skills_dir)
     listing = "\n\n".join(f"## {s.name}: {s.description}\n" + "\n".join(r.line() for r in s.rules)
                           for s in current.values())
@@ -190,30 +219,53 @@ def propose(model, case: Case, skills_dir: Path, feedback: list) -> dict:
               + "\n</what_went_wrong>")
     if case.note:
         prompt += f"\n<trainer_note>{case.note}</trainer_note>"
-    if feedback:
-        prompt += "\n<earlier_attempts>\n" + "\n".join(feedback) + "\n</earlier_attempts>"
+    if case.tried:
+        told = "\n".join(_told(number, tried) for number, tried in enumerate(case.tried, 1))
+        prompt += f"\n<earlier_attempts>\n{told}\n</earlier_attempts>"
     text = {"type": "string"}
     rules = [r.text for s in current.values() for r in s.rules]
     fields = {"why": text, "skill": {"type": "string", "enum": list(current)},
               "remove_rules": {"type": "array", "items": {"type": "string", "enum": rules}, "maxItems": MAX_NEW_RULES},
               "add_rules": {"type": "array", "items": text, "maxItems": MAX_NEW_RULES}}
-    schema = {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
-    data, _ = model.structured(SYSTEM, prompt, schema, effort="high")
-    return data
+    data, _ = model.structured(SYSTEM, prompt, _shape(fields), effort="high")
+    return dict(data, add_rules=data["add_rules"][:MAX_NEW_RULES])
+
+
+def revise(model, tried: dict) -> dict:
+    """The trainer said no, in their own words. Which lines do they mean? Those go, and the rest stays as it was.
+
+    Asked to write the whole change again, a small model brings the same lines back."""
+    added, text = dict(enumerate(tried["added"], 1)), {"type": "string"}
+    prompt = ("<you_took_out>\n" + "\n".join(f"- {rule}" for rule in tried["removed"]) + "\n</you_took_out>\n"
+              "<you_added>\n" + "\n".join(f"{number}. {rule}" for number, rule in added.items()) + "\n</you_added>\n"
+              f"<trainer_said>{tried['why']}</trainer_said>")
+    data, _ = model.structured(REVISE, prompt, _shape({
+        "why": text,
+        "leave_out": {"type": "array", "items": {"type": "integer", "enum": [*added] or [0]}, "maxItems": len(added)},
+        "add_rules": {"type": "array", "items": text, "maxItems": MAX_NEW_RULES}}), effort="high")
+    stays = [rule for number, rule in added.items() if number not in data["leave_out"]]
+    return {"why": data["why"], "skill": tried["skill"], "remove_rules": tried["removed"],
+            "add_rules": stays + data["add_rules"][:MAX_NEW_RULES]}
+
+
+def _shape(fields: dict) -> dict:
+    return {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
 
 
 def apply_change(proposal: dict, skills_dir: Path, source: str) -> tuple[list, list]:
     name = proposal["skill"]
     if name not in skill_files.load_all(skills_dir):
         raise FixError(f"There is no skill called {name}.")
-    unwanted = {_norm(rule) for rule in proposal["remove_rules"]}
+    wanted = {_norm(rule): rule for rule in proposal["add_rules"] if rule.strip()}
+    unwanted = {_norm(rule) for rule in proposal["remove_rules"]} - set(wanted)    # taken out and put back: it stays
     if unwanted and name == "identity":
         raise FixError("Identity rules cannot be removed.")
     removed = skill_files.remove_rules(skills_dir, name, lambda r: _norm(r.text) in unwanted)
-    kept = {r.text for r in skill_files.load_all(skills_dir)[name].rules}
-    for rule in [r for r in proposal["add_rules"] if r.strip()][:MAX_NEW_RULES]:
-        skill_files.add_rule(skills_dir, name, rule, source)
-    added = [r for r in skill_files.load_all(skills_dir)[name].rules if r.text not in kept]
+    kept = {_norm(r.text) for r in skill_files.load_all(skills_dir)[name].rules}
+    for norm, rule in wanted.items():
+        if norm not in kept:
+            skill_files.add_rule(skills_dir, name, rule, source)
+    added = [r for r in skill_files.load_all(skills_dir)[name].rules if _norm(r.text) not in kept]
     if not removed and not added:
         raise FixError("The proposal changes nothing.")
     return removed, added
@@ -333,6 +385,10 @@ class Repair:
     seconds: float = 0.0
     model: str = ""
 
+    def change(self) -> dict:
+        return {"skill": self.proposal["skill"], "removed": [rule.text for rule in self.removed],
+                "added": [rule.text for rule in self.added]}
+
 
 def repair(case: Case, settings, model, callers, root: Path = ROOT, attempts: int = 3,
            progress=lambda kind, **data: None) -> Repair:
@@ -343,32 +399,39 @@ def repair(case: Case, settings, model, callers, root: Path = ROOT, attempts: in
     work = Path(tempfile.mkdtemp(prefix="rookie-fix-"))
     current, changed = root / "skills", work / "skills"
     result = Repair(case, work=work, model=model.model)
-    feedback: list = []
-    for attempt in range(1, attempts + 1):
-        result.attempts = attempt
+
+    def no(by: str, why: str) -> None:
+        case.tried.append(not_this(case.failed_at, result.change(), by, why))
+        progress("rejected", attempt=attempt, why=why)
+
+    for attempt in range(len(case.tried) + 1, len(case.tried) + 1 + attempts):
+        result.attempts, result.removed, result.added = attempt, [], []
         skill_files.copy_folder(current, changed)
         answers = work / "answers.jsonl"
         meta = {"meta": {"provider": settings.provider, "model": settings.model}}
         answers.write_text(json.dumps(meta) + "\n", encoding="utf-8")
         progress("thinking", attempt=attempt)
-        result.proposal = propose(model, case, current, feedback)
+        last = case.tried[-1] if case.tried else {"by": None}
+        result.proposal = (revise(model, last) if last["by"] == "trainer" and last["why"]
+                           else propose(model, case, current))
         try:
-            source = f"{'trainer, ' if case.note else ''}mistake {case.scenario.id}"
+            told = case.note or any(tried["by"] == "trainer" for tried in case.tried)
+            source = f"{'trainer, ' if told else ''}mistake {case.scenario.id}"
             result.removed, result.added = apply_change(result.proposal, changed, source)
         except FixError as error:
-            feedback.append(f"Attempt {attempt} was refused: {error}")
-            progress("rejected", why=str(error))
+            no("guard", str(error))
             continue
-        progress("proposal", skill=result.proposal["skill"], why=result.proposal["why"],
+        if any(result.change().items() <= tried.items() for tried in case.tried):
+            no("guard", "exactly this change was tried before")       # a small model likes to repeat itself
+            continue
+        progress("proposal", attempt=attempt, skill=result.proposal["skill"], why=result.proposal["why"],
                  removed=[r.line() for r in result.removed], added=[r.line() for r in result.added])
         result.check = verify(case, current, changed, _Bench(settings, model, callers, answers, progress),
                               root)
         if result.check.ok:
             result.ok = True
             break
-        feedback.append(f"Attempt {attempt} ({result.proposal['skill']}: "
-                        f"{result.proposal['add_rules']}) {result.check.failure}.")
-        progress("rejected", why=result.check.failure)
+        no("tests", result.check.failure)
     result.seconds = time.monotonic() - started
     return result
 

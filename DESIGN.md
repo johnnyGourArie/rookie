@@ -36,7 +36,8 @@ A skill moves up after clean test calls in a row. *Alone* takes 35: with 35 of 3
 2. The model proposes a change to one skill.
 3. The failed call runs first. Then come all past mistakes, and every visible and hidden test call that opened the changed skill the last time. In the other calls Rookie would see exactly the same text again, so their old result still holds. A failing call runs once more, because a model can stumble.
 4. If a call that passed before now fails, the change is thrown away. The model is told which visible calls broke, but only how many hidden ones.
-5. What survives goes on a branch, and a person says yes or no. A yes merges only if the guard accepts that exact commit and the tests on GitHub have passed. A no closes it, and the reason goes into the next attempt.
+5. What survives goes on a branch, and a person says yes or no. A yes merges only if the guard accepts that exact commit and the tests on GitHub have passed.
+6. After a no, the lines the trainer means go, the rest stays as it was, and all of it is proved again. Every change that was tried is kept with the reason it fell, so none is tested twice.
 
 The guard stops a fix from touching tests, grading or permissions. It runs in CI and again before Rookie merges. Someone who merges on the website can still skip it, so protect `main` and require the test to pass.
 

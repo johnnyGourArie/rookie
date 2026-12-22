@@ -16,10 +16,11 @@ from pathlib import Path
 
 from . import guard
 from .config import ROOT, state_dir
-from .fix import Case, FixError, Repair, test_file
+from .fix import Case, FixError, Repair, not_this, test_file
 from .gate import Ledger, Policy
 
 AUTHOR = "Rookie <rookie@localhost>"
+SAID_NO = {"tests": "The tests said no", "trainer": "The trainer said no", "guard": "Refused before testing"}
 FINE = ("success", "neutral", "skipped")
 PAUSE, STARTS_WITHIN, ENDS_WITHIN = 4, 90, 900      # seconds, waiting for the tests on GitHub
 
@@ -103,6 +104,10 @@ def text(result: Repair) -> str:
     lines += [f"- {p}" for p in case.problems]
     if case.note:
         lines += ["", f"Trainer's note: {case.note}"]
+    if case.tried:
+        lines += ["", "**Tried before**", ""]
+        lines += [f"{number}. {SAID_NO[tried['by']]}: {tried['why'] or 'no reason given'}"
+                  for number, tried in enumerate(case.tried, 1)]
     lines += ["", f"**The change**, in `skills/{result.proposal['skill']}.md` only", "", "```diff"]
     lines += [f"-{r.line()[1:]}" for r in result.removed] + [f"+{r.line()[1:]}" for r in result.added]
     lines += ["```", "", "Rookie wrote every added line itself, so check that each one is what you want.", "",
@@ -151,8 +156,9 @@ def publish(result: Repair, root: Path = ROOT, open_pr: bool = False) -> dict:
     body = folder / f"{rid}.md"
     body.write_text(text(result), encoding="utf-8")
     record = {"id": rid, "title": title, "branch": branch, "base": base, "skill": skill,
-              "added": [rule.text for rule in result.added], "url": None, "number": None, "failed_at": case.failed_at, "proposed_at": time.time(),
-              "approved_at": None, "rejected_at": None, "body": str(body)}
+              "change": result.change(), "url": None, "number": None, "body": str(body),
+              "failed_at": case.failed_at, "proposed_at": time.time(), "approved_at": None,
+              "rejected_at": None}
     _save(record)
     if open_pr:
         _git(root, "push", "-q", "-u", "origin", branch)
@@ -272,23 +278,8 @@ def reject(rid: str | None = None, why: str = "", root: Path = ROOT) -> dict:
     if _git(root, "branch", "--list", record["branch"]):
         _git(root, "branch", "-q", "-D", record["branch"])
     _reject(record, why)
-    remember_why(record["failed_at"], why, record["added"])
+    not_this(record["failed_at"], record["change"], "trainer", why)
     return record
-
-
-def why_not(note: str, why: str, added: list) -> str:
-    """The next try has to know what was turned down, not only why: "the last line" says nothing alone."""
-    lines = f", which added {' '.join(json.dumps(rule, ensure_ascii=False) for rule in added)}" if added else ""
-    return f"{note} (I rejected your last fix{lines}. My reason: {why})".strip()
-
-
-def remember_why(failed_at: float, why: str, added: list) -> None:
-    mistake = state_dir() / "mistake.json"
-    if why and mistake.exists():
-        data = json.loads(mistake.read_text(encoding="utf-8"))
-        if data["failed_at"] == failed_at:
-            data["note"] = why_not(data["note"], why, added)
-            mistake.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def waiting_time(record: dict) -> str:

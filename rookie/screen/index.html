@@ -594,7 +594,12 @@ function showQuestion(q) {
 
 /* ---------- repair ---------- */
 const squares = new Map();
-function step(text, cls) { $("steps").append(el("div", cls, text)); }
+let attempt = $("steps");                          // the lines of the attempt that is running
+function step(text, cls) {
+  const line = el("div", cls, text);
+  attempt.append(line);
+  return line;
+}
 function square(id) {
   if (!squares.has(id)) {
     const node = el("i");
@@ -620,19 +625,20 @@ function offerTrust(skill, level) {
 function onFix(e) {
   const verdict = (text, cls) => $("verdict").append(el("div", cls, text));
   if (e.step === "thinking") {
+    $("steps").append(attempt = el("div"));
     step(`Attempt ${e.attempt}: reading the failed call...`);
+  }
+  if (e.step === "proposal") {                     // until then the last attempt's squares stay
     $("squares").replaceChildren();
     squares.clear();
     $("key").hidden = true;
-  }
-  if (e.step === "proposal") {
-    step(`Change to ${e.skill}: ${e.why}`);
+    attempt.replaceChildren(el("div", "", `Attempt ${e.attempt} changes ${e.skill}: ${e.why}`));
     $("diff").replaceChildren(...e.removed.map((l) => el("div", "minus", l)),
                               ...e.added.map((l) => el("div", "plus", "+" + l.slice(1))));
   }
   if (e.step === "testing" && e.side === "after") square(e.id).className = e.passed ? "ok" : "wait";
   if (e.step === "testing" && e.side === "before" && e.total > 1) {      // calls no drill has run yet
-    if (!$("as-it-was")) { step(""); $("steps").lastChild.id = "as-it-was"; }
+    if (!$("as-it-was")) step("").id = "as-it-was";
     $("as-it-was").textContent = `The test calls as things are now: ${e.done} of ${e.total}`;
   }
   if (e.step === "verified") {
@@ -642,7 +648,9 @@ function onFix(e) {
     }
     $("key").hidden = false;
   }
-  if (e.step === "rejected") verdict("Not good enough: " + e.why, "minus");
+  if (e.step === "rejected") {
+    attempt.replaceChildren(el("div", "minus", `Attempt ${e.attempt} was not good enough: ${e.why}`));
+  }
   if (e.step === "failed") verdict(`No safe fix after ${e.attempts} attempts. Nothing was changed.`, "minus");
   if (e.step === "published") {
     verdict("Proved, and waiting for your answer" + (e.url ? "" : e.branch ? " on branch " + e.branch : ""), "plus");

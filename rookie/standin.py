@@ -38,6 +38,11 @@ class StandInModel:
         properties = schema["properties"]
         if "findings" in properties:
             data = {"findings": [] if "You have done this once" in prompt else FINDINGS}
+        elif "leave_out" in properties:
+            said = re.search("<trainer_said>(.*)</trainer_said>", prompt, re.S).group(1)
+            last = max(properties["leave_out"]["items"]["enum"])
+            data = {"why": "The trainer said so.", "leave_out": [last] if "leave" in said.lower() else [],
+                    "add_rules": [] if "leave" in said.lower() else [said]}
         elif "add_rules" in properties:
             data = _propose_fix(prompt)
         elif "decision" in properties:
@@ -244,9 +249,10 @@ def _propose_fix(prompt: str) -> dict:
                                     ["Never offer a payment plan on a bill of ₪400 or less."]),
         "unexpected credit": ("credits", [], ["Never give a credit to calm an angry caller."]),
     }
+    told = ["Say it in one short sentence."] if "turned it down and gave no reason" in prompt else []
     for problem, (skill, remove, add) in fixes.items():
         if f"- {problem}" in prompt:
-            return {"skill": skill, "remove_rules": remove, "add_rules": add,
+            return {"skill": skill, "remove_rules": remove, "add_rules": add + told,
                     "why": f"The call failed with: {problem}."}
     return {"skill": "billing", "remove_rules": [],
             "add_rules": ["Log the call reason before saying goodbye."],
