@@ -1,0 +1,333 @@
+"""The real AI and speech packages against a fake server on this computer. Nothing leaves it.
+
+Not part of `python -m unittest`, because it needs the packages:
+
+    pip install -r requirements.txt -r requirements-voice.txt
+    python -m unittest tests.services
+"""
+import base64
+import contextlib
+import functools
+import io
+import json
+import os
+import threading
+import unittest
+from collections import Counter
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
+
+import elevenlabs.client
+
+from rookie import ask, config, gate, models, shadow, trace, voice
+from rookie.__main__ import main
+from rookie.loop import Call
+from rookie.standin import FINDINGS
+from rookie.tools import Account
+
+from .helpers import RepoTest, customer
+
+HEARD = "למה החשבון שלי עלה?"
+THINKING = {"type": "thinking", "thinking": "", "signature": "sig-1"}
+
+
+# ------------------------------------------------------------------ what the services say
+
+def text(words):
+    return {"type": "text", "text": words}
+
+
+def tool(number, name, /, **args):
+    return {"type": "tool_use", "id": f"toolu_{number}", "name": name, "input": args}
+
+
+def claude(*content, stop="end_turn", model="claude-opus-5-6"):
+    return {"id": "msg_1", "type": "message", "role": "assistant", "model": model, "content": list(content),
+            "stop_reason": stop, "stop_sequence": None,
+            "usage": {"input_tokens": 1000, "output_tokens": 100, "cache_read_input_tokens": 500,
+                      "cache_creation_input_tokens": 0}}
+
+
+def as_stream(message):
+    events = [("message_start", {"message": dict(message, content=[], stop_reason=None)})]
+    for index, block in enumerate(message["content"]):
+        kind, key = ("text_delta", "text") if block["type"] == "text" else ("signature_delta", "signature")
+        events += [("content_block_start", {"index": index, "content_block": dict(block, **{key: ""})}),
+                   ("content_block_delta", {"index": index, "delta": {"type": kind, key: block[key]}}),
+                   ("content_block_stop", {"index": index})]
+    events += [("message_delta", {"delta": {"stop_reason": message["stop_reason"], "stop_sequence": None},
+                                  "usage": {"output_tokens": 40}}), ("message_stop", {})]
+    return [f"event: {name}\ndata: {json.dumps(dict(data, type=name))}\n\n".encode() for name, data in events]
+
+
+def gpt(*output):
+    return {"id": "resp_1", "object": "response", "created_at": 1, "status": "completed",
+            "model": "gpt-6.3-astra", "output": list(output), "parallel_tool_calls": True,
+            "tool_choice": "auto", "tools": [],
+            "usage": {"input_tokens": 100, "input_tokens_details": {"cached_tokens": 40, "cache_write_tokens": 0},
+                      "output_tokens": 10, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 110}}
+
+
+def says(words):
+    return {"type": "message", "id": "msg_1", "role": "assistant", "status": "completed",
+            "content": [{"type": "output_text", "text": words, "annotations": []}]}
+
+
+def function(number, name, /, **args):
+    return {"type": "function_call", "id": f"fc_{number}", "call_id": f"call_{number}", "name": name,
+            "arguments": json.dumps(args), "status": "completed"}
+
+
+class Failure:
+    """An answer that goes wrong: an HTTP error, or a stream that stops halfway."""
+
+    def __init__(self, status=200, kind="", halfway=""):
+        self.status, self.halfway = status, halfway
+        self.error = {"type": "error", "error": {"type": kind, "message": "made up"}}
+
+
+LIMITED, BUSY = Failure(429, "rate_limit_error"), Failure(529, "overloaded_error")
+
+
+class Services(ThreadingHTTPServer):
+    """Claude, OpenAI, ElevenLabs and Gemini on one port."""
+
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), Handler)
+        self.asked = []         # (path, headers, body) of every request
+        self.answers = []       # what the model says next. When it runs out: a short goodbye.
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, data, kind="application/json", status=200, length=None):
+        data = data if isinstance(data, bytes) else json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(length or len(data)))
+        self.send_header("retry-after-ms", "1")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers["Content-Length"]))
+        path = self.path.split("?")[0]
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            body = raw          # a sound file
+        self.server.asked.append((path, {k.lower(): v for k, v in self.headers.items()}, body))
+        if path in ("/v1/messages", "/v1/responses"):
+            self.model(path, body)
+        elif path == "/v1/speech-to-text":
+            self.reply({"language_code": "heb", "language_probability": 0.9, "text": HEARD, "words": []})
+        elif path == "/v1/audio/transcriptions":
+            self.reply({"text": HEARD})
+        elif path.startswith("/v1/text-to-speech/"):
+            self.reply(b"ID3 a sound", "audio/mpeg")
+        elif path.endswith(":generateContent"):
+            samples = {"mimeType": "audio/L16;codec=pcm;rate=24000",
+                       "data": base64.b64encode(b"\x00\x01" * 2400).decode()}
+            self.reply({"candidates": [{"content": {"role": "model", "parts": [{"inlineData": samples}]},
+                                        "finishReason": "STOP"}]})
+        else:
+            self.reply({}, status=404)
+
+    def model(self, path, body):
+        goodbye = "[HANGUP]" if "haiku" in body["model"] else "Hello, goodbye."
+        default = claude(text(goodbye), model=body["model"]) if path == "/v1/messages" else gpt(says(goodbye))
+        answer = self.server.answers.pop(0) if self.server.answers else default
+        if not isinstance(answer, Failure):
+            if body.get("stream"):
+                return self.reply(b"".join(as_stream(answer)), "text/event-stream")
+            return self.reply(answer)
+        if answer.status != 200:
+            return self.reply(answer.error, status=answer.status)
+        start = b"".join(as_stream(claude(text("{")))[:3])
+        if answer.halfway == "an error":
+            return self.reply(start + f"event: error\ndata: {json.dumps(BUSY.error)}\n\n".encode(), "text/event-stream")
+        self.reply(start, "text/event-stream", length=99999)        # and then the line is dead
+        self.close_connection = True
+
+
+class ServiceTest(RepoTest):
+    provider = "anthropic"
+
+    def setUp(self):
+        super().setUp()
+        self.service = Services()
+        threading.Thread(target=self.service.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(self.service.server_close)
+        self.addCleanup(self.service.shutdown)
+        url = f"http://127.0.0.1:{self.service.server_port}"
+        keys = {name: "not-a-key" for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "ELEVENLABS_API_KEY",
+                                               "GEMINI_API_KEY")}
+        real = elevenlabs.client.ElevenLabs
+        for patch in (mock.patch.dict(os.environ, keys, ANTHROPIC_BASE_URL=url, OPENAI_BASE_URL=url + "/v1",
+                                      GOOGLE_GEMINI_BASE_URL=url, NO_PROXY="127.0.0.1", no_proxy="127.0.0.1"),
+                      mock.patch.object(elevenlabs.client, "ElevenLabs", functools.partial(real, base_url=url)),
+                      mock.patch.object(models, "BUDGET", trace.Budget()),
+                      mock.patch.object(config, "load_dotenv", lambda: None),
+                      mock.patch.object(config, "ROOT", self.root),
+                      mock.patch.object(config, "SKILLS_DIR", self.root / "skills")):
+            patch.start()
+            self.addCleanup(patch.stop)
+        os.environ.pop("ANTHROPIC_AUTH_TOKEN", None)
+        self.settings = config.load(self.provider)
+        self.model = models.load(self.settings)
+
+    def answer(self, *answers):
+        self.service.asked.clear()
+        self.service.answers = list(answers)
+
+    def asked(self, number):
+        return self.service.asked[number][2]
+
+    def phone(self, *lines, model=None):
+        policy = gate.Policy()
+        ledger = gate.Ledger(policy, "any")
+        for skill in policy.skills():
+            ledger.set(skill, "ask_first")
+        call = Call(model or self.model, Account(customer()), gate.Gate(policy, ledger, lambda *a: True),
+                    trace.Trace(), config.DAY_ONE_DIR, self.settings)
+        return call, [call.hear(line) for line in lines]
+
+
+# ------------------------------------------------------------------ the models
+
+class Claude(ServiceTest):
+    def test_a_call_with_tools(self):
+        self.answer(claude(THINKING, tool(1, "open_skill", name="identity"),
+                           tool(2, "open_skill", name="billing"), stop="tool_use"),
+                    claude(text("Can I have the last four digits of your ID?")),
+                    claude(THINKING, tool(3, "verify_identity", id_last4="3815"), stop="tool_use"),
+                    claude(tool(4, "waive_late_fee", bill_id="2026-12"), stop="tool_use"),
+                    claude(THINKING, text("Done, the late fee is cancelled.")))
+        call, replies = self.phone("Why did my bill go up?", "3815")
+        self.assertEqual(replies[1], "Done, the late fee is cancelled.")
+        self.assertEqual(call.account.actions, [["waive_late_fee", "2026-12"]])
+        self.assertTrue(all(e["cost_usd"] for e in call.trace.events if e["kind"] == "model"))
+
+        first = self.asked(0)
+        self.assertEqual((first["model"], first["thinking"], first["output_config"], first["cache_control"]),
+                         ("claude-opus-5-6", {"type": "adaptive"}, {"effort": "medium"}, {"type": "ephemeral"}))
+        self.assertEqual(first["fallbacks"], "default")
+        self.assertIn("server-side-fallback-2026-07-01", self.service.asked[0][1]["anthropic-beta"])
+        self.assertTrue(all(t["strict"] for t in first["tools"]))
+        history = self.asked(1)["messages"]
+        self.assertEqual(history[1]["content"][0], THINKING)        # sent back exactly as it came
+        self.assertEqual([b["type"] for b in history[2]["content"]], ["tool_result", "tool_result"])
+
+    def test_answers_that_must_not_be_used(self):
+        self.answer(claude(stop="refusal"))
+        call, _ = self.phone("Hi")
+        self.assertTrue(call.over and call.account.handed_over)
+
+        self.answer(claude(tool(1, "hand_over", why="x"), stop="schema_enforcement_failed"), claude(text("Hello.")))
+        call, replies = self.phone("Hi")
+        self.assertEqual((replies, call.account.handed_over), (["Hello."], False))
+
+        moved = {"type": "fallback", "from": {"model": "claude-opus-5-6"}, "to": {"model": "claude-opus-4-8"}}
+        self.answer(claude(tool(1, "waive_late_fee", bill_id="x"), moved, text("One moment."), stop="tool_use"),
+                    claude(text("Hello.")))
+        call, _ = self.phone("Hi")
+        self.assertEqual([e for e in call.trace.events if e["kind"] == "tool"], [])
+
+    def test_the_long_read_and_a_spoken_answer(self):
+        self.answer(claude(THINKING, text(json.dumps({"findings": FINDINGS}))))
+        _, dropped, score = shadow.study(self.model, self.root / "skills")
+        self.assertEqual((score["found"], dropped), (6, []))
+        read = self.asked(0)
+        self.assertTrue(read["stream"])
+        self.assertEqual((read["output_config"]["effort"], read["output_config"]["format"]["type"]),
+                         ("high", "json_schema"))
+        self.answer(claude(text(json.dumps({"decision": "follow_calls", "rule": ""}))))
+        self.assertEqual(ask.interpret(self.model, FINDINGS[2], "do what they do"), ("calls", ""))
+
+    def test_a_busy_service_and_a_broken_answer_are_asked_again(self):
+        self.answer(LIMITED, LIMITED, BUSY, LIMITED, claude(text("Hello.")))
+        self.assertEqual(self.phone("Hi")[1], ["Hello."])
+        for halfway in ("an error", "silence"):
+            self.answer(Failure(halfway=halfway), claude(text(json.dumps({"decision": "follow_calls", "rule": ""}))))
+            self.assertEqual(ask.interpret(self.model, FINDINGS[2], "yes"), ("calls", ""))
+            self.assertEqual(len(self.service.asked), 2)
+
+    def test_nothing_is_sent_once_the_money_is_gone(self):
+        self.answer()
+        self.phone("Hi")
+        self.assertGreater(models.BUDGET.spent, 0)
+        models.BUDGET.limit = models.BUDGET.spent
+        call, _ = self.phone("Hi")
+        self.assertEqual((len(self.service.asked), call.over), (1, True))
+
+    def test_saved_answers_replay_without_the_service(self):
+        saved = self.folder() / "answers.jsonl"
+        self.answer(claude(THINKING, tool(1, "open_skill", name="billing"), stop="tool_use"), claude(text("Hello.")))
+        first = self.phone("Hi", model=models.SavedModel(saved, self.model))[1]
+        self.answer()
+        self.assertEqual(self.phone("Hi", model=models.SavedModel(saved))[1], first)
+        self.assertEqual(self.service.asked, [])
+
+    def test_the_small_model_that_plays_the_customer(self):
+        self.answer(claude(text("It's 3815."), model="claude-haiku-5-5"))
+        chat = models.load(self.settings, self.settings.customer_model, effort="low").chat("Play a customer.", [])
+        chat.say("Can I have your ID?")
+        self.assertEqual(chat.step().text, "It's 3815.")
+        self.assertEqual(self.asked(0)["model"], "claude-haiku-5-5")
+        self.assertFalse({"tools", "fallbacks"} & set(self.asked(0)))
+
+
+class OpenAI(ServiceTest):
+    provider = "openai"
+
+    def test_a_call_with_tools(self):
+        self.answer(gpt({"type": "reasoning", "id": "rs_1", "summary": []}, function(1, "open_skill", name="billing")),
+                    gpt(says("Can I have the last four digits of your ID?")),
+                    gpt(function(2, "verify_identity", id_last4="3815")),
+                    gpt(function(3, "waive_late_fee", bill_id="2026-12")), gpt(says("Done.")))
+        call, replies = self.phone("Why did my bill go up?", "3815")
+        self.assertEqual((replies[1], call.account.actions), ("Done.", [["waive_late_fee", "2026-12"]]))
+        first, second = self.asked(0), self.asked(1)
+        self.assertEqual(first["reasoning"], {"effort": "medium"})
+        self.assertTrue(all(t["type"] == "function" and t["strict"] for t in first["tools"]))
+        self.assertEqual((second["previous_response_id"], second["input"][0]["type"]),
+                         ("resp_1", "function_call_output"))
+
+    def test_the_long_read(self):
+        self.answer(gpt(says(json.dumps({"findings": FINDINGS}))))
+        self.assertEqual(shadow.study(self.model, self.root / "skills")[2]["found"], 6)
+
+
+class Swap(ServiceTest):
+    def test_the_same_calls_on_both(self):
+        self.answer()
+        with contextlib.redirect_stdout(io.StringIO()):
+            main(["swap", "openai"])
+        table = (self.root / "results" / "swap.md").read_text(encoding="utf-8")
+        self.assertIn("|  | claude-opus-5-6 | gpt-6.3-astra |", table)
+        # One small model plays the customer for both sides, so only Rookie differs.
+        self.assertEqual(Counter(body["model"] for _, _, body in self.service.asked),
+                         {"claude-opus-5-6": 44, "gpt-6.3-astra": 44, "claude-haiku-5-5": 88})
+
+
+# ------------------------------------------------------------------ speech
+
+class Speech(ServiceTest):
+    def test_every_pair_of_ears(self):
+        self.assertEqual(voice.ears(), ["elevenlabs", "openai"])
+        for service in voice.ears():
+            self.assertEqual(voice.transcribe(b"sound", "audio/webm;codecs=opus", "he", service), HEARD)
+
+    def test_every_voice(self):
+        self.assertEqual(voice.voices(), ["elevenlabs", "gemini"])
+        audio, kind = voice.speak(voice.SAMPLE, "elevenlabs")
+        self.assertEqual((audio, kind), (b"ID3 a sound", "audio/mpeg"))
+        self.assertEqual(self.asked(-1)["language_code"], "he")
+        audio, kind = voice.speak(voice.SAMPLE, "gemini")
+        self.assertEqual((audio[:4], len(audio), kind), (b"RIFF", 44 + 4800, "audio/wav"))
+
+
+if __name__ == "__main__":
+    unittest.main()

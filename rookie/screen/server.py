@@ -117,7 +117,7 @@ class Screen:
             "chosen": chosen(findings),
             "answers": saved("answers.json", []),
             "mistake": mistake and {k: mistake[k] for k in ("problems", "origin", "note", "failed_at")},
-            "waiting": self.waiting(), "uncommitted": not self.private and pulls.learned(),
+            "waiting": self.waiting(), "uncommitted": not self.private and pulls.learned(self.root),
             "chart": self.chart() is not None,
         }
 
@@ -238,7 +238,7 @@ class Screen:
 
     def repair(self, open_pr: bool) -> None:
         if not self.private:
-            pulls.check_ready(pr=open_pr)
+            pulls.check_ready(self.root, open_pr)
         case = fix.saved_mistake(self.root)
         if case is None:
             raise Refused("No mistake is waiting to be fixed.")
@@ -254,7 +254,7 @@ class Screen:
         if self.private:
             self.proposal = result
         else:
-            record = pulls.publish(result, open_pr=open_pr)
+            record = pulls.publish(result, self.root, open_pr)
         self.publish("fix", step="published", branch=record["branch"], url=record["url"],
                      body=pulls.text(result))
 
@@ -269,7 +269,7 @@ class Screen:
             self.proposal = None
         else:
             record = pulls.approve(
-                progress=lambda step, **data: self.publish("fix", step=step, **data))
+                root=self.root, progress=lambda step, **data: self.publish("fix", step=step, **data))
         self.publish("fix", step="approved", waited=pulls.waiting_time(record),
                      **self.trust(record["skill"]))
 
@@ -279,7 +279,7 @@ class Screen:
 
     def reject(self, why: str) -> None:
         if not self.private:
-            pulls.reject(why=why)
+            pulls.reject(why=why, root=self.root)
         elif self.proposal:
             pulls.remember_why(self.proposal.case.failed_at, why)
             self.proposal = None
@@ -331,7 +331,7 @@ class Screen:
         elif path == "/answer":
             self.answer(str(data.get("choice", "")), str(data.get("text", "")))
         elif path == "/commit":
-            pulls.commit_learning()
+            pulls.commit_learning(self.root)
         elif path == "/fix":
             self.repair(data.get("pr") is True)
         elif path == "/approve":

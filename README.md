@@ -107,5 +107,6 @@ To try `train`, `screen`, `chat`, `learn`, `drill`, `exam` or `fix` with no key,
 | `world/` | the made-up company: handbook, calls, customers, answer key |
 
 Tests: `python3 -m unittest` (no key, no packages).
+Two more sets need packages, so they are separate: `python3 -m unittest tests.services` runs the real AI and speech packages against a fake server, and `python3 -m unittest tests.browser` clicks and talks through the page in a real browser. GitHub runs both after every change to the code.
 
 Hoopoe Telecom, its customers and its calls are all made up.

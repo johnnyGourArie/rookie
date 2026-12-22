@@ -4,7 +4,7 @@ name: clean computer
 on:
   push:
     branches: [main]
-    paths-ignore: ["skills/**", "tests/regressions/**", "results/**", "**.md"]
+    paths-ignore: ["skills/**", "tests/regressions/**", "tests/saved_answers.jsonl", "results/**", "**.md"]
   workflow_dispatch:
 
 permissions:

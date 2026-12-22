@@ -9,69 +9,10 @@ from rookie.config import state_dir
 from rookie.scenarios import suite
 from rookie.standin import StandInModel
 
-from .helpers import RepoTest, git
-
-PASSED = [{"status": "completed", "conclusion": "success", "html_url": "https://ci"}]
-FAILED = [{"status": "completed", "conclusion": "failure", "html_url": "https://ci"}]
-RUNNING = [{"status": "in_progress", "conclusion": None, "html_url": "https://ci"}]
+from .helpers import FAILED, PASSED, RUNNING, GitHubTest, git
 
 
-class FakeGitHub:
-    """Answers the REST calls pulls.py makes. Merging really merges, in a bare repository."""
-
-    def __init__(self, remote, workshop):
-        self.remote, self.workshop = remote, workshop
-        self.pulls, self.comments, self.checks = {}, [], [PASSED]
-
-    def head(self, number):
-        return git(self.remote, "rev-parse", self.pulls[number]["head"]).strip()
-
-    def merge(self, number):
-        pull = self.pulls[number]
-        git(self.workshop, "fetch", "-q", "origin")
-        git(self.workshop, "checkout", "-q", "-B", "main", "origin/main")
-        git(self.workshop, "merge", "-q", "--no-ff", "-m", "merged", f"origin/{pull['head']}")
-        git(self.workshop, "push", "-q", "origin", "main")
-        pull.update(merged=True, state="closed", merged_at="2026-12-22T10:00:00Z")
-
-    def __call__(self, root, path="", method="GET", **fields):
-        if not path:
-            return {"permissions": {"push": True}}
-        if path == "pulls":
-            number = len(self.pulls) + 1
-            self.pulls[number] = dict(fields, number=number, state="open", merged=False, merged_at=None,
-                                      html_url=f"https://github.test/pull/{number}")
-            return self.pulls[number]
-        kind, name, *rest = path.split("/")
-        if kind == "commits":
-            return {"check_runs": self.checks.pop(0) if len(self.checks) > 1 else self.checks[0]}
-        number = int(name)
-        if kind == "issues":
-            self.comments.append(fields["body"])
-        elif rest == ["merge"]:
-            if fields["sha"] != self.head(number):
-                raise fix.FixError("Head branch was modified.")
-            self.merge(number)
-        elif method == "PATCH":
-            self.pulls[number].update(fields)
-        return dict(self.pulls[number], head={"sha": self.head(number)})
-
-
-class PullRequests(RepoTest):
-    def setUp(self):
-        super().setUp()
-        self.remote, workshop = self.folder(), self.folder()
-        git(self.remote, "init", "-q", "--bare", "-b", "main")
-        git(self.root, "remote", "add", "origin", str(self.remote))
-        self.github = FakeGitHub(self.remote, workshop)
-        for patch in (mock.patch.object(pulls, "_github", self.github),
-                      mock.patch.object(pulls, "PAUSE", 0),
-                      mock.patch.object(pulls.shutil, "which", return_value="gh")):
-            patch.start()
-            self.addCleanup(patch.stop)
-        git(self.root, "push", "-q", "-u", "origin", "main")
-        git(workshop, "clone", "-q", str(self.remote), ".")
-
+class PullRequests(GitHubTest):
     def open_one(self):
         model = StandInModel()
         failed = next(s for s in suite("visible") if s.kind == "late_fee_loyal")
