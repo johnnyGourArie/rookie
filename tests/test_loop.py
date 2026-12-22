@@ -93,6 +93,19 @@ class OneCall(unittest.TestCase):
                                            first, plain))
                 self.assertEqual(call.hear("It's 3815. What is this charge?"), heard.text)
 
+    def test_a_later_offer_needs_a_fresh_look_at_the_rules(self):
+        opened = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "payments"}))
+        link, plan, no = (Reply(words, model="stand-in") for words in (
+            "I can send you a payment link.", "I can split it into two installments.", "I can't split it."))
+        for second in (plan, no):
+            with self.subTest(second.text):
+                model = Script(opened, link, plan, second)
+                call, _ = call_with(model)
+                self.assertEqual(call.hear("It's 3815. Money is tight."), link.text)
+                self.assertEqual(call.hear("I can't pay all of it."), second.text)      # the caller hears its second answer
+                self.assertIn("above ₪400", model.said[-1])
+                self.assertIn("latest bill ₪144", model.said[-1])
+
     def test_an_offer_it_insists_on_is_left_out(self):
         opened = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "billing"}))
         offer, person, both = (Reply(f"It's an add-on. {words}", model="stand-in") for words in (

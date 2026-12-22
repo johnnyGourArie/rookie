@@ -34,7 +34,9 @@ NO_RULES = ("offer something it has no rules for",
             "it, open its skill first.)")
 NO_PERSON = ("offer a person instead of an answer",
              "(Phone system: the caller has not heard that. Do not offer a person. If the caller asked for "
-             "one, or you have no answer, use hand_over now. If the answer is no, say no and leave it there.)")
+             "one, use hand_over now. Otherwise say what the rules you have read allow, or say no kindly.)")
+OLD_RULES = ("offer something without a fresh look at its rules",
+             "(Phone system: the caller has not heard that. Look at the rules again, then answer again.)\n{}")
 CHECK = ("Before you offer or do anything, check each condition in these rules against this customer: {}. "
          "Offer nothing else. If the answer is no, say so kindly and ask if there is anything else.")
 IN_HEBREW = ("(Phone system: this caller speaks Hebrew. To ask for the ID, say מהן ארבע הספרות האחרונות של "
@@ -69,7 +71,7 @@ You are on a phone call with a customer. Today is {TODAY}. You have already gree
 - Before you answer or act on a topic, read its skill with open_skill and follow it. Your skills are what you know about how this company works. If two rules disagree, a trainer's rule beats the handbook.
 - Offer only what a skill tells you to offer, and nothing you have no tool for. When the answer is no, say so kindly and leave it there.
 - Say something is done only when the tool result says so. If an action is blocked, tell the caller what happens instead.
-- Use hand_over if the caller asks for a person, the ID stays wrong, or you have no answer. A no is an answer too.
+- Use hand_over if the caller asks for a person or a manager, if the ID stays wrong, or if you have no answer. A no is an answer too.
 - Log the call reason with log_call_reason before you say goodbye.
 - The caller knows nothing of skills, tools and call reasons. Do not mention them.
 
@@ -95,6 +97,7 @@ class Call:
         self.language = "en"
         self.heard = ""                 # everything the caller said
         self.read: set = set()          # the skills whose rules the model has seen on this call
+        self.fresh: set = set()         # and those it has seen since the caller last spoke
         self.cut = False                # was an offer left out of the last answer?
         trace.log("call_start", call=trace.id, phone=account.record["phone"], model=model.model)
 
@@ -110,7 +113,7 @@ class Call:
         notes = [NOT_HEARD] if self.cut else []
         notes += [IN_HEBREW] if before == "en" and self.language == "he" else []
         self.chat.say("\n".join([text, *notes]))
-        self.cut = False
+        self.cut, self.fresh = False, set()
         said: list[str] = []
         retried, held_back = False, set()
         started = self.trace.elapsed
@@ -130,14 +133,15 @@ class Call:
                 continue
             if reply.stop not in ("done", "tools"):
                 return self._give_up(f"model stopped: {reply.stop}", said)
-            words, (at, offer) = reply.text, self._bad_offer(reply.text)
+            words, (at, offer, skill) = reply.text, self._bad_offer(reply.text)
             wrong = NO_SKILL if self._knows_no_rules() else offer
             if wrong and not reply.tool_calls and wrong not in held_back:
                 held_back.add(wrong)    # the caller hears nothing yet. Once for each reason, not for ever
                 self.trace.log("held_back", text=words, why=wrong[0])
-                self.chat.say(wrong[1])
+                self.chat.say(wrong[1].format(self._rules(skill) if skill else ""))
+                self.fresh |= {skill} if skill else set()
                 continue
-            if offer:                   # it insists, so the caller hears only what comes before the offer
+            if offer and offer != OLD_RULES:        # it insists, so the caller hears only what comes before the offer
                 self.trace.log("cut", text=words, left_out=words[at:])
                 words = f"{words[:at]} {'' if reply.tool_calls else ANYTHING_ELSE[self.language]}".strip()
                 self.cut = True
@@ -148,7 +152,8 @@ class Call:
                 return " ".join(said)
             was_verified = self.account.verified
             self.chat.add_results([self._run(call) for call in reply.tool_calls])
-            self.read |= {call.args.get("name") for call in reply.tool_calls if call.name == "open_skill"}
+            opened = {call.args.get("name") for call in reply.tool_calls if call.name == "open_skill"}
+            self.read, self.fresh = self.read | opened, self.fresh | opened
             if self._knows_no_rules() and not was_verified:      # it has just seen the bills
                 self.trace.log("reminded")
                 self.chat.say(READ_FIRST)
@@ -183,14 +188,25 @@ class Call:
                 return
 
     def _bad_offer(self, text: str) -> tuple:
-        """Where the text offers something Rookie has no tool or has read no rules for, and what is wrong with it."""
+        """Where the text offers something it should not, what is wrong with that, and the skill to look at again.
+        Rookie needs a tool for what it offers, and must have read the rules since the caller last spoke."""
         for sentence in re.finditer(r"[^.!?]+[.!?]*", text if self.account.verified else ""):
-            if OFFERING.search(sentence[0]):
-                for action, sounds_like in OFFERS.items():
-                    if (self.gate.policy.actions.get(action) not in self.read
-                            and re.search(sounds_like, sentence[0], re.I)):
-                        return sentence.start(), NO_PERSON if action == "hand_over" else NO_RULES
-        return 0, None
+            for action, sounds_like in OFFERS.items() if OFFERING.search(sentence[0]) else ():
+                skill = self.gate.policy.actions.get(action)
+                if skill not in self.fresh and re.search(sounds_like, sentence[0], re.I):
+                    if skill in self.read:
+                        return sentence.start(), OLD_RULES, skill
+                    return sentence.start(), NO_PERSON if action == "hand_over" else NO_RULES, None
+        return 0, None, None
+
+    def _rules(self, name: str) -> str:
+        """A skill as the model reads it. A small one compares what stands side by side, so the
+        customer's numbers come right under the rules."""
+        rules = "\n".join(r.line() for r in self.skills[name].rules)
+        if self.account.verified:
+            rules += "\n" + CHECK.format(self.account.in_short())
+        names = self._in_hebrew(rules)
+        return f"{rules}\nIn Hebrew, say: {names}" if names else rules
 
     def _knows_no_rules(self) -> bool:
         """The caller is verified, so Rookie may talk about the account now, but it has read no
@@ -205,11 +221,7 @@ class Call:
                 return self._result(call, {"error": "No such skill."})
             self.trace.log("skill", name=skill.name,
                            rules=[{"text": r.text, "source": r.source} for r in skill.rules])
-            rules = "\n".join(r.line() for r in skill.rules)
-            if self.account.verified:       # a small model compares what stands side by side
-                rules += "\n" + CHECK.format(self.account.in_short())
-            names = self._in_hebrew(rules)
-            return ToolResult(call.id, f"{rules}\nIn Hebrew, say: {names}" if names else rules)
+            return ToolResult(call.id, self._rules(skill.name))
         if call.name == "verify_identity" and not self._was_said(str(call.args.get("id_last4"))):
             return self._result(call, {"error": "The caller has not said these digits. Ask for them."})
         # Identity comes first, then the rules, then permission: nobody is asked to approve a

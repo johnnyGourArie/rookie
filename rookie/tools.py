@@ -43,7 +43,7 @@ TOOLS = [
     _tool("log_call_reason", "Record why the customer called, not what you did about it. You know why, so "
           "do not ask the caller. Once per call, before goodbye.",
           reason={"type": "string", "enum": list(REASONS), "description": REASON_LIST}),
-    _tool("hand_over", "Pass the call to a person, if the caller asks for one or you have no answer. "
+    _tool("hand_over", "Pass the call to a person or a manager, if the caller asks for one or you have no answer. "
           "Not for ending a call.", why={"type": "string"}),
 ]
 
