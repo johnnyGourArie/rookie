@@ -80,8 +80,8 @@ python3 -m rookie voice-test    # hear the same Hebrew sentence from each voice
 
 ## The choices that matter
 
-- **No agent framework.** The loop is [`rookie/loop.py`](rookie/loop.py), about 200 lines.
-- **Skills are short files, opened when needed.** Every rule names its source: a handbook line, the calls, the trainer or a fixed mistake. If Rookie answers about an account before it has read one, the caller does not hear that answer, and Rookie has to read first.
+- **No agent framework.** The loop is [`rookie/loop.py`](rookie/loop.py), about 250 lines.
+- **Skills are short files, opened when needed.** Every rule names its source: a handbook line, the calls, the trainer or a fixed mistake. If Rookie answers about an account before it has read one, or offers something it has no rules for, the caller does not hear it, and Rookie has to answer again.
 - **Permissions are plain code, not prompting.** An ID counts only if the caller said it, and an action only after its rules were read. Each skill is at *watch*, *suggest*, *ask first* or *alone*. *Alone* takes 35 clean test calls in a row, and one serious mistake takes a level away.
 - **Calls are graded by what happened to the account**, not by how the answer sounded.
 - **Rookie can't mark its own exam.** A fix changes the rules of one skill, adds a test and saves the model's answers. [`rookie/guard.py`](rookie/guard.py) refuses any change outside skill rules, new tests and saved answers, and CI runs the guard from the base branch.

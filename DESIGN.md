@@ -16,15 +16,15 @@ Then it looks again. The company's system records what was done in every call, s
 
 Eight short files. The model sees their names and descriptions and opens one when it needs it. Each rule carries its source, so the screen can say where any behaviour came from, and a diff shows exactly what a repair changed.
 
-Asking a model to read its rules is not enough. A small one explained bills from general knowledge and opened nothing in 12 tries, six of them with a reminder written next to the bill. So the program steps in. Once the ID is right and the model has seen the bills, it gets a reminder of its own, like something said on the call. If an answer still comes before any skill was read, the caller does not hear it, and the model is told so. Told that, the same model opened a skill 12 times out of 12, and the right one 8 times.
+Asking a model to read its rules is not enough. A small one explained bills from general knowledge and opened nothing in 12 tries, six of them with a reminder written next to the bill. So the program steps in. Once the ID is right and the model has seen the bills, it gets a reminder of its own, like something said on the call. If an answer still comes before any skill was read, the caller does not hear it, and the model is told so. Told that, the same model opened a skill 12 times out of 12, and the right one 8 times. An offer is held back the same way if Rookie has not read its rules or has no tool for it, because an offer is a promise. If it insists, the program leaves the offer out of what the caller hears.
 
-The call reason works the same way. People hang up without a goodbye, so if the reason is missing by then, the program asks for it.
+The call reason works the same way. People hang up without a goodbye, so if the reason is missing by then, the program asks for it. "Other" is too easy a way out, so the first time the program shows the list again and asks if one of the rest fits.
 
 ## Permissions
 
 `gate.py` looks at the action's name and the skill's level, so nothing the model writes changes the answer. The identity lock is separate, in `tools.py`: account tools refuse until the caller is verified.
 
-There is no tool for looking up an account. It arrives with the right ID, like the screen that pops up in a call centre. So nobody can read it too early, and Rookie always has the facts before it speaks. When looking up was a separate step, a small model sometimes left it out: it told a customer of four years "you've been with us for more than six years" and cancelled the fee. Even with the facts at hand it offered the same to a customer of three years. So the numbers that rules ask about, such as years and the latest bill, are repeated right under the rules when a skill is opened.
+There is no tool for looking up an account. It arrives with the right ID, like the screen that pops up in a call centre. So nobody can read it too early, and Rookie always has the facts before it speaks. When looking up was a separate step, a small model sometimes left it out: it told a customer of four years "you've been with us for more than six years" and cancelled the fee. Even with the facts at hand it offered the same to a customer of three years. So the numbers that rules ask about, such as years and the latest bill, are repeated right under the rules when a skill is opened, with one more line: offer nothing else.
 
 Two more checks came from watching a real model. ID digits are only checked if the caller said them on this call, because a model may make them up. And an action is refused until its skill has been read on this call, because a model may act on what it thinks a phone company does.
 

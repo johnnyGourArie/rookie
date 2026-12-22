@@ -415,9 +415,9 @@ class Swap(ServiceTest):
         table = (self.root / "results" / "swap.md").read_text(encoding="utf-8")
         self.assertIn("|  | claude-opus-5-6 | gpt-6.3-astra |", table)
         # One small model plays the customer for both sides, so only Rookie differs. In each of the
-        # 44 calls Rookie answers once, and is asked for the call reason after the caller hangs up.
+        # 44 calls Rookie answers once, and is asked for the call reason twice after the caller hangs up.
         self.assertEqual(Counter(body["model"] for _, _, body in self.service.asked),
-                         {"claude-opus-5-6": 88, "gpt-6.3-astra": 88, "claude-haiku-5-5": 88})
+                         {"claude-opus-5-6": 132, "gpt-6.3-astra": 132, "claude-haiku-5-5": 88})
 
 
 # ------------------------------------------------------------------ speech

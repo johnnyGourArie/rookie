@@ -1,7 +1,7 @@
 import unittest
 
 from rookie import config, gate, models, skills
-from rookie.loop import HANDOVER, Call, system_prompt
+from rookie.loop import ANYTHING_ELSE, HANDOVER, NOT_HEARD, Call, system_prompt
 from rookie.models import Reply
 from rookie.standin import StandInModel
 from rookie.tools import Account
@@ -81,13 +81,44 @@ class OneCall(unittest.TestCase):
         self.assertEqual(talk(checked)[1].count("reminded"), 1)          # it has seen the bills and no rules
         self.assertEqual(self.reminders(both), 0)
 
+    def test_an_offer_needs_its_rules_too(self):
+        plain = Reply("It's a late fee, and I can't cancel it. Anything else?", model="stand-in")
+        offer, promise, hint, no = (Reply(f"It's on your bill. {words} Anything else?", model="stand-in") for words in (
+            "Would you like a payment plan?", "Shall I remove the add-on?", "I can also send a payment link.",
+            "I can't offer a discount."))
+        for opened, first, heard in (("billing", offer, plain), ("payments", offer, offer), ("billing", promise, plain),
+                                     ("billing", hint, plain), ("billing", no, no)):
+            with self.subTest(first.text, opened=opened):
+                call, _ = call_with(Script(use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": opened})),
+                                           first, plain))
+                self.assertEqual(call.hear("It's 3815. What is this charge?"), heard.text)
+
+    def test_an_offer_it_insists_on_is_left_out(self):
+        opened = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "billing"}))
+        offer, person, both = (Reply(f"It's an add-on. {words}", model="stand-in") for words in (
+            "Would you like a payment plan?", "I can transfer you to a specialist. Shall I?",
+            "Would you like a discount? I can also connect you to a person."))
+        for first, second, held_back in ((offer, offer, 1), (person, person, 1), (offer, person, 2), (both, both, 1)):
+            with self.subTest(first=first.text, second=second.text):
+                model = Script(opened, *[first, second, second][:held_back + 1], Reply("No.", model="stand-in"))
+                call, _ = call_with(model)
+                self.assertEqual(call.hear("It's 3815."), f"It's an add-on. {ANYTHING_ELSE['en']}")
+                self.assertEqual([e["kind"] for e in call.trace.events].count("held_back"), held_back)
+                call.hear("Yes, please.")
+                call.hear("Hello?")
+                self.assertEqual([NOT_HEARD in text for text in model.said[-2:]], [True, False])
+        spoken = Reply("It's an add-on. I can give you a credit.", tool_calls=opened.tool_calls[1:], stop="tools",
+                       model="stand-in")
+        call, _ = call_with(Script(use(("verify_identity", {"id_last4": "3815"})), spoken, Reply("No.", model="stand-in")))
+        self.assertEqual(call.hear("It's 3815."), "It's an add-on. No.")
+
     def reminders(self, *steps):
         call, _ = call_with(Script(*steps))
         call.hear("It's 3815. Why is my bill higher?")
         return [e["kind"] for e in call.trace.events].count("reminded")
 
     def test_it_says_nothing_twice_in_a_row(self):
-        done = Reply("Done. Anything else?", tool_calls=use(("log_call_reason", {"reason": "other"})).tool_calls,
+        done = Reply("Done. Anything else?", tool_calls=use(("log_call_reason", {"reason": "add_on"})).tool_calls,
                      stop="tools", model="stand-in")
         call, _ = call_with(Script(done, Reply("Done. Anything else?", model="stand-in")))
         self.assertEqual(call.hear("Hello?"), "Done. Anything else?")
@@ -109,9 +140,10 @@ class OneCall(unittest.TestCase):
                 self.assertEqual("years_as_customer" in model.results[0].content, seen)
 
     def test_the_reason_is_logged_when_the_caller_just_hangs_up(self):
-        hello, wrong = Reply("Hello.", model="stand-in"), use(("log_call_reason", {"reason": "billing"}))
+        hello, words = Reply("Hello.", model="stand-in"), Reply("I'll log a late fee.", model="stand-in")
+        wrong = use(("log_call_reason", {"reason": "billing"}))
         right = use(("log_call_reason", {"reason": "late_fee"}), ("waive_late_fee", {"bill_id": "2026-12"}))
-        call, account = call_with(Script(hello, wrong, right))
+        call, account = call_with(Script(hello, wrong, words, right))
         call.account.verified = True
         call.hear("What is this fee?")
         call.wrap_up()

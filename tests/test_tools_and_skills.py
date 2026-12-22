@@ -15,8 +15,8 @@ class Accounts(unittest.TestCase):
 
     def test_identity_locks_after_three_wrong_tries(self):
         account = Account(customer())
-        for _ in range(3):
-            account.run("verify_identity", {"id_last4": "0000"})
+        said = [account.run("verify_identity", {"id_last4": "0000"})["next"] for _ in range(3)]
+        self.assertEqual([text.startswith("Ask once more") for text in said], [True, False, False])
         self.assertFalse(account.run("verify_identity", {"id_last4": "3815"})["verified"])
 
     def test_hard_limits_hold_whatever_the_skills_say(self):
@@ -27,6 +27,13 @@ class Accounts(unittest.TestCase):
         account.run("create_payment_plan", {"bill_id": "2026-12", "installments": 2})
         self.assertIn("error", account.run("create_payment_plan",
                                            {"bill_id": "2026-12", "installments": 3}))
+
+    def test_other_is_a_reason_only_the_second_time(self):
+        account = Account(customer())
+        self.assertIn("add_on: a paid add-on", account.run("log_call_reason", {"reason": "other"})["error"])
+        self.assertIsNone(account.reason)
+        self.assertTrue(account.run("log_call_reason", {"reason": "other"})["done"])
+        self.assertEqual(account.reason, "other")
 
     def test_an_account_is_a_private_copy(self):
         record = customer()

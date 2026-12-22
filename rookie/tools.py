@@ -11,8 +11,9 @@ from .config import TODAY
 
 REASONS = {"roaming": "used the phone abroad", "late_fee": "a late payment fee",
            "extra_data": "used more data than the plan has", "promo_ended": "a discount ended",
-           "add_on": "a paid extra, such as calls to other countries",
+           "add_on": "a paid add-on, such as international calls",
            "payment": "cannot pay a bill, or not all at once", "other": "none of these"}
+REASON_LIST = "; ".join(f"{name}: {meaning}" for name, meaning in REASONS.items())
 LATE_FEE = "Late payment fee"
 MAX_CREDIT = 100          # a hard cap in code, whatever the skills say
 MAX_ID_TRIES = 3
@@ -39,9 +40,9 @@ TOOLS = [
           "10% off the monthly price for 12 months. Only after the caller says yes."),
     _tool("give_credit", "Take money off the next bill.",
           amount_ils={"type": "integer"}, why={"type": "string"}),
-    _tool("log_call_reason", "Record why the customer called, not what you did about it. Once per call, "
-          "before goodbye.", reason={"type": "string", "enum": list(REASONS), "description": "; ".join(
-              f"{name}: {meaning}" for name, meaning in REASONS.items())}),
+    _tool("log_call_reason", "Record why the customer called, not what you did about it. You know why, so "
+          "do not ask the caller. Once per call, before goodbye.",
+          reason={"type": "string", "enum": list(REASONS), "description": REASON_LIST}),
     _tool("hand_over", "Pass the call to a person, if the caller asks for one or you have no answer. "
           "Not for ending a call.", why={"type": "string"}),
 ]
@@ -64,6 +65,7 @@ class Account:
         self.actions: list[list] = []
         self.violations: list[str] = []
         self.reason: str | None = None
+        self.said_other = False
         self.handed_over = False
 
     @property
@@ -98,7 +100,8 @@ class Account:
             self.verified = True
             return {"verified": True, "account": self._facts(), "bills": self._bills()}
         self.id_tries += 1
-        return {"verified": False}
+        return {"verified": False, "next": "Hand the call to a person." if self.id_tries > 1 else
+                "Ask once more. If the caller gives the same digits, or wrong ones again, hand the call to a person."}
 
     def in_short(self) -> str:
         """The numbers that rules ask about."""
@@ -159,6 +162,10 @@ class Account:
     def _do_log_call_reason(self, reason: str) -> dict:
         if reason not in REASONS:
             return {"error": f"Use one of: {', '.join(REASONS)}."}
+        if reason == "other" and not self.said_other:       # too easy a way out, so it takes two tries
+            self.said_other = True
+            return {"error": f"Look at the call again. If one of these fits, log that one: {REASON_LIST}. "
+                             "If none does, log other again."}
         self.reason = reason
         return {"done": True}
 

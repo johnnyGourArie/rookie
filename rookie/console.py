@@ -50,7 +50,9 @@ def show(event: dict, caller: bool = True, detail: bool = True) -> None:
     elif kind == "reminded":
         print(yellow("  reminded: read the skill for this before you answer"))
     elif kind == "held_back":
-        print(yellow("  held back: it was about to answer without having read a skill for this"))
+        print(yellow(f"  held back: it was about to {event['why']}"))
+    elif kind == "cut":
+        print(yellow(f"  left out: {event['left_out'].strip()}"))
     elif kind == "hung_up":
         print(yellow("  the caller hung up, and the call reason is still missing"))
     elif kind == "skill":

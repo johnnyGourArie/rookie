@@ -75,7 +75,7 @@ class ModelCaller:
     def next(self, heard: str) -> str | None:
         self.chat.say(heard or "(silence)")
         reply = self.chat.step()
-        if reply.stop != "done" or not reply.text or "[HANGUP]" in reply.text:
+        if reply.stop != "done" or not reply.text or "[HANGUP]" in reply.text.upper():
             return None
         return reply.text
 

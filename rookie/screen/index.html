@@ -506,7 +506,8 @@ function onTrace(ev) {
       + (used.cost === null ? "" : `, $${used.cost.toFixed(3)}`);
   }
   if (ev.kind === "reminded") action("reminded: read the skill for this before you answer", "quiet");
-  if (ev.kind === "held_back") action("held back: it was about to answer without having read a skill for this", "no");
+  if (ev.kind === "held_back") action("held back: it was about to " + ev.why, "no");
+  if (ev.kind === "cut") action("left out: " + ev.left_out.trim(), "no");
   if (ev.kind === "hung_up") action("the caller hung up, and the call reason is still missing", "quiet");
   if (ev.kind === "handover") action("handed to a person: " + ev.why, "no");
   if (ev.kind === "error") action("error: " + ev.error, "no");
