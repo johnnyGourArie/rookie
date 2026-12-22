@@ -32,6 +32,8 @@ The whole rise comes from the calls that need teaching. In the recordings Rookie
 
 Four calls still go wrong. In one, Rookie had learned the wrong number: "six or more years" instead of five. In one it sold a travel bundle to someone who had not travelled, and in one it never filed the reason for the call. In the last, the caller turned down a payment link it was told to accept: the same small model plays the callers.
 
+Rookie has repaired the first of these, for real. The tests threw out its first try, the trainer turned down the second, and the third was approved: [how that went](docs/diary.md#22-december-the-first-real-repair). [`skills/`](skills) still shows the rules as they were when these calls were graded.
+
 Read the numbers with care. 22 calls are few, and this is the second version. The first got 10, 11 and 12 on other hidden calls. Reading those showed what to fix, so these 22 were new and nobody had read them. The callers had also become a little clearer. More in the [build diary](docs/diary.md) and under [what is weak](DESIGN.md#what-is-weak).
 
 To measure another model: `python3 -m rookie learn`, then `python3 -m rookie drill --compare`.
