@@ -37,7 +37,7 @@ TOOL_FOR = {"waive_late_fee": "waive_late_fee", "payment_plan": "create_payment_
 
 SYSTEM = """You repair the skill files of Rookie, a phone agent at Hoopoe Telecom. A call went wrong. Change exactly one skill so that calls like this go right, without changing what happens on other calls.
 
-In `remove_rules`, copy the text of rules that caused the mistake, and only those. In `add_rules`, write at most three short instructions. A rule has to work for any customer, so never mention a name, a number that identifies someone, or a test. State conditions exactly: how long, how much, how often. Never weaken the identity check. In `why`, explain the change in one sentence."""
+Start with `why`: one sentence on what went wrong and what has to change. In `remove_rules`, put the rules that caused the mistake, and only those. In `add_rules`, write at most three short instructions. A rule has to work for any customer, so never mention a name, a number that identifies someone, or a test. State conditions exactly: how long, how much, how often. Never weaken the identity check."""
 
 
 class FixError(Exception):
@@ -193,11 +193,11 @@ def propose(model, case: Case, skills_dir: Path, feedback: list) -> dict:
     if feedback:
         prompt += "\n<earlier_attempts>\n" + "\n".join(feedback) + "\n</earlier_attempts>"
     text = {"type": "string"}
-    schema = {"type": "object", "additionalProperties": False,
-              "required": ["skill", "remove_rules", "add_rules", "why"],
-              "properties": {"skill": {"type": "string", "enum": list(current)},
-                             "remove_rules": {"type": "array", "items": text},
-                             "add_rules": {"type": "array", "items": text}, "why": text}}
+    rules = [r.text for s in current.values() for r in s.rules]
+    fields = {"why": text, "skill": {"type": "string", "enum": list(current)},
+              "remove_rules": {"type": "array", "items": {"type": "string", "enum": rules}},
+              "add_rules": {"type": "array", "items": text}}
+    schema = {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
     data, _ = model.structured(SYSTEM, prompt, schema, effort="high")
     return data
 

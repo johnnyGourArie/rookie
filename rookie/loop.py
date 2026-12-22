@@ -25,7 +25,8 @@ NOT_READ = ("(Phone system: the caller has not heard that. First open each skill
             "then answer in the caller's language.)")
 HUNG_UP = "(Phone system: the caller has hung up. Log the call reason now.)"
 IN_HEBREW = ("(Phone system: this caller speaks Hebrew. The ID is called תעודת זהות. "
-             "Once it is verified, say תודה, הזיהוי הצליח.)")
+             "Once it is verified, say תודה, הזיהוי הצליח. To offer more help, say יש עוד משהו שאפשר לעזור בו? "
+             "At the end, say תודה שהתקשרת, להתראות.)")
 NUMBER_WORD = re.compile(r"\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b"
                          "|אפס|אחת|שתיים|שתים|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע", re.I)
 

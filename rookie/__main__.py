@@ -380,7 +380,7 @@ def cmd_learn(args) -> None:
     stand_in_warning(settings)
     model = models.load(settings)
     print(f"Reading the handbook and {len(shadow.call_ids())} calls with {model.model}...")
-    findings, dropped, result = shadow.study(model, config.SKILLS_DIR)
+    findings, dropped, result = shadow.study(model, config.SKILLS_DIR, lambda text: print(f"{text}..."))
     show_findings(findings)
     if dropped:
         print(console.dim(f"\nDropped {len(dropped)} finding(s): fewer than {shadow.ENOUGH_CALLS} real calls behind them."))
@@ -429,7 +429,7 @@ def cmd_train(args) -> None:
     print(console.bold("\nYou are the trainer. Rookie starts today."))
     print(f"It is reading the handbook and {len(shadow.call_ids())} recorded calls with "
           f"{model.model}...")
-    findings, _, _ = shadow.study(model, skills_dir)
+    findings, _, _ = shadow.study(model, skills_dir, lambda text: print(f"{text}..."))
     show_findings(findings)
     print(console.bold(f"\nBefore its first call it has {len(ask.pick(findings))} questions for you."))
     answers = ask.interview(findings, typed_answer(model))

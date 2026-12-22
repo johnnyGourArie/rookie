@@ -280,7 +280,7 @@ function el(tag, cls, text) {
   return node;
 }
 let S = {}, recorder = null, ringer = null, audio = null, approvalId = null;
-let studyStarted = null, callStarted = null, mistakeAt = null, approvedAt = null, lastReason = null, used = null;
+let studyStarted = null, studyStep = "", callStarted = null, mistakeAt = null, approvedAt = null, lastReason = null, used = null;
 
 function toast(text) {
   $("toast").textContent = text;
@@ -701,7 +701,7 @@ setInterval(() => {
   $("clock").textContent = callStarted ? minutes(Date.now() - callStarted) : "";
   if (mistakeAt) $("big-clock").textContent = minutes((approvedAt || Date.now()) - mistakeAt);
   if (studyStarted) {
-    $("score").textContent = `Reading the handbook and ${S.calls.length} calls... ${minutes(Date.now() - studyStarted)}`;
+    $("score").textContent = `${studyStep}... ${minutes(Date.now() - studyStarted)}`;
   }
 }, 250);
 
@@ -855,7 +855,9 @@ events.onmessage = (message) => {
     showFindings([], null, [], false);
     $("answers").replaceChildren();
     studyStarted = Date.now();
+    studyStep = `Reading the handbook and ${S.calls.length} calls`;
   }
+  if (e.kind === "looking_again") studyStep = e.text;
   if (e.kind === "findings") { studyStarted = null; showFindings(e.findings, e.score, e.chosen, true); }
   if (e.kind === "question") showQuestion(e);
   if (e.kind === "answered") $("answers").append(el("pre", "", answerLine(e.answer)));

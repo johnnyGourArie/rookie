@@ -215,7 +215,8 @@ class Screen:
 
     def study(self) -> None:
         self.publish("studying")
-        findings, _, result = shadow.study(self.model, self.skills_dir)
+        findings, _, result = shadow.study(self.model, self.skills_dir,
+                                           lambda text: self.publish("looking_again", text=text))
         self.publish("findings", findings=findings, score=result, chosen=chosen(findings))
 
     def next_question(self) -> None:

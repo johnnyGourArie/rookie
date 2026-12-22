@@ -98,7 +98,7 @@ def record(model, settings, customer: dict, path: Path = DEMO) -> int:
             add("chapter", text="Day one. Rookie knows only the handbook.")
             one_call(skills_dir)
             add("chapter", text=f"It reads {len(shadow.call_ids())} recorded calls.")
-            findings, _, result = shadow.study(model, skills_dir)
+            findings, _, result = shadow.study(model, skills_dir, lambda text: add("note", text=f"{text}."))
             for f in findings:
                 add("finding", verdict=f["verdict"], rule=f["rule"], calls=len(f["calls"]))
             add("note", text=f"Found {result['found']} of the {result['total']} habits planted in "

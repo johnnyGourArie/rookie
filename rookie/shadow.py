@@ -96,8 +96,8 @@ def judge(finding: dict) -> dict:
     return {**finding, "verdict": verdict, "rule": finding["habit"]}
 
 
-def learn(model) -> tuple[list, list]:
-    """Returns (findings, dropped findings)."""
+def learn(model, tell=lambda text: None) -> tuple[list, list]:
+    """Returns (findings, dropped findings). `tell` hears what the second look is about."""
     skills = skill_files.load_all(DAY_ONE_DIR)
     listing = "\n".join(f"{s.name}: {s.description}" for s in skills.values())
     prompt = (f"<skills>\n{listing}\n</skills>\n\n"
@@ -111,6 +111,8 @@ def learn(model) -> tuple[list, list]:
     found = read(prompt)
     actions = unexplained(found)
     if actions:
+        tell("Looking again at what no habit explains yet: "
+             + ", ".join(f"{name} ({len(calls)} calls)" for name, calls in actions.items()))
         again = read(prompt + "\n\n" + LOOK_AGAIN.format(
             found="\n".join(f"- {f['title']}" for f in found) or "- none",
             actions="\n".join(f"- {name}:\n  " + "\n  ".join(calls) for name, calls in actions.items())))
@@ -175,13 +177,13 @@ def score(findings: list) -> dict:
                                      for r in rows)}
 
 
-def study(model, skills_dir) -> tuple[list, list, dict]:
+def study(model, skills_dir, tell=lambda text: None) -> tuple[list, list, dict]:
     """Start from the handbook, read the calls, and take what is clearly right.
 
     Returns (findings, dropped findings, score against the answer key). What needs
     a person's decision is left for ask.py.
     """
-    findings, dropped = learn(model)
+    findings, dropped = learn(model, tell)
     (state_dir() / "findings.json").write_text(
         json.dumps(findings, indent=2, ensure_ascii=False), encoding="utf-8")
     (state_dir() / "answers.json").unlink(missing_ok=True)

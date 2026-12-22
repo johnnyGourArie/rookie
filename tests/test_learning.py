@@ -51,7 +51,9 @@ class Learning(unittest.TestCase):
                     return {"findings": [f for f in FINDINGS if f["skill"] != "data-usage"]}, None
                 return {"findings": FINDINGS}, None         # it repeats what it said before
 
-        findings, _ = shadow.learn(Forgetful())
+        told = []
+        findings, _ = shadow.learn(Forgetful(), told.append)
+        self.assertIn("usage alert on (7 calls)", told[0])
         first, second = Forgetful.asked
         self.assertTrue(second.startswith(first))           # so a service charges little for the second reading
         question = second[len(first):]

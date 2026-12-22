@@ -47,5 +47,12 @@
      {"id": "2026-10", "late_days": 0, "lines": [["Flex 50GB", 119]]},
      {"id": "2026-11", "late_days": 0, "lines": [["Flex 50GB", 119]]},
      {"id": "2026-12", "late_days": 12, "lines": [["Flex 50GB", 119], ["Late payment fee", 25]]}
+   ]},
+  {"phone": "050-000-0008", "name": "Tamar Katz", "id_last4": "6318", "since": 2021, "plan": "Flex 50GB", "price": 119,
+   "waivers_last_12_months": 0, "bundle": false, "usage_alert": false,
+   "bills": [
+     {"id": "2026-10", "late_days": 0, "lines": [["Flex 50GB", 119]]},
+     {"id": "2026-11", "late_days": 0, "lines": [["Flex 50GB", 119]]},
+     {"id": "2026-12", "late_days": 8, "lines": [["Flex 50GB", 119], ["Late payment fee", 25]]}
    ]}
 ]

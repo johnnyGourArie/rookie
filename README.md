@@ -121,7 +121,7 @@ To try `train`, `screen`, `chat`, `learn`, `drill`, `exam` or `fix` with no key,
 | `rookie/tools.py` | the fake account system and its identity lock |
 | `rookie/gate.py` | the permission check and the levels |
 | `rookie/skills.py` | reads and writes the skill files |
-| `rookie/shadow.py` | one long read of the handbook and calls |
+| `rookie/shadow.py` | one long read of the handbook and calls, then a second look at what it missed |
 | `rookie/ask.py` | picks up to three questions and turns answers into rules |
 | `rookie/scenarios.py`, `drill.py` | fake customers and grading |
 | `rookie/fix.py`, `guard.py` | the repair, the proof and the limit on what may change |
