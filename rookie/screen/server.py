@@ -54,10 +54,18 @@ def chosen(findings: list) -> list[str]:
 
 
 class Screen:
-    """One trainer, one thing at a time."""
+    """One trainer, one thing at a time.
 
-    def __init__(self, provider: str | None, model: str | None):
+    With a `root`, it trains the private copy in that folder: an approved fix is
+    kept there, with no git and no pull request.
+    """
+
+    def __init__(self, provider: str | None, model: str | None, root: Path | None = None):
         self.settings = config.load(provider, model)
+        self.private = root is not None
+        self.root = root or config.ROOT
+        self.skills_dir = root / "skills" if root else config.SKILLS_DIR
+        self.proposal: fix.Repair | None = None     # waiting for an answer, on a private copy
         self.busy = threading.Lock()
         self.listeners: set = set()
         self.sounds: list = []
@@ -97,10 +105,8 @@ class Screen:
         policy = gate.Policy()
         ledger = gate.Ledger(policy, self.settings.model)
         findings, mistake = saved("findings.json", []), saved("mistake.json")
-        waiting = pulls.pending()[-1:] or [None]
-        if waiting[0]:
-            waiting[0]["text"] = Path(waiting[0]["body"]).read_text(encoding="utf-8")
         return {
+            "private": self.private,
             "model": self.settings.model, "stand_in": self.settings.provider == "standin",
             "ears": voice.ears(), "voices": voice.voices(),
             "customers": customers(), "calls": recorded_calls(),
@@ -110,8 +116,17 @@ class Screen:
             "chosen": chosen(findings),
             "answers": saved("answers.json", []),
             "mistake": mistake and {k: mistake[k] for k in ("problems", "origin", "note", "failed_at")},
-            "waiting": waiting[0], "uncommitted": pulls.learned(), "chart": self.chart() is not None,
+            "waiting": self.waiting(), "uncommitted": not self.private and pulls.learned(),
+            "chart": self.chart() is not None,
         }
+
+    def waiting(self) -> dict | None:
+        """The fix that needs the trainer's yes or no."""
+        if self.private:
+            return {"text": pulls.text(self.proposal)} if self.proposal else None
+        for record in pulls.pending()[-1:]:
+            return dict(record, text=Path(record["body"]).read_text(encoding="utf-8"))
+        return None
 
     def chart(self) -> Path | None:
         root = config.state_dir() if self.settings.provider == "standin" else config.ROOT
@@ -131,7 +146,7 @@ class Screen:
         trace.path.parent.mkdir(parents=True, exist_ok=True)
         ledger = gate.Ledger(policy, self.model.model)
         self.call = Call(self.model, Account(record), gate.Gate(policy, ledger, self.ask_trainer),
-                         trace, config.SKILLS_DIR, self.settings)
+                         trace, self.skills_dir, self.settings)
         self.language = language if language in GREETINGS else "en"
         greeting = GREETINGS[self.language]
         self.publish("trace", event={"kind": "rookie", "text": greeting})
@@ -174,14 +189,14 @@ class Screen:
         chosen = [name for name, _ in fix.CHOICES if name in data.get("chosen", [])]
         case, lowered, blocked = fix.report_mistake(
             self.finished.trace.events, chosen, data.get("reason"), bool(data.get("handover")),
-            str(data.get("note", "")).strip(), self.model.model)
+            str(data.get("note", "")).strip(), self.model.model, self.root)
         return {"problems": case.problems, "lowered": lowered, "blocked": blocked}
 
     # ------------------------------------------------------------ study and questions
 
     def study(self) -> None:
         self.publish("studying")
-        findings, _, result = shadow.study(self.model, config.SKILLS_DIR)
+        findings, _, result = shadow.study(self.model, self.skills_dir)
         self.publish("findings", findings=findings, score=result, chosen=chosen(findings))
 
     def next_question(self) -> None:
@@ -213,7 +228,7 @@ class Screen:
         else:
             raise Refused("I did not catch an answer.")
         answer = ask.record(finding, decision, rule, said)
-        ask.apply([answer], config.SKILLS_DIR)
+        ask.apply([answer], self.skills_dir)
         ask.save(answers + [answer])
         self.publish("answered", answer=answer)
         self.next_question()
@@ -221,24 +236,39 @@ class Screen:
     # ------------------------------------------------------------ repair
 
     def repair(self, open_pr: bool) -> None:
-        pulls.check_ready(pr=open_pr)
-        case = fix.saved_mistake()
+        if not self.private:
+            pulls.check_ready(pr=open_pr)
+        case = fix.saved_mistake(self.root)
         if case is None:
             raise Refused("No mistake is waiting to be fixed.")
         callers = None
         if self.settings.provider != "standin":
             callers = models.load(self.settings, self.settings.customer_model, effort="low")
-        result = fix.repair(case, self.settings, self.model, callers,
+        result = fix.repair(case, self.settings, self.model, callers, self.root,
                             progress=lambda step, **data: self.publish("fix", step=step, **data))
         if not result.ok:
             self.publish("fix", step="failed", attempts=result.attempts)
             return
-        record = pulls.publish(result, open_pr=open_pr)
+        record = {"branch": None, "url": None}
+        if self.private:
+            self.proposal = result
+        else:
+            record = pulls.publish(result, open_pr=open_pr)
         self.publish("fix", step="published", branch=record["branch"], url=record["url"],
                      body=pulls.text(result))
 
     def approve(self) -> None:
-        record = pulls.approve(progress=lambda step, **data: self.publish("fix", step=step, **data))
+        if self.private:
+            if not self.proposal:
+                raise Refused("No fix is waiting for your answer.")
+            fix.apply_here(self.proposal, self.root)
+            (config.state_dir() / "mistake.json").unlink(missing_ok=True)
+            record = {"skill": self.proposal.proposal["skill"], "approved_at": time.time(),
+                      "failed_at": self.proposal.case.failed_at}
+            self.proposal = None
+        else:
+            record = pulls.approve(
+                progress=lambda step, **data: self.publish("fix", step=step, **data))
         self.publish("fix", step="approved", waited=pulls.waiting_time(record),
                      **self.trust(record["skill"]))
 
@@ -247,7 +277,11 @@ class Screen:
         return {"skill": skill, "level": ledger.level(skill) if skill in ledger.data else None}
 
     def reject(self, why: str) -> None:
-        pulls.reject(why=why)
+        if not self.private:
+            pulls.reject(why=why)
+        elif self.proposal:
+            pulls.remember_why(self.proposal.case.failed_at, why)
+            self.proposal = None
         self.publish("fix", step="turned_down")
 
     # ------------------------------------------------------------ requests
@@ -383,15 +417,17 @@ class Handler(BaseHTTPRequestHandler):
             self.screen.busy.release()
 
 
-def make_server(provider: str | None, model: str | None, port: int) -> ThreadingHTTPServer:
-    handler = type("Handler", (Handler,), {"screen": Screen(provider, model)})
+def make_server(provider: str | None, model: str | None, port: int,
+                root: Path | None = None) -> ThreadingHTTPServer:
+    handler = type("Handler", (Handler,), {"screen": Screen(provider, model, root)})
     server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     server.daemon_threads = True
     return server
 
 
-def serve(provider: str | None, model: str | None, port: int, open_browser: bool) -> None:
-    server = make_server(provider, model, port)
+def serve(provider: str | None, model: str | None, port: int, open_browser: bool,
+          root: Path | None = None) -> None:
+    server = make_server(provider, model, port, root)
     url = f"http://127.0.0.1:{server.server_port}"
     print(f"Rookie's screen: {url}   (Ctrl+C to stop)")
     if open_browser:

@@ -6,19 +6,17 @@ import time
 import unittest
 from unittest import mock
 
-from rookie import config, voice
+from rookie import config, gate, skills, voice
 from rookie.screen import server
 
+from .helpers import RepoTest
 
-class ScreenServer(unittest.TestCase):
-    def setUp(self):
-        patches = [mock.patch.object(config, "SKILLS_DIR", config.DAY_ONE_DIR),
-                   mock.patch.object(voice, "voices", lambda: []),
-                   mock.patch.object(voice, "ears", lambda: ["fake"])]
-        for patch in patches:
-            patch.start()
-            self.addCleanup(patch.stop)
-        self.server = server.make_server("standin", None, 0)
+
+class Client:
+    """Starts the server on a free port and talks to it as the page does."""
+
+    def start(self, root=None):
+        self.server = server.make_server("standin", None, 0, root)
         self.screen = self.server.RequestHandlerClass.screen
         self.seen = []
         self.screen.publish = lambda kind, **data: self.seen.append(dict(data, kind=kind))
@@ -35,6 +33,22 @@ class ScreenServer(unittest.TestCase):
         connection.request(method, path, body, headers)
         response = connection.getresponse()
         return response.status, response.read()
+
+    def post(self, path, **body):
+        status, answer = self.request("POST", path, body)
+        self.assertEqual(status, 200, answer)
+        return json.loads(answer)
+
+
+class ScreenServer(Client, unittest.TestCase):
+    def setUp(self):
+        patches = [mock.patch.object(config, "SKILLS_DIR", config.DAY_ONE_DIR),
+                   mock.patch.object(voice, "voices", lambda: []),
+                   mock.patch.object(voice, "ears", lambda: ["fake"])]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.start()
 
     def said(self, who):
         return [e["event"]["text"] for e in self.seen
@@ -68,3 +82,41 @@ class ScreenServer(unittest.TestCase):
         self.request("POST", "/approval", {"id": self.seen[0]["id"], "allow": True})
         waiting.join(5)
         self.assertEqual(answers, [True])
+
+
+class TrainingACopy(Client, RepoTest):
+    """`train --screen`: a reviewer's own Rookie, with no git and nothing changed in the repo."""
+
+    def setUp(self):
+        super().setUp()
+        self.copy = self.folder()
+        skills.copy_folder(config.DAY_ONE_DIR, self.copy / "skills")
+        ledger = gate.Ledger(gate.Policy(), "stand-in")
+        for skill in ledger.data:
+            ledger.set(skill, "ask_first")
+        self.start(self.copy)
+        self.screen.ask_trainer = lambda *a: True
+        self.before = {p: p.read_bytes() for p in config.SKILLS_DIR.glob("*.md")}
+
+    def bad_call(self):
+        self.post("/call", phone="050-000-0003")
+        for line in ("Why did I pay more this month?", "5561", "Thanks, bye."):
+            self.post("/say", text=line)
+        self.post("/hangup")
+        return self.post("/review", chosen=["usage_alert"], reason="extra_data")
+
+    def test_a_mistake_is_fixed_in_the_copy_only(self):
+        self.assertEqual(self.bad_call()["problems"], ["missing usage_alert"])
+        self.post("/fix")
+        self.post("/reject", why="Say that it is free.")
+        self.assertIsNone(self.screen.state()["waiting"])
+        self.post("/fix")
+        waiting = self.screen.state()["waiting"]["text"]
+        self.assertIn("Say that it is free.", waiting)
+        self.assertIn("| the failed call | no | yes |", waiting)
+        self.post("/approve")
+        self.assertIn("mistake R001]", (self.copy / "skills" / "data-usage.md").read_text("utf-8"))
+        self.assertTrue((self.copy / "tests" / "regressions" / "R001.json").exists())
+        self.assertIsNone(self.screen.state()["mistake"])
+        self.assertEqual(self.request("POST", "/approve", {})[0], 400)
+        self.assertEqual({p: p.read_bytes() for p in config.SKILLS_DIR.glob("*.md")}, self.before)

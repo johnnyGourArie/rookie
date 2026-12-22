@@ -57,6 +57,9 @@
   .bubble.caller { align-self:flex-end; background:var(--blue); border-color:var(--blue); color:#fff; }
   @media (prefers-color-scheme: dark) { .bubble.caller { color:#0e0e0e; } }
   .bubble.rookie { align-self:flex-start; }
+  .bubble { flex:none; }
+  .bubble.thinking { color:var(--quiet); letter-spacing:.2em; animation:breathe 1.2s infinite alternate; }
+  @keyframes breathe { from { opacity:.35; } to { opacity:1; } }
   #words { flex:1; min-width:160px; }
   #customer { flex:1; min-width:0; }
   .skill { border-top:1px solid var(--line); padding:8px 0; }
@@ -79,7 +82,8 @@
   .dialog .row { justify-content:center; }
   .pulse { width:120px; height:120px; border-radius:50%; background:var(--green); margin:8px auto 24px; animation:pulse 1.2s infinite; }
   @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(20,160,60,.55); } 100% { box-shadow:0 0 0 46px rgba(20,160,60,0); } }
-  @media (prefers-reduced-motion: reduce) { .pulse { animation:none; } }
+  @media (prefers-reduced-motion: reduce) { .pulse, .bubble.thinking { animation:none; } }
+  #q-form { margin-top:12px; }
   #grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(58px, 1fr)); gap:6px; margin:14px 0; }
   #grid button { padding:10px 0; font-size:13px; font-variant-numeric:tabular-nums;
                  transition:background-color .3s, color .3s; }
@@ -100,9 +104,15 @@
   .key { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:13px; }
   .key span { display:flex; align-items:center; gap:6px; }
   .minus { color:var(--red); } .plus { color:var(--green); }
+  #pr-body h3 { font-size:15px; margin:18px 0 6px; }
+  #pr-body p, #pr-body ul { margin:6px 0; }
+  #pr-body pre { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  #pr-body table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  #pr-body th, #pr-body td { border-bottom:1px solid var(--line); padding:4px 18px 4px 0; text-align:left; }
   #big-clock { font-size:56px; font-weight:600; font-variant-numeric:tabular-nums; }
   #proof { text-align:center; }
   #chart { width:min(960px, 100%); height:auto; margin-top:12px; }
+  #hint { margin:0; padding:10px 24px; border-bottom:1px solid var(--line); font-weight:600; }
   #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); max-width:min(720px, 92vw);
            background:var(--ink); color:var(--card); padding:12px 18px; border-radius:10px; z-index:3; white-space:pre-wrap; }
 </style>
@@ -121,9 +131,11 @@
   <span id="clock"></span>
 </header>
 
+<p id="hint" hidden></p>
+
 <section class="view active" id="call">
   <div class="columns">
-    <div class="card">
+    <div class="card phone">
       <div class="row">
         <select id="customer" aria-label="Who is calling"></select>
         <select id="language" aria-label="Language of the call">
@@ -190,7 +202,7 @@
       <ul id="problems"></ul>
       <p class="row">
         <button class="main" id="run-fix">Fix it</button>
-        <label><input type="checkbox" id="open-pr"> open a pull request on GitHub</label>
+        <label id="pr-choice"><input type="checkbox" id="open-pr"> open a pull request on GitHub</label>
       </p>
       <div id="steps"></div>
       <pre id="diff"></pre>
@@ -210,7 +222,7 @@
         <button id="reject">Reject</button>
       </form>
       <p><a id="pr-link" class="small" target="_blank" rel="noopener"></a></p>
-      <pre id="pr-body" dir="auto"></pre>
+      <div id="pr-body"></div>
     </div>
   </div>
 </section>
@@ -266,7 +278,7 @@ function el(tag, cls, text) {
   return node;
 }
 let S = {}, recorder = null, ringer = null, audio = null, approvalId = null;
-let callStarted = null, mistakeAt = null, approvedAt = null, lastReason = null, used = null;
+let studyStarted = null, callStarted = null, mistakeAt = null, approvedAt = null, lastReason = null, used = null;
 
 function toast(text) {
   $("toast").textContent = text;
@@ -297,7 +309,9 @@ function show(tab) {
 /* ---------- sound ---------- */
 const sounds = [];
 function play(url) {
-  if (url) { sounds.push(url); if (!audio) playNext(); }
+  if (!url || recorder) return;                   // never talk over the person speaking
+  sounds.push(url);
+  if (!audio) playNext();
 }
 function playNext() {
   const url = sounds.shift();
@@ -308,12 +322,16 @@ function playNext() {
 }
 function hush() { sounds.length = 0; if (audio) { audio.pause(); audio = null; } }
 
+let openingMic = false;
 async function toggleMic(button, query) {
+  if (openingMic) return;
   if (recorder) { recorder.stop(); return; }
   if (!S.ears.length) { toast("No speech-to-text key in .env. Type instead."); return; }
   let stream;
+  openingMic = true;
   try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); }
   catch (error) { toast("No microphone: " + error.message); return; }
+  finally { openingMic = false; }
   hush();
   const chunks = [];
   recorder = new MediaRecorder(stream);
@@ -324,7 +342,7 @@ async function toggleMic(button, query) {
     stream.getTracks().forEach((t) => t.stop());
     button.classList.remove("live");
     button.textContent = "Speak";
-    send("/audio" + query, new Blob(chunks, {type}), type);
+    send("/audio" + query, new Blob(chunks, {type}), type).then(() => thinking(false));
   };
   recorder.start();
   button.classList.add("live");
@@ -350,6 +368,11 @@ function ring() {
 }
 
 /* ---------- the call ---------- */
+function thinking(on) {
+  const dots = $("talk").querySelector(".thinking");
+  if (dots) dots.remove();
+  if (on) bubble("rookie thinking", "...");
+}
 function bubble(who, text) {
   const node = el("div", "bubble " + who, text);
   node.dir = "auto";
@@ -398,8 +421,10 @@ function onTrace(ev) {
     callStarted = Date.now();
     lastReason = null;
   }
-  if (ev.kind === "caller") bubble("caller", ev.text);
+  if (["caller", "rookie", "call_end"].includes(ev.kind)) thinking(false);
+  if (ev.kind === "caller") { bubble("caller", ev.text); thinking(true); }
   if (ev.kind === "rookie") bubble("rookie", ev.text);
+  if (ev.kind === "tool") thinking(true);         // it spoke, and is still working
   if (ev.kind === "skill") skillCard(ev);
   if (ev.kind === "tool" && ev.name !== "open_skill") action(ev.name + " " + JSON.stringify(ev.args), "");
   if (ev.kind === "gate") action("permission: " + ev.skill + " is at '" + ev.level.replace("_", " ") + "', "
@@ -536,7 +561,7 @@ function onFix(e) {
   if (e.step === "rejected") verdict("Not good enough: " + e.why, "minus");
   if (e.step === "failed") verdict(`No safe fix after ${e.attempts} attempts. Nothing was changed.`, "minus");
   if (e.step === "published") {
-    verdict("Proved and ready for approval on " + (e.url || "branch " + e.branch), "plus");
+    verdict("Proved, and waiting for your answer" + (e.url ? "" : e.branch ? " on branch " + e.branch : ""), "plus");
     showWaiting({text: e.body, url: e.url, branch: e.branch});
   }
   if (e.step === "github") {
@@ -550,9 +575,37 @@ function onFix(e) {
   }
   if (e.step === "turned_down") verdict("Rejected, so nothing changed. Rookie can try again.", "minus");
 }
+// The fix is written for GitHub, in markdown. This shows the few kinds of line it uses.
+function report(text) {
+  const out = [];
+  let block = null, table = null;
+  for (const line of text.trim().split("\n")) {
+    if (line.startsWith("```")) {
+      if (block) { block = null; } else { block = el("pre"); block.dir = "auto"; out.push(block); }
+    } else if (block) {
+      const kind = line.startsWith("+") ? "plus" : line.startsWith("-") ? "minus" : "";
+      block.append(el("div", kind, line));
+    } else if (line.startsWith("|")) {
+      const cells = line.split("|").slice(1, -1).map((c) => c.trim());
+      if (!table) { table = el("table"); out.push(table); }
+      if (!cells.every((c) => /^-+$/.test(c))) {
+        const row = el("tr");
+        row.append(...cells.map((c) => el(table.rows.length ? "td" : "th", "", c)));
+        table.append(row);
+      }
+    } else if (line.trim()) {
+      table = null;
+      const heading = line.match(/^\*\*(.+?)\*\*(.*)$/);
+      const node = heading ? el("h3", "", (heading[1] + heading[2]).replaceAll("`", "")) : el("p", "", line);
+      node.dir = "auto";
+      out.push(node);
+    }
+  }
+  return out;
+}
 function showWaiting(record) {
   $("approve").disabled = $("reject").disabled = !record;
-  $("pr-body").textContent = record ? record.text : "Nothing is waiting.";
+  $("pr-body").replaceChildren(...(record ? report(record.text) : [el("p", "quiet", "Nothing is waiting.")]));
   $("pr-link").textContent = record ? (record.url || (record.branch ? "branch " + record.branch : "")) : "";
   $("pr-link").removeAttribute("href");
   if (record && /^https:\/\/github\.com\//.test(record.url || "")) $("pr-link").href = record.url;
@@ -570,11 +623,33 @@ const minutes = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000
 setInterval(() => {
   $("clock").textContent = callStarted ? minutes(Date.now() - callStarted) : "";
   if (mistakeAt) $("big-clock").textContent = minutes((approvedAt || Date.now()) - mistakeAt);
+  if (studyStarted) {
+    $("score").textContent = `Reading the handbook and ${S.calls.length} calls... ${minutes(Date.now() - studyStarted)}`;
+  }
 }, 250);
 
 /* ---------- wiring ---------- */
+// Only for someone training a copy of their own: what to do next.
+function hint() {
+  if (!S.private) return "";
+  if (S.waiting) return "Rookie wrote a fix. Read it under Repair, then approve it or say why not.";
+  if (S.mistake) return "Rookie can repair that. Open Repair and press Fix it.";
+  if (!S.findings.length) return "You are the trainer. Start under Study: press Study the calls.";
+  if (S.answers.length < S.chosen.length) return "Rookie has questions for you. Press Have Rookie call me.";
+  return "Now call it and try to break it. When it gets one wrong, hang up and press No.";
+}
+
 async function refresh() {
+  const first = !S.model;
   S = await (await fetch("/state")).json();
+  $("hint").textContent = hint();
+  $("hint").hidden = !S.private;
+  $("commit").hidden = $("pr-choice").hidden = S.private;
+  if (first && S.private && !S.findings.length) show("study");
+  for (const id of ["mic", "q-mic"]) {
+    $(id).disabled = !S.ears.length;
+    $(id).title = S.ears.length ? "" : "To talk, add ELEVENLABS_API_KEY or OPENAI_API_KEY to .env";
+  }
   $("model").textContent = S.stand_in ? "scripted stand-in, not a real model" : "model: " + S.model;
   showLevels(S.levels);
   if (!$("customer").length) {
@@ -612,7 +687,7 @@ $("mic").onclick = () => toggleMic($("mic"), "");
 $("type").onsubmit = (e) => {
   e.preventDefault();
   const text = $("words").value.trim();
-  if (text) { $("words").value = ""; send("/say", {text}); }
+  if (text) { $("words").value = ""; send("/say", {text}).then(() => thinking(false)); }
 };
 $("right").onclick = () => { $("review").hidden = true; };
 $("wrong").onclick = () => {
@@ -639,7 +714,10 @@ $("mistake-form").onsubmit = async (e) => {
   await refresh();
   show("repair");
 };
-$("run-study").onclick = () => send("/study").then(refresh);
+$("run-study").onclick = () => send("/study").then((result) => {
+  if (result.error) { studyStarted = null; $("score").textContent = ""; }
+  refresh();
+});
 $("call-me").onclick = ring;
 $("pick-up").onclick = () => { clearInterval(ringer); $("ringing").hidden = true; send("/ring"); };
 $("commit").onclick = () => send("/commit").then(refresh);
@@ -669,9 +747,11 @@ for (const [id, allow] of [["allow", true], ["deny", false]]) {
 }
 // For filming: R makes the laptop ring, M starts and stops the microphone.
 document.addEventListener("keydown", (e) => {
-  if (e.target.matches("input, select") || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === "r") ring();
-  if (e.key === "m") $("interview").hidden ? toggleMic($("mic"), "") : toggleMic($("q-mic"), "?for=question");
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.("input, select")) return;
+  // On a Hebrew keyboard the M key types another letter, so look at the key itself too.
+  const pressed = (letter) => e.code === "Key" + letter || e.key.toUpperCase() === letter;
+  if (pressed("R")) ring();
+  if (pressed("M")) $("interview").hidden ? toggleMic($("mic"), "") : toggleMic($("q-mic"), "?for=question");
 });
 
 const events = new EventSource("/events");
@@ -688,9 +768,10 @@ events.onmessage = (message) => {
   if (e.kind === "approval_done") $("approval").hidden = true;
   if (e.kind === "studying") {
     showFindings([], null, [], false);
-    $("score").textContent = `Reading the handbook and ${S.calls.length} calls...`;
+    $("answers").replaceChildren();
+    studyStarted = Date.now();
   }
-  if (e.kind === "findings") showFindings(e.findings, e.score, e.chosen, true);
+  if (e.kind === "findings") { studyStarted = null; showFindings(e.findings, e.score, e.chosen, true); }
   if (e.kind === "question") showQuestion(e);
   if (e.kind === "answered") $("answers").append(el("pre", "", answerLine(e.answer)));
   if (e.kind === "interview_done") {

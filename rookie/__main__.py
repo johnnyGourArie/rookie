@@ -358,18 +358,31 @@ def count_rules() -> int:
     return sum(len(s.rules) for s in skills.load_all(config.SKILLS_DIR).values())
 
 
-def cmd_train(args) -> None:
-    """Your turn: you are the trainer. Works on a private copy under state/train."""
+def private_copy() -> Path:
+    """A Rookie of your own under state/train, on its first day. Nothing in the repo changes."""
     root = config.state_dir() / "train"
     os.environ["ROOKIE_STATE"] = str(root)          # levels, answers and traces stay in there too
+    skills.copy_folder(config.DAY_ONE_DIR, root / "skills")
+    names = ("levels.json", "mistake.json", "findings.json", "answers.json")
+    for old in [*(root / name for name in names), *root.glob("tests/regressions/R*.json")]:
+        old.unlink(missing_ok=True)
+    return root
+
+
+def cmd_train(args) -> None:
+    """Your turn: you are the trainer."""
+    root = private_copy()
     settings = config.load(args.provider, args.model)
     stand_in_warning(settings)
+    if args.screen:
+        from .screen import server
+        ledger = gate.Ledger(gate.Policy(), settings.model)
+        for skill in ledger.data:
+            ledger.set(skill, "ask_first")
+        server.serve(args.provider, args.model, args.port, open_browser=True, root=root)
+        return
     model = models.load(settings)
     skills_dir = root / "skills"
-    skills.copy_folder(config.DAY_ONE_DIR, skills_dir)
-    for old in [root / "levels.json", root / "mistake.json", *root.glob("tests/regressions/R*.json")]:
-        old.unlink(missing_ok=True)
-
     print(console.bold("\nYou are the trainer. Rookie starts today."))
     print(f"It is reading the handbook and {len(shadow.call_ids())} recorded calls with "
           f"{model.model}...")
@@ -406,14 +419,19 @@ def repair_here(settings, model, root: Path) -> None:
     (config.state_dir() / "mistake.json").unlink()
     if not ask_line(console.bold("Let Rookie fix it now? [Y/n] "), "y").lower().startswith("y"):
         return
-    result = fix.repair(case, settings, model, caller_model(settings), root=root,
-                        progress=show_progress)
-    if not result.ok:
-        print(f"No safe fix after {result.attempts} attempts. Nothing was changed.")
-        return
-    print("\n" + pulls.text(result))
-    if not ask_line(console.bold("Approve this change? [y/N] ")).lower().startswith("y"):
-        return
+    while True:
+        result = fix.repair(case, settings, model, caller_model(settings), root=root,
+                            progress=show_progress)
+        if not result.ok:
+            print(f"No safe fix after {result.attempts} attempts. Nothing was changed.")
+            return
+        print("\n" + pulls.text(result))
+        if ask_line(console.bold("Approve this change? [y/N] ")).lower().startswith("y"):
+            break
+        why = ask_line("Why not? Rookie will try again. (Enter to leave it as it was) ")
+        if not why:
+            return
+        case.note = pulls.why_not(case.note, why)
     fix.apply_here(result, root)
     skill = result.proposal["skill"]
     ledger = gate.Ledger(gate.Policy(), model.model)
@@ -481,6 +499,8 @@ def build_parser() -> argparse.ArgumentParser:
     play.set_defaults(run=cmd_replay)
 
     train = sub.add_parser("train", parents=[common], help="your turn: teach Rookie, then break it")
+    train.add_argument("--screen", action="store_true", help="in the browser, where you can also talk")
+    train.add_argument("--port", type=int, default=8321)
     train.set_defaults(run=cmd_train)
 
     record = sub.add_parser("record-demo", parents=[common], help="save a new session for replay")

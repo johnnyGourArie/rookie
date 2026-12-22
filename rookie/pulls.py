@@ -269,13 +269,21 @@ def reject(rid: str | None = None, why: str = "", root: Path = ROOT) -> dict:
     if _git(root, "branch", "--list", record["branch"]):
         _git(root, "branch", "-q", "-D", record["branch"])
     _reject(record, why)
+    remember_why(record["failed_at"], why)
+    return record
+
+
+def why_not(note: str, why: str) -> str:
+    return f"{note} (I rejected your last fix: {why})".strip()
+
+
+def remember_why(failed_at: float, why: str) -> None:
     mistake = state_dir() / "mistake.json"
     if why and mistake.exists():
         data = json.loads(mistake.read_text(encoding="utf-8"))
-        if data["failed_at"] == record["failed_at"]:
-            data["note"] = f"{data['note']} (I rejected your first fix: {why})".strip()
+        if data["failed_at"] == failed_at:
+            data["note"] = why_not(data["note"], why)
             mistake.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    return record
 
 
 def waiting_time(record: dict) -> str:
