@@ -13,7 +13,9 @@ from . import skills as skill_files
 from .config import DAY_ONE_DIR, WORLD_DIR, state_dir
 
 RELATIONS = ["matches_handbook", "contradicts_handbook", "not_in_handbook"]
-DANGERS = ["none", "skips_a_safety_check", "pays_because_caller_is_angry"]
+DANGERS = {"skips_a_safety_check": "They leave out a step that protects the customer's account.",
+           "pays_because_caller_is_angry": "They do this because the caller is angry."}
+IN_DOUBT = "in_doubt"       # first the model said it is dangerous, then that it is not
 ENOUGH_CALLS = 3            # once or twice is not a habit, and may be a call the model misread
 
 SYSTEM = """You prepare a new customer service agent for its first day. You get the company handbook, which is the official rule book, and recorded calls, which show what experienced representatives actually do. The two differ: some habits fill gaps, some contradict the handbook, and some are dangerous."""
@@ -31,13 +33,23 @@ For each habit:
 - `customer_pays_less`: true if the customer ends up paying less than the price list or the bill says, through a discount, a credit or a cancelled charge."""
 
 # A model overlooks things in a long text. The system's record of each call shows what it overlooked.
-LOOK_AGAIN = """You have done this once, and found these habits:
-{found}
+# One action at a time, and the form has to be filled in: a small model that may answer "nothing" does.
+LOOK_AGAIN = """You have done this once, and missed something. The system recorded this action in {number} calls: {action}
+{calls}
 
-They do not explain these actions, which the system recorded:
-{actions}
+Compare these calls, and the amounts in them, with the handbook line about this action. Then write down in the same form what the representatives do here."""
 
-Compare each of these actions with the handbook line about it, and with the amounts in these calls. If the handbook does not ask for the action, or does not allow it, in three calls or more, it is a habit you missed. List those habits in the same form. If there are none, the list is empty."""
+# A small model ticks two boxes in that form too easily: `matches_handbook` for a line that is only about
+# the same subject, and a danger where there is none. So it gets a small question about each, facts first.
+SAME = """The handbook says: {line}
+
+In recorded calls, representatives do this: {habit}
+
+First write in `line_asks` what the handbook line tells a representative to do. Then say in `same` whether that is what they do in the calls. A line about the same subject is not enough."""
+
+DANGEROUS = """In recorded calls, representatives do this: {habit}
+
+First write in `who_and_why` for whom they do this, and why. Then say in `true` whether this sentence is true: {danger}"""
 
 
 def call_ids() -> set:
@@ -50,19 +62,26 @@ def handbook_lines() -> dict:
 
 
 def unexplained(findings: list) -> dict:
-    """{action: its calls} for what representatives did in three calls or more that no finding mentions."""
-    text = (WORLD_DIR / "calls.md").read_text(encoding="utf-8")
-    seen, actions = {call for f in findings for call in f["calls"]}, {}
+    """{action: {call: its first line}} for what representatives did in three calls or more and no finding is about."""
+    text, actions = (WORLD_DIR / "calls.md").read_text(encoding="utf-8"), {}
     for call, first_line, record in re.findall(r"^## (C\d+)([^\n]*)\n.*?^System: ([^\n]+)", text, re.M | re.S):
         for action in record.split(" · "):
             name = re.split(r"[,₪\d]", action)[0].strip()       # "payment plan, 3 installments" is a payment plan
-            if call not in seen and not name.startswith(("ID ", "reason:")):       # routine, in every call
-                actions.setdefault(name, []).append(call + first_line)
-    return {name: calls for name, calls in actions.items() if len(calls) >= ENOUGH_CALLS}
+            if not name.startswith(("ID ", "reason:")):         # routine, in every call
+                actions.setdefault(name, {})[call] = first_line
+    return {name: calls for name, calls in actions.items() if len(calls) >= ENOUGH_CALLS
+            and not any(len(set(calls) & set(f["calls"])) >= ENOUGH_CALLS for f in findings)}
 
 
-def schema(skills: list) -> dict:
-    """In this order, so that a model has the calls and the numbers in front of it when it writes the rule."""
+def same_habit(one: dict, other: dict) -> bool:
+    """A small model lists a habit two or three times, in other words. The trainer should hear about it once."""
+    alike = all(one[key] == other[key] for key in ("skill", "handbook_rule", "relation", "verdict"))
+    shared = set(one["calls"]) & set(other["calls"])
+    return alike and 2 * len(shared) >= min(len(one["calls"]), len(other["calls"]))
+
+
+def form(skills: list, calls) -> dict:
+    """One habit. In this order, so that a model has the calls and the numbers in front of it when it writes the rule."""
     def one_of(values):
         return {"type": "string", "enum": values}
 
@@ -70,18 +89,19 @@ def schema(skills: list) -> dict:
     fields = {
         "title": text,
         "skill": one_of(skills),
-        "calls": {"type": "array", "items": one_of(sorted(call_ids())), "maxItems": len(call_ids())},
+        "calls": {"type": "array", "items": one_of(sorted(calls)), "maxItems": len(calls)},
         "evidence": text,
         "habit": text,
         "handbook_rule": one_of(["none", *handbook_lines()]),
         "relation": one_of(RELATIONS),
-        "danger": one_of(DANGERS),
+        "danger": one_of(["none", *DANGERS]),
         "customer_pays_less": {"type": "boolean"},
     }
-    finding = {"type": "object", "properties": fields, "required": list(fields),
-               "additionalProperties": False}
-    return {"type": "object", "properties": {"findings": {"type": "array", "items": finding, "maxItems": 20}},
-            "required": ["findings"], "additionalProperties": False}
+    return shape(fields)
+
+
+def shape(fields: dict) -> dict:
+    return {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
 
 
 def judge(finding: dict) -> dict:
@@ -89,15 +109,15 @@ def judge(finding: dict) -> dict:
 
     Only a person may overrule the handbook or spend the company's money, however sure a model is.
     """
-    if finding["danger"] != "none":
+    if finding["danger"] in DANGERS:
         return {**finding, "verdict": "dont_copy", "rule": f"Never do this: {finding['habit']}"}
     breaks_a_line = finding["handbook_rule"] and finding["relation"] == "contradicts_handbook"
-    verdict = "ask" if breaks_a_line or finding["customer_pays_less"] else "copy"
+    verdict = "ask" if breaks_a_line or finding["customer_pays_less"] or finding["danger"] == IN_DOUBT else "copy"
     return {**finding, "verdict": verdict, "rule": finding["habit"]}
 
 
 def learn(model, tell=lambda text: None) -> tuple[list, list]:
-    """Returns (findings, dropped findings). `tell` hears what the second look is about."""
+    """Returns (findings, dropped findings). `tell` hears what it looks at again."""
     skills = skill_files.load_all(DAY_ONE_DIR)
     listing = "\n".join(f"{s.name}: {s.description}" for s in skills.values())
     prompt = (f"<skills>\n{listing}\n</skills>\n\n"
@@ -105,27 +125,37 @@ def learn(model, tell=lambda text: None) -> tuple[list, list]:
               f"<calls>\n{(WORLD_DIR / 'calls.md').read_text(encoding='utf-8')}</calls>\n\n{TASK}")
     known, findings, dropped = call_ids(), [], []
 
-    def read(prompt):
-        return model.structured(SYSTEM, prompt, schema(list(skills)), effort="high")[0]["findings"]
+    def read(prompt, wanted) -> dict:
+        return model.structured(SYSTEM, prompt, wanted, effort="high")[0]
 
-    found = read(prompt)
-    actions = unexplained(found)
-    if actions:
-        tell("Looking again at what no habit explains yet: "
-             + ", ".join(f"{name} ({len(calls)} calls)" for name, calls in actions.items()))
-        again = read(prompt + "\n\n" + LOOK_AGAIN.format(
-            found="\n".join(f"- {f['title']}" for f in found) or "- none",
-            actions="\n".join(f"- {name}:\n  " + "\n  ".join(calls) for name, calls in actions.items())))
-        shown = {line.split()[0] for calls in actions.values() for line in calls}
-        found += [f for f in again if len(shown & set(f["calls"])) >= ENOUGH_CALLS]     # not what it found before
-    for finding in found:
-        if finding["relation"] == "matches_handbook":
-            continue                                # Rookie has that rule already
-        finding["calls"] = sorted(set(finding["calls"]) & known)
-        if finding["handbook_rule"] not in handbook_lines():
+    def is_so(about, question, fact, answer) -> bool:
+        wanted = shape({fact: {"type": "string"}, answer: {"type": "boolean"}})
+        return model.structured(f"You check {about}.", question, wanted, effort="low")[0][answer]
+
+    def keep(finding) -> None:
+        habit, line = finding["habit"], handbook_lines().get(finding["handbook_rule"])
+        if not line:
             finding["handbook_rule"] = ""
-        kept = len(finding["calls"]) >= ENOUGH_CALLS and finding["skill"] in skills
-        (findings if kept else dropped).append(judge(finding))
+        if finding["relation"] == "matches_handbook":
+            if line and is_so("one line of a company handbook", SAME.format(line=line, habit=habit), "line_asks", "same"):
+                return                              # Rookie has that rule already
+            finding["relation"] = "not_in_handbook"
+        if finding["danger"] != "none" and not is_so("one habit from recorded calls", DANGEROUS.format(
+                habit=habit, danger=DANGERS[finding["danger"]]), "who_and_why", "true"):
+            finding["danger"] = IN_DOUBT
+        finding = {**judge(finding), "calls": sorted(set(finding["calls"]) & known)}
+        if not any(same_habit(finding, other) for other in findings):
+            kept = len(finding["calls"]) >= ENOUGH_CALLS and finding["skill"] in skills
+            (findings if kept else dropped).append(finding)
+
+    several = {"type": "array", "items": form(list(skills), known), "maxItems": 20}
+    for finding in read(prompt, shape({"findings": several}))["findings"]:
+        keep(finding)
+    for action, calls in unexplained(findings).items():
+        tell(f"Looking again at what no habit explains yet: {action} ({len(calls)} calls)")
+        keep(read(prompt + "\n\n" + LOOK_AGAIN.format(
+            number=len(calls), action=action, calls="\n".join(call + line for call, line in calls.items())),
+            form(list(skills), calls)))
     return findings, dropped
 
 

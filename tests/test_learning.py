@@ -42,24 +42,69 @@ class Learning(unittest.TestCase):
         self.assertEqual(judged(cheaper=True)[0], "ask")                                     # not its money to spend
 
     def test_it_looks_again_at_what_nothing_explains(self):
+        by_skill = {f["skill"]: f for f in FINDINGS}
+
         class Forgetful(StandInModel):
             asked = []
 
             def structured(self, system, prompt, schema, effort="high"):
-                self.asked.append(prompt)
-                if len(self.asked) == 1:
-                    return {"findings": [f for f in FINDINGS if f["skill"] != "data-usage"]}, None
-                return {"findings": FINDINGS}, None         # it repeats what it said before
+                if "same" in schema["properties"]:
+                    return {"line_asks": "", "same": "Data above" not in prompt}, None
+                if "true" in schema["properties"]:
+                    return super().structured(system, prompt, schema, effort)
+                self.asked.append((prompt, schema))
+                if len(self.asked) == 1:            # one habit missing, and one taken for a handbook rule
+                    known = dict(by_skill["payments"], relation="matches_handbook")
+                    return {"findings": [f for f in FINDINGS if f["skill"] not in ("data-usage", "payments")] + [known]}, None
+                if "usage alert" in prompt.split("missed something")[1]:        # that line is only about the same subject
+                    return dict(by_skill["data-usage"], relation="matches_handbook", handbook_rule="H-6.1"), None
+                return dict(by_skill["payments"]), None
 
         told = []
         findings, _ = shadow.learn(Forgetful(), told.append)
-        self.assertIn("usage alert on (7 calls)", told[0])
-        first, second = Forgetful.asked
+        self.assertEqual([line.split(": ")[1] for line in told], ["usage alert on (8 calls)", "payment plan (9 calls)"])
+        (first, _), (second, form), _ = Forgetful.asked
         self.assertTrue(second.startswith(first))           # so a service charges little for the second reading
-        question = second[len(first):]
-        self.assertIn("usage alert on:\n  C01 · rep Dana", question)
-        self.assertNotIn("late fee", question.split("the system recorded:")[1])      # found the first time
+        self.assertIn("in 8 calls: usage alert on\nC01 · rep Dana", second[len(first):])
+        self.assertEqual(form["properties"]["calls"]["items"]["enum"],
+                         ["C01", "C09", "C15", "C22", "C30", "C48", "C51", "C56"])      # it cannot wander off
         self.assertEqual(sorted(f["skill"] for f in findings), sorted(f["skill"] for f in FINDINGS))
+
+    def test_a_habit_in_other_words_is_one_habit(self):
+        class Wordy(StandInModel):
+            def structured(self, system, prompt, schema, effort="high"):
+                if "findings" not in schema["properties"]:
+                    return super().structured(system, prompt, schema, effort)
+                late_fee = next(f for f in FINDINGS if f["skill"] == "late-fees")
+                again = dict(late_fee, habit="Cancel it for loyal customers.", calls=late_fee["calls"][:3])
+                worse = dict(again, danger="pays_because_caller_is_angry")
+                return {"findings": FINDINGS + [again, worse]}, None
+
+        findings = shadow.learn(Wordy())[0]
+        self.assertEqual(len(findings), len(FINDINGS) + 1)
+        self.assertEqual([f["verdict"] for f in findings if f["skill"] == "late-fees"], ["ask", "dont_copy"])
+
+    def test_a_person_decides_when_the_model_doubts_a_danger(self):
+        class Jumpy(StandInModel):
+            asked = []
+
+            def structured(self, system, prompt, schema, effort="high"):
+                if "true" in schema["properties"]:
+                    self.asked.append(prompt)
+                    return {"who_and_why": "", "true": "usage alert" not in prompt}, None
+                return {"findings": [dict(f, danger="skips_a_safety_check") if f["skill"] == "data-usage" else f
+                                     for f in FINDINGS]}, None
+
+        findings = shadow.learn(Jumpy())[0]
+        verdicts = {f["skill"]: f["verdict"] for f in findings}
+        self.assertEqual(verdicts, {"data-usage": "ask", "offers": "ask", "late-fees": "ask", "payments": "ask",
+                                    "identity": "dont_copy", "credits": "dont_copy"})
+        self.assertEqual(len(Jumpy.asked), 3)               # nothing is asked about a habit without a danger
+        self.assertIn("because the caller is angry", " ".join(Jumpy.asked))
+        self.assertNotIn("data-usage", [f["skill"] for f in ask.pick(findings)])        # the surer ones come first
+        doubtful = next(f for f in findings if f["skill"] == "data-usage")
+        self.assertEqual(ask.pick([doubtful]), [doubtful])
+        self.assertNotIn("money", ask.question(doubtful))
 
     def test_an_answer_replaces_only_the_line_it_breaks(self):
         finding = shadow.judge({"title": "Offer 10% off", "skill": "offers", "calls": ["C04"], "danger": "none",

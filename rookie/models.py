@@ -372,6 +372,8 @@ class LocalModel(OpenAIModel):
         """Returns (reply, the message to keep in the conversation)."""
         self._check_room()
         started = time.monotonic()
+        if self.effort == "low":            # as in the measured runs: every server has other values of its own
+            extra = {"temperature": 0.7, "top_p": 0.8, "presence_penalty": 0, **extra}
         response = self._call(lambda: self.client.chat.completions.create(
             model=self.model, messages=messages, max_tokens=longest,
             reasoning_effort="none" if self.effort == "low" else self.effort, **extra))

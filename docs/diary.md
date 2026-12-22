@@ -111,3 +111,20 @@ Around it:
 - **It waited to be asked.** After the reading, the page only rang when somebody pressed a button. An agent with a question should call. Now it does.
 - **"Ready" was wrong.** The measured runs used another program for the same model, so I tried the real Ollama last. A whole call went well. But on most computers Ollama reads only 4,096 tokens unless you change a setting. It cut the handbook and the 60 calls to a third without a word, and Rookie's own check still said "ready". Rookie would only have noticed after a long answer to a text it hadn't read. Now it asks Ollama for its limit first, and says within seconds which setting to change.
 - **Hebrew took three takes.** The first call had a wrong word, "board" for "customer". The second had a wrong number. The third was right from start to end, and it is the one in the README's picture.
+
+## 22 December: the same calls, another answer
+
+I also let Rookie study with the real Ollama, the way a visitor would. It found four of the six habits, where the measured run had found all six. Same model, same text. A model picks its words partly by chance, and this time the program let it get away with that:
+
+- **Every server throws its own dice.** How much is left to chance is a setting, and each program that runs a model has its own. Rookie now sends the values of the measured runs.
+- **What was thrown away still counted.** Nobody had asked about the 10% discount. If the model says that the handbook has a habit already, the program throws the habit away. But it went on counting those calls as explained, so it never asked again.
+- **"Nothing" was too easy.** Asked about nine payment plans that no habit explained, the model answered that there was nothing to add. Now it is asked about one action at a time, with a form it has to fill in. In nine tries with three actions it named the right habit nine times.
+- **The same subject is not the same rule.** In two of those nine it still ticked "the handbook says this already". So before a habit is thrown away there is one small question: what does that line ask for, and is that what they do? It answered 18 of 18 right. With the question worded in another way it was 13.
+- **Three questions about one fee.** It had listed the late fee three times, in other words each time, and the trainer would have been asked three times. A habit now counts once.
+
+Then I ran eight whole studies. The long read alone found all six habits in three of them, with the second look it was all eight. No bad habit was copied. Two things still went wrong:
+
+- **A danger that was none.** One study called switching on a usage alert a danger to the account. Another took "six years or more" for "because the caller is angry", and then Rookie would not have asked its trainer about the late fee at all. One small question helps here too, if it is worded well. The first try also cleared the real thing, ₪30 to calm an angry caller, six times out of eight. The one in use got 37 of 38 right. And when the model takes a danger back, a person decides, so a mistake here costs a question and copies nothing.
+- **Five years or six?** Five studies read the limit for the late fee right, five years. Three read six, like the measured run. Nothing in the study catches that. It takes a test call, a trainer or an annoyed customer.
+
+Last came the real Ollama again, with the finished program. In twelve minutes it had all six habits, the right number of years, and the three questions for its trainer.

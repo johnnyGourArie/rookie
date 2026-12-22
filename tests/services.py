@@ -30,7 +30,7 @@ from .helpers import RepoTest, customer
 
 HEARD = "למה החשבון שלי עלה?"
 THINKING = {"type": "thinking", "thinking": "", "signature": "sig-1"}
-STUDY = [json.dumps({"findings": FINDINGS}), json.dumps({"findings": []})]      # it looks twice
+STUDY = [json.dumps({"findings": FINDINGS})] + 2 * [json.dumps({"who_and_why": "", "true": True})]    # two are dangerous
 LATE_FEE = shadow.judge(FINDINGS[2])
 
 
@@ -264,7 +264,7 @@ class Claude(ServiceTest):
         self.assertEqual([e for e in call.trace.events if e["kind"] == "tool"], [])
 
     def test_the_long_read_and_a_spoken_answer(self):
-        self.answer(*[claude(THINKING, text(answer)) for answer in STUDY])
+        self.answer(claude(THINKING, text(STUDY[0])), *[claude(text(sure)) for sure in STUDY[1:]])
         _, dropped, score = shadow.study(self.model, self.root / "skills")
         self.assertEqual((score["found"], dropped), (6, []))
         read = self.asked(0)
@@ -355,7 +355,7 @@ class OpenAI(ServiceTest):
             self.assertIn(advice, next(e["error"] for e in call.trace.events if e["kind"] == "error"))
 
     def test_the_long_read(self):
-        self.answer(*[gpt(says(answer)) for answer in STUDY])
+        self.answer(*[gpt(says(words)) for words in STUDY])
         self.assertEqual(shadow.study(self.model, self.root / "skills")[2]["found"], 6)
 
 
@@ -395,11 +395,11 @@ class AtHome(ServiceTest):
             self.assertEqual((sent.count('"array"'), sent.count('"maxItems"')), (2, 2))
 
     def test_it_thinks_first_only_if_you_ask_for_it(self):
-        for wanted, sent in (("", "none"), ("medium", "medium")):
+        for wanted, *sent in (("", "none", 0.7, 0), ("medium", "medium", None, None)):
             with mock.patch.dict(os.environ, ROOKIE_EFFORT=wanted):
                 self.answer(*map(at_home, STUDY))
                 shadow.learn(models.load(config.load("local")))
-                self.assertEqual(self.asked(-1)["reasoning_effort"], sent)
+                self.assertEqual([self.asked(-1).get(name) for name in ("reasoning_effort", "temperature", "presence_penalty")], sent)
 
     def test_ollama_with_its_short_default_is_noticed_before_the_first_question(self):
         self.answer()

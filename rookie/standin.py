@@ -37,7 +37,9 @@ class StandInModel:
     def structured(self, system: str, prompt: str, schema: dict, effort: str = "high"):
         properties = schema["properties"]
         if "findings" in properties:
-            data = {"findings": [] if "You have done this once" in prompt else FINDINGS}
+            data = {"findings": FINDINGS}
+        elif "who_and_why" in properties:           # is this habit really dangerous? Both of its are
+            data = {"who_and_why": "", "true": True}
         elif "leave_out" in properties:
             said = re.search("<trainer_said>(.*)</trainer_said>", prompt, re.S).group(1)
             last = max(properties["leave_out"]["items"]["enum"])

@@ -28,7 +28,7 @@ Measured on 22 December 2026 with a free open model, Qwen3.5-9B, on a small comp
 | + the 60 recorded calls | 16 of 22 | 3 |
 | + the trainer's answers | 18 of 22 | 5 |
 
-The whole rise comes from the calls that need teaching. In the recordings Rookie found all six planted habits and copied neither of the two bad ones. It asked its trainer about the three that go against the handbook or cost money. What it knows after that is in [`skills/`](skills), each rule with its source.
+The whole rise comes from the calls that need teaching. In the recordings Rookie found all six planted habits and copied neither of the two bad ones. A later study found only four. After I fixed what that one showed, [eight out of eight](docs/diary.md#22-december-the-same-calls-another-answer) found all six. It asked its trainer about the three that go against the handbook or cost money. What it knows after that is in [`skills/`](skills), each rule with its source.
 
 Four calls still go wrong. In one, Rookie had learned the wrong number: "six or more years" instead of five. In one it sold a travel bundle to someone who had not travelled, and in one it never filed the reason for the call. In the last, the caller turned down a payment link it was told to accept: the same small model plays the callers.
 

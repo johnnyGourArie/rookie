@@ -10,7 +10,9 @@ The handbook and all 60 calls fit in one request, so the model can compare any c
 
 The model only reports what representatives do: in which calls, on what conditions, and against which line of the handbook. The program decides what follows. Skipping a safety check, or paying someone only because they are angry, becomes a warning. A habit that breaks a line of the handbook or costs money becomes a question for the trainer. Anything else becomes a rule, if at least three calls show it. When the model gave the verdict itself, a small one decided on its own that late fees stay, and never asked.
 
-Then it looks again. The company's system records what was done in every call, so the program can list the actions that no habit explains yet, and the model compares only those with the handbook. In the first real study the long read found four of the six habits planted in the calls, and the second look found the other two.
+Then it looks again. The company's system records what was done in every call, so the program can list the actions that no habit explains yet. The model gets them one at a time, with only the calls in question and a form it has to fill in: a small model that may answer "nothing" does. In eight real studies the long read alone found all six habits planted in the calls three times. With the second look it was all eight.
+
+A small model ticks two boxes in that form too easily: that the handbook says this already, and that it is dangerous. So the program asks about each of them once more, on its own, and the model has to write down a fact before it says yes or no. If it takes a danger back, a person decides.
 
 ## Skills
 
@@ -64,7 +66,7 @@ What stays however good the model gets: the identity lock, the permission check,
 ## What is weak
 
 - The company and its calls were written for this project, with six habits planted in them. Finding those is far easier than finding habits in real recordings.
-- The study was improved while watching it miss habits in these same 60 calls. Finding all six now shows that it works here, not how it would do on calls it has never seen.
+- The study was improved while watching it miss habits in these same 60 calls. Finding all six every time shows that it works here, not how it would do on calls it has never seen.
 - Test callers are scripts or a small model, not people. The graded calls are all in English. Calls in Hebrew were only tried by hand, and there the small model still gets a word or a number wrong now and then.
 - There are two calls of each kind, so the scores are coarse and one unlucky answer shows. The comparison behind the chart runs a call again only if a rule it read has changed, so luck adds little to the *difference* between the bars.
 - Hidden test calls come from the same generator as visible ones. They catch a fix that memorizes a call, not kinds of calls nobody thought of.

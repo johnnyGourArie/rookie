@@ -8,15 +8,18 @@ import json
 
 from . import skills as skill_files
 from .config import WORLD_DIR, state_dir
-from .shadow import handbook_lines
+from .shadow import IN_DOUBT, handbook_lines
 
 NO_EXCEPTIONS = " No exceptions."       # the trainer was asked about one, and said no
 
 
 def pick(findings: list, count: int = 3) -> list:
-    """The open questions that come up in the most calls. Clashes with the handbook come first."""
+    """The open questions that come up in the most calls. Clashes with the handbook come first.
+
+    A habit is only asked about on a mere doubt if there is room left.
+    """
     open_questions = [f for f in findings if f["verdict"] == "ask"]
-    chosen = sorted(open_questions, key=lambda f: len(f["calls"]), reverse=True)[:count]
+    chosen = sorted(open_questions, key=lambda f: (f["danger"] == IN_DOUBT, -len(f["calls"])))[:count]
     return sorted(chosen, key=lambda f: f["relation"] != "contradicts_handbook")
 
 
@@ -32,8 +35,8 @@ def question(finding: dict) -> str:
     if finding["relation"] == "contradicts_handbook" and finding["handbook_rule"]:
         line = handbook_lines()[finding["handbook_rule"]]
         return f"The handbook says: {line} But in the calls, representatives do this: {habit}. Which one do I follow?"
-    return ("In the calls, representatives do something the handbook doesn't ask for, and it costs money: "
-            f"{habit}. Should I do it too?")
+    money = ", and it costs money" if finding["customer_pays_less"] else ""
+    return f"In the calls, representatives do something the handbook doesn't ask for{money}: {habit}. Should I do it too?"
 
 
 def interpret(model, finding: dict, said: str) -> tuple[str, str]:
