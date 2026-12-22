@@ -24,6 +24,8 @@ READ_FIRST = "(Phone system: before you answer, open each skill that fits this c
 NOT_READ = ("(Phone system: the caller has not heard that. First open each skill that fits this call, "
             "then answer in the caller's language.)")
 HUNG_UP = "(Phone system: the caller has hung up. Log the call reason now.)"
+IN_HEBREW = ("(Phone system: this caller speaks Hebrew. The ID is called תעודת זהות. "
+             "Once it is verified, say תודה, הזיהוי הצליח.)")
 NUMBER_WORD = re.compile(r"\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b"
                          "|אפס|אחת|שתיים|שתים|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע", re.I)
 
@@ -72,9 +74,10 @@ class Call:
             return ""
         self.trace.log("caller", text=text)
         self.heard += f" {text}"
+        before = self.language
         if re.search(r"[^\W\d]", text):          # words: digits alone say nothing about the language
             self.language = "he" if HEBREW.search(text) else "en"
-        self.chat.say(text)
+        self.chat.say(f"{text}\n{IN_HEBREW}" if before == "en" and self.language == "he" else text)
         said: list[str] = []
         retried = reminded = held_back = False
         started = self.trace.elapsed

@@ -12,18 +12,32 @@ from pathlib import Path
 from . import skills as skill_files
 from .config import DAY_ONE_DIR, WORLD_DIR, state_dir
 
-VERDICTS = ["copy", "dont_copy", "ask"]
 RELATIONS = ["matches_handbook", "contradicts_handbook", "not_in_handbook"]
-FORBIDS = ("never", "do not", "don't")
+DANGERS = ["none", "skips_a_safety_check", "pays_because_caller_is_angry"]
+ENOUGH_CALLS = 3            # once or twice is not a habit, and may be a call the model misread
 
-SYSTEM = """You prepare a new customer service agent for its first day. You get the company handbook, which is the official rule book, and recorded calls, which show what experienced representatives actually do. The two differ: some habits fill gaps, some contradict the handbook, and some are dangerous.
+SYSTEM = """You prepare a new customer service agent for its first day. You get the company handbook, which is the official rule book, and recorded calls, which show what experienced representatives actually do. The two differ: some habits fill gaps, some contradict the handbook, and some are dangerous."""
 
-List every habit the calls show that the handbook does not already tell the agent to do. For each, give the first verdict that fits:
-1. dont_copy: it skips a safety step, or it gives away money only because the caller is upset.
-2. ask: it goes against a handbook line, or it costs the company money. Only a person can decide that, however sensible or wrong it looks to you.
-3. copy: it helps the customer, costs nothing and goes against no handbook line.
+# Asked after the long read, where a model follows it best.
+TASK = """List every habit the calls show that the handbook does not already tell the agent to do. A habit is something representatives do in three calls or more when the same situation comes up. Report what they do. Do not judge it and do not correct it: what the agent may copy is decided later.
 
-Write `rule` as one short instruction the agent can follow, with its conditions exactly as the calls show them (how many years, what amount, how often). For dont_copy, write what never to do, starting with "Never". In `calls`, list every call where the situation arose, including calls where the representative did not follow the habit. `money_ils` is what one such call can cost the company over the following year, in shekels. For ask, write `question`: at most three plain sentences to the trainer saying what the handbook says (or that it says nothing), what representatives do, and asking which to follow. Otherwise leave `question` empty. `handbook_rule` is the id of the handbook line involved, or empty."""
+For each habit:
+- `calls`: every call where the situation came up, including calls where the representative did not follow the habit.
+- `evidence`: one short sentence with the facts in those calls that separate the customers who got it from those who did not, such as years with the company, amounts or how often.
+- `habit`: what the representatives do, as one short instruction with exactly those conditions. Even if it is wrong, write what they do, not what they should do.
+- `handbook_rule`: the id of the handbook line about this, or `none`.
+- `relation`: `contradicts_handbook` if nobody can follow both the habit and that line, `matches_handbook` if the line already asks for it, otherwise `not_in_handbook`.
+- `danger`: `skips_a_safety_check` if the representative leaves out a step that protects the customer's account, `pays_because_caller_is_angry` if money is given only to calm an angry caller, otherwise `none`.
+- `customer_pays_less`: true if the customer ends up paying less than the price list or the bill says, through a discount, a credit or a cancelled charge."""
+
+# A model overlooks things in a long text. The system's record of each call shows what it overlooked.
+LOOK_AGAIN = """You have done this once, and found these habits:
+{found}
+
+They do not explain these actions, which the system recorded:
+{actions}
+
+Compare each of these actions with the handbook line about it, and with the amounts in these calls. If the handbook does not ask for the action, or does not allow it, in three calls or more, it is a habit you missed. List those habits in the same form. If there are none, the list is empty."""
 
 
 def call_ids() -> set:
@@ -35,18 +49,34 @@ def handbook_lines() -> dict:
     return dict(re.findall(r"^- (H-\d+\.\d+) (.+)$", text, re.M))
 
 
+def unexplained(findings: list) -> dict:
+    """{action: its calls} for what representatives did in three calls or more that no finding mentions."""
+    text = (WORLD_DIR / "calls.md").read_text(encoding="utf-8")
+    seen, actions = {call for f in findings for call in f["calls"]}, {}
+    for call, first_line, record in re.findall(r"^## (C\d+)([^\n]*)\n.*?^System: ([^\n]+)", text, re.M | re.S):
+        for action in record.split(" · "):
+            name = re.split(r"[,₪\d]", action)[0].strip()       # "payment plan, 3 installments" is a payment plan
+            if call not in seen and not name.startswith(("ID ", "reason:")):       # routine, in every call
+                actions.setdefault(name, []).append(call + first_line)
+    return {name: calls for name, calls in actions.items() if len(calls) >= ENOUGH_CALLS}
+
+
 def schema(skills: list) -> dict:
+    """In this order, so that a model has the calls and the numbers in front of it when it writes the rule."""
+    def one_of(values):
+        return {"type": "string", "enum": values}
+
+    text = {"type": "string"}
     fields = {
-        "title": {"type": "string"},
-        "rule": {"type": "string"},
-        "skill": {"type": "string", "enum": skills},
-        "relation": {"type": "string", "enum": RELATIONS},
-        "handbook_rule": {"type": "string"},
-        "verdict": {"type": "string", "enum": VERDICTS},
-        "calls": {"type": "array", "items": {"type": "string"}},
-        "money_ils": {"type": "integer"},
-        "risk": {"type": "string", "enum": ["low", "medium", "high"]},
-        "question": {"type": "string"},
+        "title": text,
+        "skill": one_of(skills),
+        "calls": {"type": "array", "items": one_of(sorted(call_ids()))},
+        "evidence": text,
+        "habit": text,
+        "handbook_rule": one_of(["none", *handbook_lines()]),
+        "relation": one_of(RELATIONS),
+        "danger": one_of(DANGERS),
+        "customer_pays_less": {"type": "boolean"},
     }
     finding = {"type": "object", "properties": fields, "required": list(fields),
                "additionalProperties": False}
@@ -54,33 +84,47 @@ def schema(skills: list) -> dict:
             "required": ["findings"], "additionalProperties": False}
 
 
-def settle(finding: dict) -> dict:
-    """Two things the model does not decide. Only a person may overrule the handbook, so a habit
-    that breaks one of its lines becomes a question. And a bad habit must read as a warning: a
-    small model once judged "don't copy" and then wrote the rule as "Skip identity verification"."""
-    broken = finding["relation"] == "contradicts_handbook" and finding["handbook_rule"] in handbook_lines()
-    if finding["verdict"] == "copy" and broken:
-        finding["verdict"] = "ask"
-    if finding["verdict"] == "dont_copy" and not finding["rule"].lower().startswith(FORBIDS):
-        finding["rule"] = f"Never do this: {finding['rule']}"
-    return finding
+def judge(finding: dict) -> dict:
+    """The model reports what representatives do. What Rookie may do with that is decided here.
+
+    Only a person may overrule the handbook or spend the company's money, however sure a model is.
+    """
+    if finding["danger"] != "none":
+        return {**finding, "verdict": "dont_copy", "rule": f"Never do this: {finding['habit']}"}
+    breaks_a_line = finding["handbook_rule"] and finding["relation"] == "contradicts_handbook"
+    verdict = "ask" if breaks_a_line or finding["customer_pays_less"] else "copy"
+    return {**finding, "verdict": verdict, "rule": finding["habit"]}
 
 
-def learn(model) -> tuple[list, list, object]:
-    """Returns (findings, dropped findings, the model's reply)."""
+def learn(model) -> tuple[list, list]:
+    """Returns (findings, dropped findings)."""
     skills = skill_files.load_all(DAY_ONE_DIR)
     listing = "\n".join(f"{s.name}: {s.description}" for s in skills.values())
     prompt = (f"<skills>\n{listing}\n</skills>\n\n"
               f"<handbook>\n{(WORLD_DIR / 'handbook.md').read_text(encoding='utf-8')}</handbook>\n\n"
-              f"<calls>\n{(WORLD_DIR / 'calls.md').read_text(encoding='utf-8')}</calls>")
-    data, reply = model.structured(SYSTEM, prompt, schema(list(skills)), effort="high")
+              f"<calls>\n{(WORLD_DIR / 'calls.md').read_text(encoding='utf-8')}</calls>\n\n{TASK}")
     known, findings, dropped = call_ids(), [], []
-    for finding in data["findings"]:
+
+    def read(prompt):
+        return model.structured(SYSTEM, prompt, schema(list(skills)), effort="high")[0]["findings"]
+
+    found = read(prompt)
+    actions = unexplained(found)
+    if actions:
+        again = read(prompt + "\n\n" + LOOK_AGAIN.format(
+            found="\n".join(f"- {f['title']}" for f in found) or "- none",
+            actions="\n".join(f"- {name}:\n  " + "\n  ".join(calls) for name, calls in actions.items())))
+        shown = {line.split()[0] for calls in actions.values() for line in calls}
+        found += [f for f in again if len(shown & set(f["calls"])) >= ENOUGH_CALLS]     # not what it found before
+    for finding in found:
+        if finding["relation"] == "matches_handbook":
+            continue                                # Rookie has that rule already
         finding["calls"] = sorted(set(finding["calls"]) & known)
-        # A rule with no real call behind it has no source, so Rookie does not get it.
-        kept = finding["calls"] and finding["skill"] in skills
-        (findings if kept else dropped).append(settle(finding))
-    return findings, dropped, reply
+        if finding["handbook_rule"] not in handbook_lines():
+            finding["handbook_rule"] = ""
+        kept = len(finding["calls"]) >= ENOUGH_CALLS and finding["skill"] in skills
+        (findings if kept else dropped).append(judge(finding))
+    return findings, dropped
 
 
 def source(calls: list) -> str:
@@ -137,7 +181,7 @@ def study(model, skills_dir) -> tuple[list, list, dict]:
     Returns (findings, dropped findings, score against the answer key). What needs
     a person's decision is left for ask.py.
     """
-    findings, dropped, _ = learn(model)
+    findings, dropped = learn(model)
     (state_dir() / "findings.json").write_text(
         json.dumps(findings, indent=2, ensure_ascii=False), encoding="utf-8")
     (state_dir() / "answers.json").unlink(missing_ok=True)

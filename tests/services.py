@@ -30,6 +30,8 @@ from .helpers import RepoTest, customer
 
 HEARD = "למה החשבון שלי עלה?"
 THINKING = {"type": "thinking", "thinking": "", "signature": "sig-1"}
+STUDY = [json.dumps({"findings": FINDINGS}), json.dumps({"findings": []})]      # it looks twice
+LATE_FEE = shadow.judge(FINDINGS[2])
 
 
 # ------------------------------------------------------------------ what the services say
@@ -254,7 +256,7 @@ class Claude(ServiceTest):
         self.assertEqual([e for e in call.trace.events if e["kind"] == "tool"], [])
 
     def test_the_long_read_and_a_spoken_answer(self):
-        self.answer(claude(THINKING, text(json.dumps({"findings": FINDINGS}))))
+        self.answer(*[claude(THINKING, text(answer)) for answer in STUDY])
         _, dropped, score = shadow.study(self.model, self.root / "skills")
         self.assertEqual((score["found"], dropped), (6, []))
         read = self.asked(0)
@@ -262,14 +264,14 @@ class Claude(ServiceTest):
         self.assertEqual((read["output_config"]["effort"], read["output_config"]["format"]["type"]),
                          ("high", "json_schema"))
         self.answer(claude(text(json.dumps({"decision": "follow_calls", "rule": ""}))))
-        self.assertEqual(ask.interpret(self.model, FINDINGS[2], "do what they do"), ("calls", ""))
+        self.assertEqual(ask.interpret(self.model, LATE_FEE, "do what they do"), ("calls", ""))
 
     def test_a_busy_service_and_a_broken_answer_are_asked_again(self):
         self.answer(LIMITED, LIMITED, BUSY, LIMITED, claude(text("Hello.")))
         self.assertEqual(self.phone("Hi")[1], ["Hello."])
         for halfway in ("an error", "silence"):
             self.answer(Failure(halfway=halfway), claude(text(json.dumps({"decision": "follow_calls", "rule": ""}))))
-            self.assertEqual(ask.interpret(self.model, FINDINGS[2], "yes"), ("calls", ""))
+            self.assertEqual(ask.interpret(self.model, LATE_FEE, "yes"), ("calls", ""))
             self.assertEqual(len(self.service.asked), 2)
 
     def test_a_limit_that_waiting_does_not_solve_says_what_to_do(self):
@@ -344,7 +346,7 @@ class OpenAI(ServiceTest):
             self.assertIn(advice, next(e["error"] for e in call.trace.events if e["kind"] == "error"))
 
     def test_the_long_read(self):
-        self.answer(gpt(says(json.dumps({"findings": FINDINGS}))))
+        self.answer(*[gpt(says(answer)) for answer in STUDY])
         self.assertEqual(shadow.study(self.model, self.root / "skills")[2]["found"], 6)
 
 
@@ -368,20 +370,20 @@ class AtHome(ServiceTest):
         self.assertEqual(named, {"local/qwen3.5-9b.gguf"})      # and not whose computer it is
 
     def test_the_long_read(self):
-        self.answer(at_home(json.dumps({"findings": FINDINGS})))
+        self.answer(*map(at_home, STUDY))
         self.assertEqual(shadow.study(self.model, self.root / "skills")[2]["found"], 6)
         self.assertEqual(self.asked(0)["response_format"]["json_schema"]["schema"]["required"], ["findings"])
 
     def test_it_thinks_first_only_if_you_ask_for_it(self):
         for wanted, sent in (("", "none"), ("medium", "medium")):
             with mock.patch.dict(os.environ, ROOKIE_EFFORT=wanted):
-                self.answer(at_home(json.dumps({"findings": FINDINGS})))
+                self.answer(*map(at_home, STUDY))
                 shadow.learn(models.load(config.load("local")))
                 self.assertEqual(self.asked(-1)["reasoning_effort"], sent)
 
     def test_a_server_that_reads_only_the_end_is_noticed(self):
         for tokens in (4096, 2047):         # cut to its limit, or to half of it
-            self.answer(at_home(json.dumps({"findings": FINDINGS}), reads=tokens))
+            self.answer(at_home(STUDY[0], reads=tokens))
             with self.assertRaisesRegex(models.ModelError, "read only part.*OLLAMA_CONTEXT_LENGTH"):
                 shadow.learn(self.model)
 

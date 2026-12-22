@@ -348,7 +348,7 @@ def show_findings(findings: list) -> None:
         print(console.bold(f"\n{heading}"))
         for f in (f for f in findings if f["verdict"] == verdict):
             print(f"  [{f['skill']}] {f['rule']}")
-            print(console.dim(f"      seen in {len(f['calls'])} calls: {', '.join(f['calls'])}"))
+            print(console.dim(f"      {f['evidence']} Seen in {len(f['calls'])} calls: {', '.join(f['calls'])}"))
 
 
 def typed_answer(model):
@@ -383,7 +383,7 @@ def cmd_learn(args) -> None:
     findings, dropped, result = shadow.study(model, config.SKILLS_DIR)
     show_findings(findings)
     if dropped:
-        print(console.dim(f"\nDropped {len(dropped)} finding(s) with no real call behind them."))
+        print(console.dim(f"\nDropped {len(dropped)} finding(s): fewer than {shadow.ENOUGH_CALLS} real calls behind them."))
     print(f"\nAnswer key: found {result['found']} of {result['total']} planted habits, "
           f"copied {result['copied_bad_habits']} bad ones.")
     for row in result["rows"]:

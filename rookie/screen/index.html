@@ -562,6 +562,7 @@ function showFindings(findings, score, chosen, slowly) {
       const node = el("div", "finding" + (chosen.includes(f.title) ? " picked" : ""));
       node.append(el("b", "", f.title), el("div", "", f.rule),
                   el("div", "quiet small", `${f.calls.length} calls`));
+      node.title = f.evidence;
       node.onclick = () => light(f);
       $("found-" + f.verdict).append(node);
       if (slowly) light(f);

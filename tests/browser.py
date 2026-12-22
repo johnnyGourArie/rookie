@@ -123,7 +123,8 @@ class Hebrew(StandInModel):
             reply = step()
             reply.text = next((he for en, he in TO_HEBREW if en in reply.text), reply.text)
             return reply
-        chat.say, chat.step = lambda text: say(IN_ENGLISH[text]), in_hebrew
+        # The first line has a note to the model under it.
+        chat.say, chat.step = lambda text: say(IN_ENGLISH[text.split("\n")[0]]), in_hebrew
         return chat
 
     def structured(self, system, prompt, schema, effort="high"):

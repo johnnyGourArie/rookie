@@ -1,4 +1,4 @@
-"""Picks up to three questions, by how many calls each affects and how much is at stake.
+"""Picks up to three questions, the ones that come up in the most calls.
 
 The answers become rules in Rookie's skills, with a person named as the source.
 """
@@ -10,18 +10,11 @@ from . import skills as skill_files
 from .config import WORLD_DIR, state_dir
 from .shadow import handbook_lines
 
-RISK = {"low": 1.0, "medium": 1.5, "high": 2.0}
-DECISIONS = ["calls", "handbook", "new_rule"]
-
-
-def stake(finding: dict) -> float:
-    return len(finding["calls"]) * max(finding["money_ils"], 1) * RISK[finding["risk"]]
-
 
 def pick(findings: list, count: int = 3) -> list:
-    """The open questions with the most at stake. Clashes with the handbook come first."""
+    """The open questions that come up in the most calls. Clashes with the handbook come first."""
     open_questions = [f for f in findings if f["verdict"] == "ask"]
-    chosen = sorted(open_questions, key=stake, reverse=True)[:count]
+    chosen = sorted(open_questions, key=lambda f: len(f["calls"]), reverse=True)[:count]
     return sorted(chosen, key=lambda f: f["relation"] != "contradicts_handbook")
 
 
@@ -32,11 +25,13 @@ def habit_of(finding: dict) -> str | None:
 
 
 def question(finding: dict) -> str:
-    if finding["question"]:
-        return finding["question"]
-    line = handbook_lines().get(finding["handbook_rule"])
-    opening = f"The handbook says: {line}" if line else "The handbook says nothing about this."
-    return f"{opening} Representatives do this: {finding['rule']} Who do I follow?"
+    """Put together here, from the handbook's own words, so that it cannot misquote them."""
+    habit = finding["habit"].rstrip(".")
+    if finding["relation"] == "contradicts_handbook" and finding["handbook_rule"]:
+        line = handbook_lines()[finding["handbook_rule"]]
+        return f"The handbook says: {line} But in the calls, representatives do this: {habit}. Which one do I follow?"
+    return ("In the calls, representatives do something the handbook doesn't ask for, and it costs money: "
+            f"{habit}. Should I do it too?")
 
 
 def interpret(model, finding: dict, said: str) -> tuple[str, str]:
@@ -74,7 +69,8 @@ def interview(findings: list, answer_one) -> list:
 def apply(answers: list, skills_dir) -> None:
     for answer in answers:
         finding, skill = answer["finding"], answer["finding"]["skill"]
-        line = finding["handbook_rule"]
+        # Only a line that nobody could follow together with the habit is replaced by the answer.
+        line = finding["handbook_rule"] if finding["relation"] == "contradicts_handbook" else ""
 
         def from_handbook(rule, line=line):
             return bool(line) and rule.source.split(",")[0] == line

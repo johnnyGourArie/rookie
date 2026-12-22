@@ -8,6 +8,10 @@ The task was an agent from scratch. Much of an agent is the program around the m
 
 The handbook and all 60 calls fit in one request, so the model can compare any call with any rule, which is what finding a clash needs. A search index would add code and lose whatever it did not retrieve. With 60,000 calls this stops working: you would read in batches and merge the findings.
 
+The model only reports what representatives do: in which calls, on what conditions, and against which line of the handbook. The program decides what follows. Skipping a safety check, or paying someone only because they are angry, becomes a warning. A habit that breaks a line of the handbook or costs money becomes a question for the trainer. Anything else becomes a rule, if at least three calls show it. When the model gave the verdict itself, a small one decided on its own that late fees stay, and never asked.
+
+Then it looks again. The company's system records what was done in every call, so the program can list the actions that no habit explains yet, and the model compares only those with the handbook. In the first real study the long read found four of the six habits planted in the calls, and the second look found the other two.
+
 ## Skills
 
 Eight short files. The model sees their names and descriptions and opens one when it needs it. Each rule carries its source, so the screen can say where any behaviour came from, and a diff shows exactly what a repair changed.
@@ -50,7 +54,7 @@ With Claude, Rookie asks for server-side fallbacks: if the model declines a requ
 
 - The second run of a failing test call, and the retry of a malformed tool call.
 - Splitting the rules into eight skills. With cheaper context the whole rule book could go into every call. The files would stay, for their sources and small diffs.
-- Ranking questions by calls × money × risk. A better model could choose them itself.
+- Asking about what comes up in the most calls. A better model could judge for itself which question matters most.
 
 What stays however good the model gets: the identity lock, the permission check, the guard, the tests and a person approving changes. Those are about trust, not ability.
 

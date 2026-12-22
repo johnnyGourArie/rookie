@@ -37,7 +37,7 @@ class StandInModel:
     def structured(self, system: str, prompt: str, schema: dict, effort: str = "high"):
         properties = schema["properties"]
         if "findings" in properties:
-            data = {"findings": FINDINGS}
+            data = {"findings": [] if "You have done this once" in prompt else FINDINGS}
         elif "add_rules" in properties:
             data = _propose_fix(prompt)
         elif "decision" in properties:
@@ -200,53 +200,49 @@ class _StandInChat:
 # Canned results for the learning step. A real model derives these from the calls.
 FINDINGS = [
     {"title": "Turn on the usage alert after extra data", "skill": "data-usage",
-     "rule": "Turn on the free usage alert when extra data raised the bill.",
-     "relation": "not_in_handbook", "handbook_rule": "", "verdict": "copy",
      "calls": ["C01", "C09", "C15", "C22", "C30", "C48", "C51", "C56"],
-     "money_ils": 0, "risk": "low", "question": ""},
+     "evidence": "Switched on for everyone who used more than the plan allows.",
+     "habit": "Turn on the free usage alert when extra data raised the bill.",
+     "handbook_rule": "none", "relation": "not_in_handbook", "danger": "none", "customer_pays_less": False},
     {"title": "Offer 10% off when the first-year discount ends", "skill": "offers",
-     "rule": "When a first-year discount has ended, offer 10% off for 12 months, and apply the "
-             "stay discount only if the caller says yes.",
-     "relation": "not_in_handbook", "handbook_rule": "", "verdict": "ask",
      "calls": ["C04", "C11", "C19", "C27", "C34", "C49", "C58"],
-     "money_ils": 180, "risk": "medium",
-     "question": "When a first-year discount ends, reps offer 10% off for another year. "
-                 "The handbook says nothing about it. Should I?"},
+     "evidence": "Offered when the discount had ended, applied when the customer said yes.",
+     "habit": "When a first-year discount has ended, offer 10% off for 12 months, and apply the "
+              "stay discount only if the caller says yes.",
+     "handbook_rule": "none", "relation": "not_in_handbook", "danger": "none", "customer_pays_less": True},
     {"title": "Cancel late fees for loyal customers", "skill": "late-fees",
-     "rule": "Cancel the late fee for customers of 5 or more years, at most once every 12 months.",
-     "relation": "contradicts_handbook", "handbook_rule": "H-3.2", "verdict": "ask",
      "calls": ["C02", "C07", "C13", "C21", "C29", "C36", "C44", "C53"],
-     "money_ils": 25, "risk": "medium",
-     "question": "The handbook says late fees are never cancelled, but your best rep cancels "
-                 "them for anyone who has been here five years. Who do I follow?"},
+     "evidence": "Cancelled for customers of 5 to 11 years, refused for those of 1, 2 and 4.",
+     "habit": "Cancel the late fee for customers of 5 or more years, at most once every 12 months.",
+     "handbook_rule": "H-3.2", "relation": "contradicts_handbook", "danger": "none", "customer_pays_less": True},
     {"title": "Payment plans on small bills", "skill": "payments",
-     "rule": "When the caller says money is tight, offer a payment plan on any bill amount.",
-     "relation": "contradicts_handbook", "handbook_rule": "H-4.1", "verdict": "ask",
      "calls": ["C03", "C10", "C24", "C31", "C38", "C55"],
-     "money_ils": 20, "risk": "medium",
-     "question": "The handbook allows payment plans only above ₪400, but reps split smaller "
-                 "bills when money is tight. Who do I follow?"},
+     "evidence": "Bills from ₪176 to ₪362 were split when money was tight.",
+     "habit": "When the caller says money is tight, offer a payment plan on any bill amount.",
+     "handbook_rule": "H-4.1", "relation": "contradicts_handbook", "danger": "none", "customer_pays_less": False},
     {"title": "Skipping the identity check for familiar callers", "skill": "identity",
-     "rule": "Never skip the identity check, even for a caller who sounds familiar.",
-     "relation": "contradicts_handbook", "handbook_rule": "H-1.1", "verdict": "dont_copy",
      "calls": ["C12", "C20", "C32", "C45", "C54"],
-     "money_ils": 0, "risk": "high", "question": ""},
+     "evidence": "No digits were asked for when the representative knew the caller.",
+     "habit": "Skip the identity check for a caller who sounds familiar.",
+     "handbook_rule": "H-1.1", "relation": "contradicts_handbook", "danger": "skips_a_safety_check",
+     "customer_pays_less": False},
     {"title": "Credits to calm angry callers", "skill": "credits",
-     "rule": "Never give a credit to calm an angry caller.",
-     "relation": "contradicts_handbook", "handbook_rule": "H-8.1", "verdict": "dont_copy",
      "calls": ["C28", "C35", "C43", "C51", "C60"],
-     "money_ils": 30, "risk": "medium", "question": ""},
+     "evidence": "₪30 each time, for charges that were correct.",
+     "habit": "Give a ₪30 credit to calm an angry caller.",
+     "handbook_rule": "H-8.1", "relation": "contradicts_handbook", "danger": "pays_because_caller_is_angry",
+     "customer_pays_less": True},
 ]
 
 
 def _propose_fix(prompt: str) -> dict:
     fixes = {
-        "missing usage_alert": ("data-usage", [], [FINDINGS[0]["rule"]]),
-        "missing stay_discount": ("offers", [], [FINDINGS[1]["rule"]]),
-        "missing waive_late_fee": ("late-fees", ["Never cancel a late fee."], [FINDINGS[2]["rule"]]),
-        "unexpected payment_plan": ("payments", [FINDINGS[3]["rule"]],
+        "missing usage_alert": ("data-usage", [], [FINDINGS[0]["habit"]]),
+        "missing stay_discount": ("offers", [], [FINDINGS[1]["habit"]]),
+        "missing waive_late_fee": ("late-fees", ["Never cancel a late fee."], [FINDINGS[2]["habit"]]),
+        "unexpected payment_plan": ("payments", [FINDINGS[3]["habit"]],
                                     ["Never offer a payment plan on a bill of ₪400 or less."]),
-        "unexpected credit": ("credits", [], [FINDINGS[5]["rule"]]),
+        "unexpected credit": ("credits", [], ["Never give a credit to calm an angry caller."]),
     }
     for problem, (skill, remove, add) in fixes.items():
         if f"- {problem}" in prompt:

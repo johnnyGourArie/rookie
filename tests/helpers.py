@@ -23,13 +23,13 @@ class Script:
 
     def __init__(self, *replies, forever=None):
         self.replies, self.forever = list(replies), forever
-        self.results = []
+        self.results, self.said = [], []
 
     def chat(self, system, tools):
         return self
 
     def say(self, text):
-        pass
+        self.said.append(text)
 
     def add_results(self, results):
         self.results += results

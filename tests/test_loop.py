@@ -47,6 +47,9 @@ class OneCall(unittest.TestCase):
                 account.verified = True
                 call.hear(opening)
                 self.assertEqual(["קנס איחור בתשלום" in result.content for result in model.results], [named, named])
+                call.hear("3815")
+                notes = ["תעודת זהות" in text for text in model.said if opening in text or text == "3815"]
+                self.assertEqual(notes, [named, False])         # once, with the first line
 
     def test_only_digits_the_caller_said_are_checked(self):
         for heard, counts in (("Why is my bill higher?", False), ("It's 38 15.", True), ("381, one, five", False),

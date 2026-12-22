@@ -6,7 +6,7 @@ import unittest
 from collections import Counter
 from unittest import mock
 
-from rookie import config, drill, models, trace
+from rookie import config, drill, models, shadow, trace
 from rookie.__main__ import main
 from rookie.models import ModelError, Reply, Usage
 from rookie.scenarios import suite
@@ -50,7 +50,8 @@ class Outage(unittest.TestCase):
 
 class Comparison(RepoTest):
     def test_no_call_is_paid_for_twice(self):
-        (config.state_dir() / "findings.json").write_text(json.dumps(FINDINGS), encoding="utf-8")
+        (config.state_dir() / "findings.json").write_text(json.dumps([shadow.judge(f) for f in FINDINGS]),
+                                                           encoding="utf-8")
         real, ran, down = drill.run_call, [], [True]
 
         def run_call(scenario, model, skills_dir, *rest):
