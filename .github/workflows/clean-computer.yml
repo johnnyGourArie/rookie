@@ -19,16 +19,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {os: windows-latest, python: "3.x"}
-          - {os: macos-latest, python: "3.x"}
-          - {os: ubuntu-latest, python: "3.10"}
+        os: [windows-latest, ubuntu-latest, macos-latest]
+        started_by: ["${{ github.event_name }}"]
+        exclude:                  # GitHub can run out of Macs, and a check that never ran looks failed.
+          - {os: macos-latest, started_by: push}      # For a Mac: Actions, clean computer, Run workflow.
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python }}
+          # The oldest version Claude's package runs on, and the newest there is.
+          python-version: ${{ matrix.os == 'ubuntu-latest' && '3.10' || '3.x' }}
 
       - name: The replay, with nothing installed
         run: python -m rookie replay --fast
