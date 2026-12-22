@@ -85,7 +85,7 @@ def still_failing(report: dict, skills_dir: Path, settings) -> list[dict]:
     """What failed in that drill and has not passed since, with the skills as they are now."""
     cache = _cache()
     return [r for r in report["results"] if not r["passed"]
-            and cache.get(_cache_key(Scenario(**r["scenario"]), skills_dir, settings), True)]
+            and cache.get(fingerprint(Scenario(**r["scenario"]), skills_dir, settings), True)]
 
 
 def from_drill(report: dict, trace_dir: Path, settings, wanted: str | None = None,
@@ -221,10 +221,11 @@ def apply_change(proposal: dict, skills_dir: Path, source: str) -> tuple[list, l
 
 # ------------------------------------------------------------- the proof
 
-def _cache_key(scenario: Scenario, skills_dir: Path, settings) -> str:
+def fingerprint(scenario: Scenario, skills_dir: Path, settings) -> str:
+    """The same only while the skills, both models and the test call are the same."""
     rules = "".join(p.read_text(encoding="utf-8") for p in sorted(Path(skills_dir).glob("*.md")))
-    text = json.dumps([settings.provider, settings.model, settings.effort, rules,
-                       scenario.to_dict()], sort_keys=True, ensure_ascii=False)
+    text = json.dumps([settings.provider, settings.model, settings.customer_model, settings.effort,
+                       rules, scenario.to_dict()], sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(text.encode()).hexdigest()[:24]
 
 
@@ -237,7 +238,7 @@ def remember(results: list, skills_dir: Path, settings) -> None:
     """Keep what each test call did with these skills, to show "before" without rerunning."""
     cache = _cache()
     for r in results:
-        cache[_cache_key(r.scenario, skills_dir, settings)] = r.problems
+        cache[fingerprint(r.scenario, skills_dir, settings)] = r.problems
     (state_dir() / "results-cache.json").write_text(json.dumps(cache), encoding="utf-8")
 
 
@@ -300,7 +301,7 @@ def verify(case: Case, current: Path, changed: Path, bench: _Bench, root: Path) 
     jobs = [(("after", s.id), s, changed, group == "earlier mistakes") for group, s in cases]
     cache = _cache()
     jobs += [(("before", s.id), s, current, False) for _, s in cases
-             if _cache_key(s, current, bench.settings) not in cache]
+             if fingerprint(s, current, bench.settings) not in cache]
     jobs.append((("before", "new"), case.scenario, current, False))
     results = bench.run(jobs)
     again = [job for job in jobs if job[0][0] == "after" and not results[job[0]].passed]
@@ -313,7 +314,7 @@ def verify(case: Case, current: Path, changed: Path, bench: _Bench, root: Path) 
              "after": True}]
     for group, scenario in cases:
         old = results.get(("before", scenario.id))
-        passed_before = old.passed if old else not cache[_cache_key(scenario, current, bench.settings)]
+        passed_before = old.passed if old else not cache[fingerprint(scenario, current, bench.settings)]
         now = results[("after", scenario.id)]
         rows.append({"id": scenario.id, "group": group, "before": passed_before, "after": now.passed})
         for table, value in ((check.before, passed_before), (check.after, now.passed)):

@@ -310,22 +310,30 @@ def cmd_exam(args) -> None:
 
 
 def compare(model, settings, callers) -> None:
+    """The hidden calls with each step of knowledge, and a chart of the three scores."""
     findings_file = config.state_dir() / "findings.json"
     if not findings_file.exists():
         raise SystemExit("Nothing learned yet. Run: python -m rookie learn")
     findings = json.loads(findings_file.read_text(encoding="utf-8"))
     calls = scenarios.suite("hidden")
-    rows, runs = [], {}
+    unfinished = config.state_dir() / "compare.json"      # what a run that broke off had already paid for
+    runs = json.loads(unfinished.read_text(encoding="utf-8")) if unfinished.exists() else {}
     with tempfile.TemporaryDirectory() as folder:
+        versions = drill.build_versions(Path(folder), findings, ask.load())
         for name, label in drill.KNOWLEDGE:
-            version = drill.build_versions(Path(folder), findings, ask.load())[name]
-            report = drill.run(calls, model, version, settings, callers, traces=name)
-            fix.remember(report.results, version, settings)
+            mark = fix.fingerprint(calls[0], versions[name], settings)
+            if runs.get(name, {}).get("fingerprint") == mark:
+                print(f"\n{label}: passed {runs[name]['passed']} of {len(calls)}, from the run that broke off.")
+                continue
+            report = drill.run(calls, model, versions[name], settings, callers, traces=name)
+            fix.remember(report.results, versions[name], settings)
             print(f"\n{label}:\n{report.text()}")
-            rows.append((label, report.passed))
-            runs[name] = report.to_dict()
+            runs[name] = dict(report.to_dict(), fingerprint=mark)
+            unfinished.write_text(json.dumps(runs, ensure_ascii=False), encoding="utf-8")
+    rows = [(label, runs[name]["passed"]) for name, label in drill.KNOWLEDGE]
     results = results_folder(settings.provider == "standin")
     (results / "scores.json").write_text(json.dumps(runs, indent=2, ensure_ascii=False), "utf-8")
+    unfinished.unlink()
     subtitle = (f"{len(calls)} hidden test calls, graded by account changes. "
                 f"Model: {model.model}, {datetime.date.today():%d %b %Y}.")
     (results / "scores.svg").write_text(
@@ -505,7 +513,7 @@ def cmd_reset(args) -> None:
     skills.copy_folder(config.DAY_ONE_DIR, config.SKILLS_DIR)
     shadow.forget_answers(config.SKILLS_DIR)
     for name in ("levels.json", "findings.json", "answers.json", "mistake.json",
-                 "results-cache.json", "drill.json"):
+                 "results-cache.json", "drill.json", "compare.json"):
         (config.state_dir() / name).unlink(missing_ok=True)
     print("Rookie is back to its first day: handbook skills only, every level at 'watch'.")
     if scenarios.regressions():

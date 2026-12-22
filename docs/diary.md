@@ -38,3 +38,4 @@ Claude wrote the code and this diary through Claude Code, working from a written
 - **A red cross that meant nothing.** GitHub ran out of Mac machines twice in a row, and a check that never started looks the same as one that failed. The Mac check had passed four times before that. It now runs only when someone asks for it.
 - **Comparing two models needs the same callers.** If each model also played its own customers, the score would measure both. `swap` keeps one small model as the caller for both sides.
 - **A small lead is not a win.** On 44 calls, beating another model by 3 to 1 on the calls they disagree on happens 62% of the time by chance. `swap` prints that number next to the score.
+- **Stopping halfway threw away paid work.** The comparison behind the chart grades 66 calls, and one failure of the service near the end would have lost them all. It now goes on from the last version it finished.

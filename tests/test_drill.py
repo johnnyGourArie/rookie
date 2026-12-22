@@ -1,13 +1,17 @@
 """Test calls when the service fails or the money runs out."""
+import contextlib
+import io
+import json
 import unittest
 from unittest import mock
 
 from rookie import config, drill, models, trace
+from rookie.__main__ import main
 from rookie.models import ModelError, Reply, Usage
 from rookie.scenarios import suite
-from rookie.standin import StandInModel
+from rookie.standin import FINDINGS, StandInModel
 
-from .helpers import Script
+from .helpers import RepoTest, Script
 
 
 class Unreliable(StandInModel):
@@ -41,6 +45,26 @@ class Outage(unittest.TestCase):
         with self.assertRaisesRegex(ModelError, "nothing was graded"):
             drill.run_call(suite("visible")[0], StandInModel(), config.DAY_ONE_DIR,
                            config.load("standin"), NoCaller())
+
+
+class Comparison(RepoTest):
+    def test_what_was_paid_for_is_kept_when_it_breaks_off(self):
+        (config.state_dir() / "findings.json").write_text(json.dumps(FINDINGS), encoding="utf-8")
+        real, ran = drill.run, []
+
+        def run(*args, traces, **more):
+            ran.append(traces)
+            if len(ran) == 2:
+                raise ModelError("API error 529: Overloaded")
+            return real(*args, traces=traces, **more)
+        with mock.patch.object(drill, "run", run), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(SystemExit, "Overloaded"):
+                main(["drill", "--compare", "--provider", "standin"])
+            main(["drill", "--compare", "--provider", "standin"])
+        self.assertEqual(ran, ["handbook", "calls", "calls", "answers"])
+        scores = json.loads((config.state_dir() / "results" / "scores.json").read_text(encoding="utf-8"))
+        self.assertEqual([scores[name]["passed"] for name, _ in drill.KNOWLEDGE], [16, 18, 18])
+        self.assertFalse((config.state_dir() / "compare.json").exists())      # the next one starts fresh
 
 
 class Money(unittest.TestCase):
