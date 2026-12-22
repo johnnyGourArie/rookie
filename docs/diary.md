@@ -30,6 +30,7 @@ Claude wrote the code and this diary through Claude Code, working from a written
 - **M and R did nothing on a Hebrew keyboard**, where those keys type צ and ר. Holding M also switched the microphone on and off.
 - **"Still busy" after a quick click.** The server answered before it marked itself free. It showed up as a test that failed 2 times in 12 on a loaded computer. It was tempting to add a pause to the test; the bug was in the server.
 - **A repair held one request open for minutes**, and a browser may give up on that. Long jobs now answer at once and report their end separately.
+- **It gave up in English.** The model speaks the caller's language, but the last line before a handover comes from the program, and that had only an English one.
 
 ## 22 December: other computers, other models
 

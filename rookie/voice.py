@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import io
 import os
-import re
 import wave
 
-HEBREW = re.compile("[\u0590-\u05ff]")
+from .config import HEBREW
+
 EXTENSIONS = {"audio/webm": "webm", "audio/mp4": "mp4", "audio/ogg": "ogg",
               "audio/wav": "wav", "audio/mpeg": "mp3"}
 

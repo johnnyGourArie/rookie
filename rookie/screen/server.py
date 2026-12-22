@@ -23,7 +23,6 @@ from ..tools import REASONS, Account, total
 from ..trace import Trace
 
 PAGE = Path(__file__).with_name("index.html")
-GREETINGS = {"en": GREETING, "he": "שלום, כאן רוקי מ-Hoopoe Telecom. איך אפשר לעזור?"}
 OPENING = "Hi, it's Rookie. My first shift starts in an hour and something doesn't add up. "
 THANKS = "Thank you. I wrote that down."
 MAX_BODY = 15_000_000
@@ -148,8 +147,8 @@ class Screen:
         ledger = gate.Ledger(policy, self.model.model)
         self.call = Call(self.model, Account(record), gate.Gate(policy, ledger, self.ask_trainer),
                          trace, self.skills_dir, self.settings)
-        self.language = language if language in GREETINGS else "en"
-        greeting = GREETINGS[self.language]
+        self.language = language if language in GREETING else "en"
+        greeting = GREETING[self.language]
         self.publish("trace", event={"kind": "rookie", "text": greeting})
         self.publish("sound", url=self.sound(greeting))
 

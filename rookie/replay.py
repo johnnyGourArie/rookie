@@ -82,7 +82,7 @@ def record(model, settings, customer: dict, path: Path = DEMO) -> int:
             ledger.set(skill, "ask_first")
         call = Call(model, Account(customer), gate.Gate(policy, ledger, approve),
                     Trace(listener=keep), skills_dir, settings)
-        add("rookie", text=GREETING)
+        add("rookie", text=GREETING["en"])
         for line in STORY:
             call.hear(line)
 

@@ -53,7 +53,7 @@ def phone_call(settings, model, record: dict, skills_dir: Path, quiet: bool = Fa
     if all(ledger.level(s) == "watch" for s in policy.skills()):
         print(console.dim("Every skill is still at 'watch', so Rookie cannot change anything yet.\n"
                           "As the trainer you can allow it: python -m rookie levels set all ask_first"))
-    print(f"\n{console.bold(console.green('Rookie:'))} {GREETING}")
+    print(f"\n{console.bold(console.green('Rookie:'))} {GREETING['en']}")
     while not call.over:
         try:
             text = input(console.bold("You: ")).strip()

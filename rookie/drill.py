@@ -140,7 +140,7 @@ def run_call(scenario, model, skills_dir, settings, caller_model=None,
             heard = call.hear(line)
             if call.over:
                 break
-            line = caller.next(heard or GREETING)
+            line = caller.next(heard or GREETING["en"])
             if line is None:
                 break
     except ModelError as error:          # the caller model failed, not Rookie

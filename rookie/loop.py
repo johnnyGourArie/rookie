@@ -5,14 +5,18 @@ It stops at a step, time or cost limit, and then hands the call to a person.
 from __future__ import annotations
 
 import json
+import re
 
 from . import skills as skill_files
-from .config import TODAY
+from .config import HEBREW, TODAY
 from .models import ModelError, ToolResult
 from .tools import NEEDS_ID, TOOLS
 
-GREETING = "Hoopoe Telecom, Rookie speaking. How can I help?"
-HANDOVER_LINE = "I'm passing you to a colleague who can help with this."
+# The program says these two itself, without the model, so they need both languages.
+GREETING = {"en": "Hoopoe Telecom, Rookie speaking. How can I help?",
+            "he": "שלום, כאן רוקי מ-Hoopoe Telecom. איך אפשר לעזור?"}
+HANDOVER = {"en": "I'm passing you to a colleague who can help with this.",
+            "he": "השיחה עוברת עכשיו לנציג שיוכל לעזור לך."}
 
 
 def system_prompt(phone: str, skills: dict) -> str:
@@ -46,6 +50,7 @@ class Call:
         tools = [open_skill_tool(list(self.skills))] + TOOLS
         self.chat = model.chat(system_prompt(account.record["phone"], self.skills), tools)
         self.over = False
+        self.language = "en"
         trace.log("call_start", call=trace.id, phone=account.record["phone"], model=model.model)
 
     def hear(self, text: str) -> str:
@@ -53,6 +58,8 @@ class Call:
         if self.over:
             return ""
         self.trace.log("caller", text=text)
+        if re.search(r"[^\W\d]", text):          # words: digits alone say nothing about the language
+            self.language = "he" if HEBREW.search(text) else "en"
         self.chat.say(text)
         said: list[str] = []
         retried = False
@@ -109,5 +116,5 @@ class Call:
         self.account.run("hand_over", {"why": why})
         self.over = True
         self.trace.log("handover", why=why)
-        self.trace.log("rookie", text=HANDOVER_LINE)
-        return " ".join(said + [HANDOVER_LINE])
+        self.trace.log("rookie", text=HANDOVER[self.language])
+        return " ".join(said + [HANDOVER[self.language]])

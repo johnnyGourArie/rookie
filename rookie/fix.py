@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 from . import drill
 from . import skills as skill_files
-from .config import ROOT, WORLD_DIR, state_dir
+from .config import HEBREW, ROOT, WORLD_DIR, state_dir
 from .gate import Ledger, Policy
 from .models import ModelError, SavedModel
 from .scenarios import Scenario, regressions, suite
@@ -120,7 +120,7 @@ def from_call(events: list, chosen: list, reason: str | None, handover: bool, no
     expected = [[name, bill] if name in ON_A_BILL else [name] for name in chosen]
     later = [line for line in said[1:] if not line.strip().isdigit()
              and line.strip().lower().rstrip(".!") not in ("bye", "goodbye", "thanks bye")]
-    hebrew = any("\u0590" <= ch <= "\u05ff" for line in said for ch in line)
+    hebrew = any(HEBREW.search(line) for line in said)
     scenario = Scenario(
         id=next_id(root), kind="live_call", record=record, opening=said[0], expected=expected,
         reason=reason, handover=handover, lines=later, language="Hebrew" if hebrew else "English",

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,6 +12,7 @@ WORLD_DIR = ROOT / "world"              # the practice company
 DAY_ONE_DIR = WORLD_DIR / "day_one"     # what Rookie knows from the handbook alone
 
 TODAY = "2026-12-22"                    # fixed, so tests and saved answers repeat
+HEBREW = re.compile("[\u0590-\u05ff]")   # finds any Hebrew letter
 
 DEFAULT_MODELS = {
     "anthropic": "claude-opus-5-6",

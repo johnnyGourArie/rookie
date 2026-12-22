@@ -1,7 +1,7 @@
 import unittest
 
 from rookie import config, gate, models
-from rookie.loop import Call, HANDOVER_LINE
+from rookie.loop import HANDOVER, Call
 from rookie.models import Reply
 from rookie.standin import StandInModel
 from rookie.tools import Account
@@ -31,13 +31,18 @@ class OneCall(unittest.TestCase):
 
     def test_a_refusal_ends_with_a_person(self):
         call, account = call_with(Script(Reply(stop="refused", model="stand-in")))
-        self.assertIn(HANDOVER_LINE, call.hear("hello"))
+        self.assertIn(HANDOVER["en"], call.hear("hello"))
         self.assertTrue(account.handed_over and call.over)
+
+    def test_it_gives_up_in_the_callers_language(self):
+        call, _ = call_with(Script(Reply("בטח.", model="stand-in"), Reply(stop="refused", model="stand-in")))
+        call.hear("למה החשבון שלי עלה?")
+        self.assertEqual(call.hear("3815"), HANDOVER["he"])       # digits are not English
 
     def test_the_cost_limit_ends_the_call(self):
         call, account = call_with(StandInModel())
         call.trace.cost = 99.0
-        self.assertIn(HANDOVER_LINE, call.hear("hello"))
+        self.assertIn(HANDOVER["en"], call.hear("hello"))
 
 
 class SavedAnswers(unittest.TestCase):
