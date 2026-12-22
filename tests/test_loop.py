@@ -39,6 +39,15 @@ class OneCall(unittest.TestCase):
         call.hear("למה החשבון שלי עלה?")
         self.assertEqual(call.hear("3815"), HANDOVER["he"])       # digits are not English
 
+    def test_a_hebrew_call_uses_the_companys_own_names(self):
+        for opening, named in (("למה החשבון שלי עלה?", True), ("Why did my bill go up?", False)):
+            with self.subTest(opening):
+                model = Script(use(("get_bills", {})), use(("open_skill", {"name": "late-fees"})))
+                call, account = call_with(model)
+                account.verified = True
+                call.hear(opening)
+                self.assertEqual(["קנס איחור בתשלום" in result.content for result in model.results], [named, named])
+
     def test_only_digits_the_caller_said_are_checked(self):
         for heard, counts in (("Why is my bill higher?", False), ("It's 38 15.", True), ("381, one, five", False),
                               ("three eight one five", True), ("שלוש שמונה אחת חמש", True)):

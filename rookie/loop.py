@@ -8,7 +8,7 @@ import json
 import re
 
 from . import skills as skill_files
-from .config import HEBREW, TODAY
+from .config import HEBREW, TODAY, WORLD_DIR
 from .models import ModelError, ToolResult
 from .tools import NEEDS_ID, TOOLS
 
@@ -17,6 +17,8 @@ GREETING = {"en": "Hoopoe Telecom, Rookie speaking. How can I help?",
             "he": "שלום, כאן רוקי מ-Hoopoe Telecom. איך אפשר לעזור?"}
 HANDOVER = {"en": "I'm passing you to a colleague who can help with this.",
             "he": "השיחה עוברת עכשיו לנציג שיוכל לעזור לך."}
+# What the company calls its charges and services in Hebrew. A small model made up its own words.
+HEBREW_NAMES = json.loads((WORLD_DIR / "hebrew_names.json").read_text(encoding="utf-8"))
 # Said to the model by this program, never by the caller.
 READ_FIRST = "(Phone system: before you answer, open each skill that fits this call.)"
 NOT_READ = ("(Phone system: the caller has not heard that. First open each skill that fits this call, "
@@ -146,7 +148,9 @@ class Call:
                 return self._result(call, {"error": "No such skill."})
             self.trace.log("skill", name=skill.name,
                            rules=[{"text": r.text, "source": r.source} for r in skill.rules])
-            return ToolResult(call.id, "\n".join(r.line() for r in skill.rules))
+            rules = "\n".join(r.line() for r in skill.rules)
+            names = self._in_hebrew(rules)
+            return ToolResult(call.id, f"{rules}\nIn Hebrew, say: {names}" if names else rules)
         if call.name == "verify_identity" and not self._was_said(str(call.args.get("id_last4"))):
             return self._result(call, {"error": "The caller has not said these digits. Ask for them."})
         # Identity comes first, then the rules, then permission: nobody is asked to approve a
@@ -171,7 +175,16 @@ class Call:
     def _result(self, call, result: dict) -> ToolResult:
         self.trace.log("result", name=call.name, result=result)
         failed = "error" in result or "blocked" in result
+        names = self._in_hebrew(json.dumps(result))
+        if names:
+            result = {**result, "in_hebrew_say": names}
         return ToolResult(call.id, json.dumps(result, ensure_ascii=False), failed)
+
+    def _in_hebrew(self, text: str) -> str:
+        """On a call in Hebrew: the company's own names for what is in the text."""
+        if self.language != "he":
+            return ""
+        return "; ".join(f"{name} = {hebrew}" for name, hebrew in HEBREW_NAMES.items() if name in text.lower())
 
     def _give_up(self, why: str, said: list) -> str:
         self.account.run("hand_over", {"why": why})
