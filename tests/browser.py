@@ -174,5 +174,19 @@ class Voice(Story, RepoTest):
         self.assertNotIn("trainer", self.rules())
 
 
+class OwnVoice(Story, RepoTest):
+    def test_with_no_speech_keys_the_browser_talks_and_listens(self):
+        with mock.patch.multiple(voice, ears=lambda: [], voices=lambda: []):
+            seen = self.play("own_voice.js")
+        self.assertEqual([b["text"] for b in seen["bubbles"] if b["who"] == "caller"],
+                         ["Why did my bill go up?", "It's 3815."])
+        said = [b["text"] for b in seen["bubbles"] if b["who"] == "rookie"]
+        spoken = [line["text"] for line in seen["spoken"]]
+        self.assertEqual(spoken[0], seen["question"])
+        self.assertEqual(spoken[2:], said + ["שלום"])          # after the second question
+        self.assertEqual([line["lang"] for line in seen["spoken"]], ["en-US"] * (len(spoken) - 1) + ["he-IL"])
+        self.assertEqual((seen["listensInEnglish"], seen["talkedOver"]), ("en-US", [False, "he-IL"]))
+
+
 if __name__ == "__main__":
     unittest.main()

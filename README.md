@@ -34,18 +34,29 @@ python3 -m rookie train            # typed; add --screen to do it in the browser
 ```
 
 `train` works on a private copy under `state/train`, so nothing in the repo changes.
-To talk instead of typing, use `train --screen` with a speech key: see [the screen and voice](#the-screen-and-voice).
+To talk instead of typing, use `train --screen`: see [the screen and voice](#the-screen-and-voice).
 The default model is `claude-opus-5-6`, which needs 30-day data retention on your account.
 Every call prints what it cost. Set a spending limit on the key before you start.
 
 To use OpenAI instead, `pip install openai`, put `ROOKIE_PROVIDER=openai` and `OPENAI_API_KEY` in `.env`, and run the same commands.
 
+### With no key: a free model on your own computer
+
+[Ollama](https://ollama.com) runs open models at home. It costs nothing and no call leaves your computer, but a small model is slower and makes more mistakes. It needs about 8 GB of free memory and a download of about 8 GB.
+
+```
+OLLAMA_CONTEXT_LENGTH=32768 ollama serve     # leave it running. In the Ollama app it is a slider: settings, context length
+ollama pull qwen3.5:9b                       # in a second window
+pip install openai                           # the package only: no account
+python3 -m rookie check --provider local
+python3 -m rookie train --provider local
+```
+
+LM Studio and llama.cpp work too: put their address in `ROOKIE_LOCAL_URL` and the model's name in `ROOKIE_LOCAL_MODEL`.
+
 ## The screen and voice
 
 ```
-pip install -r requirements-voice.txt
-cp .env.example .env            # add the keys you have
-python3 -m rookie voice-test    # hear the same Hebrew sentence from each voice
 python3 -m rookie screen --open
 ```
 
@@ -57,13 +68,21 @@ The page shows each call as it happens: the skill Rookie opened, where every rul
 
 R rings the phone; M starts and stops the microphone.
 Lines in Hebrew get English under them, written by the small model.
-Speech to text uses ElevenLabs or OpenAI, and text to speech uses ElevenLabs or Google Gemini. With no voice keys you type.
+
+With no speech keys, the page uses your browser's own voice and ears. Chrome, Edge and Safari have them, and may send what you say to their maker to write it down. Hebrew needs a Hebrew voice on your computer; a Mac has one.
+For a more natural voice, add a key. Speech to text uses ElevenLabs or OpenAI, and text to speech uses ElevenLabs or Google Gemini:
+
+```
+pip install -r requirements-voice.txt
+cp .env.example .env            # add the keys you have
+python3 -m rookie voice-test    # hear the same Hebrew sentence from each voice
+```
 
 ## The choices that matter
 
-- **No agent framework.** The loop is [`rookie/loop.py`](rookie/loop.py), about 120 lines.
-- **Skills are short files, opened when needed.** Every rule names its source: a handbook line, the calls, the trainer or a fixed mistake.
-- **Permissions are plain code, not prompting.** Each skill is at *watch*, *suggest*, *ask first* or *alone*. *Alone* takes 35 clean test calls in a row, and one serious mistake takes a level away.
+- **No agent framework.** The loop is [`rookie/loop.py`](rookie/loop.py), about 180 lines.
+- **Skills are short files, opened when needed.** Every rule names its source: a handbook line, the calls, the trainer or a fixed mistake. If Rookie answers about an account before it has read one, the caller does not hear that answer, and Rookie has to read first.
+- **Permissions are plain code, not prompting.** An ID counts only if the caller said it, and an action only after its rules were read. Each skill is at *watch*, *suggest*, *ask first* or *alone*. *Alone* takes 35 clean test calls in a row, and one serious mistake takes a level away.
 - **Calls are graded by what happened to the account**, not by how the answer sounded.
 - **Rookie can't mark its own exam.** A fix changes the rules of one skill, adds a test and saves the model's answers. [`rookie/guard.py`](rookie/guard.py) refuses any change outside skill rules, new tests and saved answers, and CI runs the guard from the base branch.
 
@@ -98,7 +117,7 @@ To try `train`, `screen`, `chat`, `learn`, `drill`, `exam` or `fix` with no key,
 | File | What it does |
 |---|---|
 | `rookie/loop.py` | the call: ask the model, run its tool, repeat, give up safely |
-| `rookie/models.py` | Claude and OpenAI behind one interface; records and replays answers |
+| `rookie/models.py` | Claude, OpenAI and open models behind one interface; records and replays answers |
 | `rookie/tools.py` | the fake account system and its identity lock |
 | `rookie/gate.py` | the permission check and the levels |
 | `rookie/skills.py` | reads and writes the skill files |

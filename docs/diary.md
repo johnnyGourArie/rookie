@@ -42,3 +42,16 @@ Claude wrote the code and this diary through Claude Code, working from a written
 - **A small lead is not a win.** On 44 calls, beating another model by 3 to 1 on the calls they disagree on happens 62% of the time by chance. `swap` prints that number next to the score.
 - **Stopping halfway threw away paid work.** The comparison behind the chart grades 66 calls, and one failure of the service near the end would have lost them all. It now goes on from the last version it finished.
 - **The hardest tests were missing from the repo.** The ones that click through the page and run the real AI packages existed only on the computer where they were written. They are in `tests/` now, and GitHub runs them.
+
+## 22 December: the first real model
+
+A free open model, Qwen3.5-9B, on a small computer with four processor cores and no graphics card. It makes more mistakes than the big ones, which made it a good tester.
+
+- **It took the caller's ID from its own instructions.** They held the caller's phone number, and it used the last four digits. The number is gone, and digits only count if the caller said them on this call.
+- **It never opened a skill.** It explained bills from general knowledge. A reminder written next to the bill changed nothing: 0 of 6 with it, 0 of 6 without. So the program now speaks up before the answer, and holds back one that comes without a skill. After that the model opened a skill and mostly followed it.
+- **"I've recorded that this call was about payment."** It had recorded nothing. In other calls it gave a reason that is not on the list and ignored the error. When the caller has hung up, the program now asks for a missing reason.
+- **A bad habit written down as an order.** Reading the calls, it judged "don't copy" for skipping the ID check, and wrote the rule as "Skip identity verification". My code would have taught Rookie exactly that. A bad habit now always reads as a warning. And only a person may overrule a line of the handbook, whatever verdict the model gives.
+- **It ended a call by handing it over**, with the note "the call ended successfully". The tool was described as "Pass the call to a person" and nothing more. It now says when, and when not.
+- **The test caller asked for too much.** A model plays the callers. One wanted an add-on removed, which Rookie has no tool for, so it rightly passed the call on, and the test marked that as a mistake. The callers got a clearer brief. The grading is unchanged.
+- **"Ready" only meant that something answered.** `check` said ready to a tiny model that cannot use tools. It now asks for one tool call.
+- **Every call was read from the start.** With the phone number at the top, no two calls began the same, so nothing the server had read for one could be reused for the next: 38 seconds each on that computer.

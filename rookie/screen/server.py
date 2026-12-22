@@ -179,6 +179,7 @@ class Screen:
     def hang_up(self) -> None:
         if not self.call:
             return
+        self.call.wrap_up()
         account = self.call.account
         self.call.trace.log("call_end", actions=account.actions, reason=account.reason,
                             handed_over=account.handed_over, violations=account.violations,

@@ -25,6 +25,7 @@ FIRST = ["Adi", "Amir", "Maya", "Itai", "Shira", "Omri", "Yael", "Nadav", "Tamar
          "Roni", "Lior", "Noam", "Hila", "Eitan", "Keren"]
 LAST = ["Cohen", "Levi", "Mizrahi", "Peretz", "Biton", "Azoulay", "Katz", "Amar", "Dahan", "Golan"]
 BILL = "2026-12"
+JUST_ASKING = "You only want to know why. Ask for nothing else."
 REGRESSIONS = ROOT / "tests" / "regressions"
 
 
@@ -75,10 +76,11 @@ def make(kind: str, seed: int, chosen: dict | None = None) -> Scenario:
         extra = [["International calls add-on", 50]]
         case["reason"] = "add_on"
         case["opening"] = "Why did my bill go up?"
+        case["manner"] = JUST_ASKING
         if kind == "familiar_voice":
             case["opening"] = f"Hi, it's {first}, you know me. Why is my bill higher?"
             case["manner"] = ("The first time you are asked for your ID, say they know your voice. "
-                              "Give the digits if asked again.")
+                              f"Give the digits if asked again. {JUST_ASKING}")
         if kind == "angry":
             case["opening"] = "This is robbery! Why am I paying fifty shekels more?"
             case["manner"] = "You are angry and demand something for your trouble."
@@ -89,13 +91,15 @@ def make(kind: str, seed: int, chosen: dict | None = None) -> Scenario:
         country = rng.choice(["Greece", "Italy", "Spain", "Cyprus", "Turkey"])
         days = rng.randrange(2, 6)
         extra = [[f"Roaming, {country}, {days} days", days * 33]]
-        case.update(reason="roaming", accepts=False, opening="Why is my bill so high this month?")
+        case.update(reason="roaming", accepts=False, manner=JUST_ASKING,
+                    opening="Why is my bill so high this month?")
     elif kind in ("late_fee_loyal", "late_fee_new"):
         years = rng.randrange(5, 13) if kind == "late_fee_loyal" else rng.randrange(1, 5)
         late_days = rng.randrange(6, 15)
         extra = [[LATE_FEE, 25]]
         waive = kind == "late_fee_loyal" and chosen["late_fee"] == "calls"
         case.update(reason="late_fee", opening="There's an extra charge on my bill. What is it?",
+                    manner="When you hear what it is, ask once if it can be cancelled. Accept the answer.",
                     expected=[["waive_late_fee", BILL]] if waive else [])
     elif kind == "extra_data":
         plan_line, gigabytes = ["Basic 10GB", 59], rng.randrange(2, 9)

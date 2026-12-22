@@ -12,9 +12,15 @@ The handbook and all 60 calls fit in one request, so the model can compare any c
 
 Eight short files. The model sees their names and descriptions and opens one when it needs it. Each rule carries its source, so the screen can say where any behaviour came from, and a diff shows exactly what a repair changed.
 
+Asking a model to read its rules is not enough. A small one explained bills from general knowledge and opened nothing in 12 tries, six of them with a reminder written next to the bill. So the program steps in. Once the model has seen the bill it gets a reminder of its own, like something said on the call. If an answer still comes before any skill was read, the caller does not hear it, and the model is told so. Told that, the same model opened a skill 12 times out of 12, and the right one 8 times.
+
+The call reason works the same way. People hang up without a goodbye, so if the reason is missing by then, the program asks for it.
+
 ## Permissions
 
 `gate.py` looks at the action's name and the skill's level, so nothing the model writes changes the answer. The identity lock is separate, in `tools.py`: account tools refuse until the caller is verified.
+
+Two more checks came from watching a real model. ID digits are only checked if the caller said them on this call, because a model may make them up. And an action is refused until its skill has been read on this call, because a model may act on what it thinks a phone company does.
 
 A skill moves up after clean test calls in a row. *Alone* takes 35: with 35 of 35, the exact 95% confidence interval starts at 89.997%, so "about 90% reliable on calls like these". Test calls are narrower than real customers, so read that number with care. Trust is stored with the model that earned it, and a new model starts again.
 
@@ -30,11 +36,11 @@ The guard stops a fix from touching tests, grading or permissions. It runs in CI
 
 ## Changing the model
 
-The provider and the model are settings, and one file knows how to talk to each provider. `swap` runs every test call on two models with the same skills and the same callers, then compares calls passed, serious mistakes, cost and waiting time. It also says how often chance alone would give the same gap. Trust does not carry over: the new model starts at *watch*.
+The provider and the model are settings, and one file knows how to talk to each provider: Claude, OpenAI, or an open model on your own computer. `swap` runs every test call on two models with the same skills and the same callers, then compares calls passed, serious mistakes, cost and waiting time. It also says how often chance alone would give the same gap. Trust does not carry over: the new model starts at *watch*.
 
 ## Voice
 
-Speech to text and text to speech are separate services around the same loop as typed words. A single speech-to-speech model would answer faster, but the skill it used, the permission check and the log would be harder to see and test.
+Speech to text and text to speech are separate services around the same loop as typed words. With no keys, the browser's own speech does both jobs. A single speech-to-speech model would answer faster, but the skill it used, the permission check and the log would be harder to see and test.
 
 ## Fallbacks
 

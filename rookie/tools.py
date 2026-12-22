@@ -40,7 +40,8 @@ TOOLS = [
           amount_ils={"type": "integer"}, why={"type": "string"}),
     _tool("log_call_reason", "Record why the customer called. Once per call, before goodbye.",
           reason={"type": "string", "enum": REASONS}),
-    _tool("hand_over", "Pass the call to a person.", why={"type": "string"}),
+    _tool("hand_over", "Pass the call to a person, if the caller asks for one or you cannot help. "
+          "Not for ending a call.", why={"type": "string"}),
 ]
 
 NEEDS_ID = {"get_account", "get_bills", "waive_late_fee", "create_payment_plan",
@@ -100,7 +101,7 @@ class Account:
 
     def _do_get_account(self) -> dict:
         r = self.record
-        return {"name": r["name"], "customer_since": r["since"], "years_as_customer": self.years,
+        return {"name": r["name"], "phone": r["phone"], "customer_since": r["since"], "years_as_customer": self.years,
                 "plan": r["plan"], "monthly_price_ils": r["price"],
                 "late_fee_waivers_last_12_months": r["waivers_last_12_months"],
                 "travel_bundle": r["bundle"], "usage_alert": r["usage_alert"]}

@@ -1,4 +1,4 @@
-"""One interface to two AI providers, so the model can be swapped in settings.
+"""One interface to Claude, OpenAI and open models at home, so the model can be swapped in settings.
 
     model = load(settings)
     chat = model.chat(system, tools)       # a conversation that can use tools
@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
 import threading
 import time
 from dataclasses import asdict, dataclass, field
@@ -26,6 +28,7 @@ RETRIES = 8         # a new account's rate limit is low, and test calls run side
 TOO_FAST = ("This account may not send so many requests at once. Put ROOKIE_WORKERS=2 in .env, "
             "wait a minute and try again.")
 SAVED_ANSWERS = ROOT / "tests" / "saved_answers.jsonl"
+OLLAMA = "http://localhost:11434/v1"
 
 
 class ModelError(Exception):
@@ -170,8 +173,10 @@ class _AnthropicChat:
         owner = self.owner
         started = time.monotonic()
         extra = {"tools": self.tools} if self.tools else {}
+        # Two cache marks: one after the instructions, which every call shares, and a moving one below.
+        system = [{"type": "text", "text": self.system, "cache_control": {"type": "ephemeral"}}]
         response = owner._call(lambda: owner.client.beta.messages.create(
-            model=owner.model, max_tokens=16000, system=self.system, **extra,
+            model=owner.model, max_tokens=16000, system=system, **extra,
             messages=self.messages, thinking={"type": "adaptive"},
             output_config={"effort": owner.effort}, cache_control={"type": "ephemeral"},
             **owner._safety()))
@@ -212,11 +217,14 @@ class OpenAIModel:
             raise SystemExit("Install the SDK first:  pip install openai")
         self.sdk = openai
         try:
-            self.client = openai.OpenAI(max_retries=RETRIES)
+            self.client = self._connect()
         except openai.OpenAIError as error:
             raise SystemExit(f"OpenAI is not set up: {error}")
         self.model = model
         self.effort = effort
+
+    def _connect(self):
+        return self.sdk.OpenAI(max_retries=RETRIES)
 
     def _call(self, request):
         check_budget()
@@ -300,6 +308,95 @@ def _read_openai(response) -> Reply:
                               cached, written))
     BUDGET.add(reply)
     return reply
+
+
+# ---------------------------------------------------------------- an open model at home
+
+class LocalModel(OpenAIModel):
+    """A free model on your own computer, through Ollama, LM Studio or llama.cpp. No key, no cost."""
+
+    def _connect(self):
+        self.url = os.environ.get("ROOKIE_LOCAL_URL") or OLLAMA
+        return self.sdk.OpenAI(base_url=self.url, api_key="none", max_retries=0, timeout=3600)
+
+    def _call(self, request):
+        try:
+            return request()
+        except self.sdk.APITimeoutError:
+            raise ModelError("The model on this computer took more than an hour for one answer.")
+        except self.sdk.APIConnectionError:
+            raise ModelError(f"No model answers at {self.url}. Start one first, for example with Ollama:  "
+                             "OLLAMA_CONTEXT_LENGTH=32768 ollama serve")
+        except self.sdk.OpenAIError as error:
+            raise ModelError(f"The model server on this computer said: {error}")
+
+    def _ask(self, messages: list, effort: str, longest: int, **extra):
+        """Returns (reply, the message to keep in the conversation)."""
+        started = time.monotonic()
+        response = self._call(lambda: self.client.chat.completions.create(
+            model=self.model, messages=messages, max_tokens=longest,
+            reasoning_effort="none" if effort == "low" else effort, **extra))
+        reply = _read_local(response)
+        reply.seconds = time.monotonic() - started
+        # Ollama cuts a text that is over its limit, 4096 tokens on most computers, and says nothing.
+        letters, read = sum(len(m.get("content") or "") for m in messages), response.usage.prompt_tokens
+        if letters > read * (4.5 if read % 1024 == 0 else 7):       # English has about four letters to a token
+            raise ModelError("The model server read only part of the text. Give it more room, for example:  "
+                             "OLLAMA_CONTEXT_LENGTH=32768 ollama serve")
+        return reply, response.choices[0].message.model_dump(exclude_none=True)
+
+    def chat(self, system: str, tools: list):
+        return _LocalChat(self, system, tools)
+
+    def structured(self, system: str, prompt: str, schema: dict, effort: str = "high"):
+        shape = {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema, "strict": True}}
+        reply, _ = self._ask([{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+                             effort, 16000, response_format=shape)
+        try:
+            return json.loads(reply.text), reply
+        except json.JSONDecodeError:
+            raise ModelError(f"No usable answer from the model ({reply.stop}).")
+
+
+class _LocalChat:
+    def __init__(self, owner: LocalModel, system: str, tools: list):
+        self.owner = owner
+        self.extra = {"parallel_tool_calls": True, "tools": [{"type": "function", "function": {
+            "name": t["name"], "description": t["description"], "parameters": t["input_schema"],
+            "strict": True}} for t in tools]} if tools else {}
+        self.messages: list = [{"role": "system", "content": system}]
+
+    def say(self, text: str) -> None:
+        self.messages.append({"role": "user", "content": text})
+
+    def add_results(self, results: list) -> None:
+        self.messages += [{"role": "tool", "tool_call_id": r.id, "content": r.content} for r in results]
+
+    def step(self) -> Reply:
+        reply, message = self.owner._ask(self.messages, self.owner.effort, 4000, **self.extra)
+        if reply.stop in ("done", "tools"):
+            self.messages.append(message)
+        return reply
+
+
+def _read_local(response) -> Reply:
+    choice, usage = response.choices[0], response.usage
+    calls = choice.message.tool_calls or []
+    stop = "tools" if calls else "done"
+    if choice.finish_reason not in ("stop", "tool_calls"):
+        stop = "refused" if choice.finish_reason == "content_filter" else "cut_off"
+    tool_calls = []
+    if stop == "tools":
+        try:
+            tool_calls = [ToolCall(c.id, c.function.name, json.loads(c.function.arguments or "{}")) for c in calls]
+        except json.JSONDecodeError:
+            stop = "bad_schema"
+    details = usage.prompt_tokens_details
+    cached = (details.cached_tokens if details else 0) or 0
+    name = re.split(r"[\\/]", response.model)[-1]       # llama.cpp gives the whole path of the file
+    return Reply(text=(choice.message.content or "").strip(), tool_calls=tool_calls, stop=stop,
+                 model=f"local/{name}",
+                 usage=Usage(usage.prompt_tokens - cached, usage.completion_tokens, cached))
 
 
 # ---------------------------------------------------------------- saved answers
@@ -409,6 +506,8 @@ def load(settings, model: str | None = None, answers: str | None = None,
         inner = StandInModel()
     elif settings.provider == "openai":
         inner = OpenAIModel(name, effort)
+    elif settings.provider == "local":
+        inner = LocalModel(name, effort)
     else:
         inner = AnthropicModel(name, effort)
     return SavedModel(SAVED_ANSWERS, inner) if answers == "record" else inner

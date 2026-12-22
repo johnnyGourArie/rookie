@@ -47,6 +47,12 @@ def show(event: dict, caller: bool = True, detail: bool = True) -> None:
         print(red(f"  Error: {event['error']}"))
     elif not detail:
         return
+    elif kind == "reminded":
+        print(yellow("  reminded: read the skill for this before you answer"))
+    elif kind == "held_back":
+        print(yellow("  held back: it was about to answer without having read a skill for this"))
+    elif kind == "hung_up":
+        print(yellow("  the caller hung up, and the call reason is still missing"))
     elif kind == "skill":
         print(dim(f"  opens skill {event['name']}"))
         for rule in event["rules"]:

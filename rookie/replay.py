@@ -85,6 +85,7 @@ def record(model, settings, customer: dict, path: Path = DEMO) -> int:
         add("rookie", text=GREETING["en"])
         for line in STORY:
             call.hear(line)
+        call.wrap_up()
 
     before = os.environ.get("ROOKIE_STATE")
     with tempfile.TemporaryDirectory() as folder:

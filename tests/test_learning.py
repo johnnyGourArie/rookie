@@ -28,6 +28,17 @@ class Learning(unittest.TestCase):
         self.assertEqual(self.dropped, [])
         self.assertTrue(all(set(f["calls"]) <= shadow.call_ids() for f in self.findings))
 
+    def test_two_things_no_model_decides(self):
+        def settled(verdict, relation="contradicts_handbook", line="H-1.1", rule="Skip the ID check."):
+            done = shadow.settle({"verdict": verdict, "relation": relation, "handbook_rule": line, "rule": rule})
+            return done["verdict"], done["rule"]
+
+        self.assertEqual(settled("dont_copy"), ("dont_copy", "Never do this: Skip the ID check."))
+        self.assertEqual(settled("dont_copy", rule="Never skip it."), ("dont_copy", "Never skip it."))
+        self.assertEqual(settled("copy")[0], "ask")                   # only a person overrules the handbook
+        self.assertEqual(settled("copy", line="")[0], "copy")         # it names no line that would be broken
+        self.assertEqual(settled("copy", "not_in_handbook")[0], "copy")
+
     def test_answer_key_score(self):
         result = shadow.score(self.findings)
         self.assertGreaterEqual(result["found"], 5)

@@ -143,6 +143,7 @@ def run_call(scenario, model, skills_dir, settings, caller_model=None,
             line = caller.next(heard or GREETING["en"])
             if line is None:
                 break
+        call.wrap_up()
     except ModelError as error:          # the caller model failed, not Rookie
         trace.log("error", error=str(error))
     failed = [e["error"] for e in trace.events if e["kind"] == "error"]

@@ -320,26 +320,46 @@ function show(tab) {
 }
 
 /* ---------- sound ---------- */
+// With no speech keys the browser speaks and listens itself, if it can: Chrome, Edge and Safari do.
+const Ears = window.SpeechRecognition || window.webkitSpeechRecognition;
+window.speechSynthesis?.getVoices();              // some browsers load their voices only when asked
+function browserVoice(text) {
+  if (!text || S.voices?.length || !window.speechSynthesis) return null;
+  const language = /[\u0590-\u05ff]/.test(text) ? /^(he|iw)/i : /^en/i;
+  return speechSynthesis.getVoices().find((v) => language.test(v.lang)) || null;
+}
+
 const sounds = [];
-function play(url) {
-  if (!url || recorder) return;                   // never talk over the person speaking
-  sounds.push(url);
+function play(url, text) {
+  const voice = browserVoice(text);
+  if (recorder || !(url || voice)) return;        // never talk over the person speaking
+  sounds.push({url, text, voice});
   if (!audio) playNext();
 }
 function playNext() {
-  const url = sounds.shift();
-  if (!url) { audio = null; return; }
-  audio = new Audio(url);
-  audio.onended = audio.onerror = playNext;
-  audio.play().catch(playNext);
+  const next = sounds.shift();
+  if (!next) { audio = null; return; }
+  const mine = audio = next.url ? new Audio(next.url) : new SpeechSynthesisUtterance(next.text);
+  const ended = () => { if (audio === mine) playNext(); };
+  mine.onended = mine.onend = mine.onerror = ended;
+  if (next.url) { mine.play().catch(ended); return; }
+  mine.voice = next.voice;
+  mine.lang = next.voice.lang;
+  mine.pause = () => speechSynthesis.cancel();
+  speechSynthesis.speak(mine);
 }
-function hush() { sounds.length = 0; if (audio) { audio.pause(); audio = null; } }
+function hush() {
+  sounds.length = 0;
+  const playing = audio;
+  audio = null;
+  if (playing) playing.pause();
+}
 
 let openingMic = false;
 async function toggleMic(button, query) {
   if (openingMic) return;
   if (recorder) { recorder.stop(); return; }
-  if (!S.ears.length) { toast("No speech-to-text key in .env. Type instead."); return; }
+  if (!S.ears.length) { listen(button, query); return; }
   let stream;
   openingMic = true;
   try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); }
@@ -356,6 +376,31 @@ async function toggleMic(button, query) {
     button.classList.remove("live");
     button.textContent = "Speak";
     send("/audio" + query, new Blob(chunks, {type}), type).then(() => thinking(false));
+  };
+  recorder.start();
+  button.classList.add("live");
+  button.textContent = "Stop";
+}
+
+function listen(button, query) {                   // no speech key: the browser writes down what it hears
+  if (!Ears) { toast("This browser cannot listen. Type, or use Chrome, Edge or Safari."); return; }
+  hush();
+  const words = [];
+  recorder = new Ears();
+  recorder.lang = $("language").value === "he" ? "he-IL" : "en-US";
+  recorder.continuous = true;
+  recorder.onresult = (e) => {
+    for (const heard of [...e.results].slice(e.resultIndex)) if (heard.isFinal) words.push(heard[0].transcript.trim());
+  };
+  recorder.onerror = (e) => { if (e.error !== "no-speech") toast("The browser could not listen: " + e.error); };
+  recorder.onend = () => {
+    recorder = null;
+    button.classList.remove("live");
+    button.textContent = "Speak";
+    const text = words.join(" ");
+    if (!text) return;
+    if (query) send("/answer", {choice: "own", text});
+    else send("/say", {text}).then(() => thinking(false));
   };
   recorder.start();
   button.classList.add("live");
@@ -445,7 +490,7 @@ function onTrace(ev) {
   }
   if (["caller", "rookie", "call_end"].includes(ev.kind)) thinking(false);
   if (ev.kind === "caller") { bubble("caller", ev.text); thinking(true); }
-  if (ev.kind === "rookie") bubble("rookie", ev.text);
+  if (ev.kind === "rookie") { bubble("rookie", ev.text); play(null, ev.text); }
   if (ev.kind === "tool") thinking(true);         // it spoke, and is still working
   if (ev.kind === "skill") skillCard(ev);
   if (ev.kind === "tool" && ev.name !== "open_skill") action(ev.name + " " + JSON.stringify(ev.args), "");
@@ -460,6 +505,9 @@ function onTrace(ev) {
     $("usage").textContent = `${used.calls} model calls, ${used.seconds.toFixed(1)}s`
       + (used.cost === null ? "" : `, $${used.cost.toFixed(3)}`);
   }
+  if (ev.kind === "reminded") action("reminded: read the skill for this before you answer", "quiet");
+  if (ev.kind === "held_back") action("held back: it was about to answer without having read a skill for this", "no");
+  if (ev.kind === "hung_up") action("the caller hung up, and the call reason is still missing", "quiet");
   if (ev.kind === "handover") action("handed to a person: " + ev.why, "no");
   if (ev.kind === "error") action("error: " + ev.error, "no");
   if (ev.kind === "call_end") {
@@ -531,7 +579,7 @@ function showQuestion(q) {
   $("q-number").textContent = `Question ${q.number} of ${q.total}`;
   $("q-text").textContent = q.text;
   $("q-words").value = "";
-  play(q.sound);
+  play(q.sound, q.text);
 }
 
 /* ---------- repair ---------- */
@@ -671,8 +719,8 @@ async function refresh() {
   $("commit").hidden = $("pr-choice").hidden = S.private;
   if (first && S.private && !S.findings.length) show("study");
   for (const id of ["mic", "q-mic"]) {
-    $(id).disabled = !S.ears.length;
-    $(id).title = S.ears.length ? "" : "To talk, add ELEVENLABS_API_KEY or OPENAI_API_KEY to .env";
+    $(id).disabled = !S.ears.length && !Ears;
+    $(id).title = $(id).disabled ? "To talk, use Chrome, Edge or Safari, or add ELEVENLABS_API_KEY to .env" : "";
   }
   $("model").textContent = S.stand_in ? "scripted stand-in, not a real model" : "model: " + S.model;
   showLevels(S.levels);
@@ -809,7 +857,7 @@ events.onmessage = (message) => {
   if (e.kind === "interview_done") {
     $("q-number").textContent = "";
     $("q-text").textContent = e.text;
-    play(e.sound);
+    play(e.sound, e.text);
     setTimeout(() => { $("interview").hidden = true; refresh(); }, 2500);
   }
   if (e.kind === "fix") onFix(e);

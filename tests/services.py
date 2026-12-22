@@ -79,6 +79,17 @@ def function(number, name, /, **args):
             "arguments": json.dumps(args), "status": "completed"}
 
 
+def at_home(words="", *calls, reads=None):
+    """The common chat format, which every server for open models speaks. `reads`: how many tokens it took in."""
+    message = {"role": "assistant", "content": words, "reasoning_content": "Let me think."}
+    if calls:
+        message["tool_calls"] = [{"id": f"call_{number}", "type": "function", "function":
+                                  {"name": name, "arguments": json.dumps(args)}} for number, name, args in calls]
+    return {"id": "chat_1", "object": "chat.completion", "created": 1, "model": "/home/someone/models/qwen3.5-9b.gguf",
+            "choices": [{"index": 0, "message": message, "finish_reason": "tool_calls" if calls else "stop"}],
+            "usage": {"prompt_tokens": reads, "completion_tokens": 10, "total_tokens": 10}}
+
+
 class Failure:
     """An answer that goes wrong: an HTTP error, or a stream that stops halfway."""
 
@@ -92,7 +103,7 @@ LIMITED, BUSY = Failure(429, "rate_limit_error"), Failure(529, "overloaded_error
 
 
 class Services(ThreadingHTTPServer):
-    """Claude, OpenAI, ElevenLabs and Gemini on one port."""
+    """Claude, OpenAI, a model at home, ElevenLabs and Gemini on one port."""
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Handler)
@@ -121,7 +132,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             body = raw          # a sound file
         self.server.asked.append((path, {k.lower(): v for k, v in self.headers.items()}, body))
-        if path in ("/v1/messages", "/v1/responses"):
+        if path in ("/v1/messages", "/v1/responses", "/v1/chat/completions"):
             self.model(path, body)
         elif path == "/v1/speech-to-text":
             self.reply({"language_code": "heb", "language_probability": 0.9, "text": HEARD, "words": []})
@@ -139,8 +150,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def model(self, path, body):
         goodbye = "[HANGUP]" if "haiku" in body["model"] else "Hello, goodbye."
-        default = claude(text(goodbye), model=body["model"]) if path == "/v1/messages" else gpt(says(goodbye))
-        answer = self.server.answers.pop(0) if self.server.answers else default
+        default = {"/v1/messages": lambda: claude(text(goodbye), model=body["model"]),
+                   "/v1/responses": lambda: gpt(says(goodbye)), "/v1/chat/completions": lambda: at_home(goodbye)}
+        answer = self.server.answers.pop(0) if self.server.answers else default[path]()
+        if path == "/v1/chat/completions" and answer["usage"]["prompt_tokens"] is None:
+            answer["usage"]["prompt_tokens"] = len(json.dumps(body)) // 4
         if not isinstance(answer, Failure):
             if body.get("stream"):
                 return self.reply(b"".join(as_stream(answer)), "text/event-stream")
@@ -167,7 +181,7 @@ class ServiceTest(RepoTest):
         keys = {name: "not-a-key" for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "ELEVENLABS_API_KEY",
                                                "GEMINI_API_KEY")}
         real = elevenlabs.client.ElevenLabs
-        for patch in (mock.patch.dict(os.environ, keys, ANTHROPIC_BASE_URL=url, OPENAI_BASE_URL=url + "/v1",
+        for patch in (mock.patch.dict(os.environ, keys, ANTHROPIC_BASE_URL=url, OPENAI_BASE_URL=url + "/v1", ROOKIE_LOCAL_URL=url + "/v1",
                                       GOOGLE_GEMINI_BASE_URL=url, NO_PROXY="127.0.0.1", no_proxy="127.0.0.1"),
                       mock.patch.object(elevenlabs.client, "ElevenLabs", functools.partial(real, base_url=url)),
                       mock.patch.object(models, "BUDGET", trace.Budget()),
@@ -204,8 +218,9 @@ class Claude(ServiceTest):
         self.answer(claude(THINKING, tool(1, "open_skill", name="identity"),
                            tool(2, "open_skill", name="billing"), stop="tool_use"),
                     claude(text("Can I have the last four digits of your ID?")),
-                    claude(THINKING, tool(3, "verify_identity", id_last4="3815"), stop="tool_use"),
-                    claude(tool(4, "waive_late_fee", bill_id="2026-12"), stop="tool_use"),
+                    claude(THINKING, tool(3, "verify_identity", id_last4="3815"),
+                           tool(4, "open_skill", name="late-fees"), stop="tool_use"),
+                    claude(tool(5, "waive_late_fee", bill_id="2026-12"), stop="tool_use"),
                     claude(THINKING, text("Done, the late fee is cancelled.")))
         call, replies = self.phone("Why did my bill go up?", "3815")
         self.assertEqual(replies[1], "Done, the late fee is cancelled.")
@@ -216,6 +231,7 @@ class Claude(ServiceTest):
         self.assertEqual((first["model"], first["thinking"], first["output_config"], first["cache_control"]),
                          ("claude-opus-5-6", {"type": "adaptive"}, {"effort": "medium"}, {"type": "ephemeral"}))
         self.assertEqual(first["fallbacks"], "default")
+        self.assertEqual(first["system"][0]["cache_control"], {"type": "ephemeral"})     # shared by every call
         self.assertIn("server-side-fallback-2026-07-01", self.service.asked[0][1]["anthropic-beta"])
         self.assertTrue(all(t["strict"] for t in first["tools"]))
         history = self.asked(1)["messages"]
@@ -264,9 +280,10 @@ class Claude(ServiceTest):
             self.assertEqual(self.service.answers, [])
 
     def test_the_set_up_check_asks_both_models(self):
-        self.answer(claude(text('{"ready": true}')))
+        self.answer(claude(text('{"ready": true}')), claude(tool(1, "open_skill", name="billing"), stop="tool_use"))
         self.assertEqual(check.calls(self.settings), "claude-opus-5-6 and claude-haiku-5-5 both answered")
-        self.assertEqual([body["model"] for _, _, body in self.service.asked], ["claude-opus-5-6", "claude-haiku-5-5"])
+        self.assertEqual([body["model"] for _, _, body in self.service.asked],
+                         ["claude-opus-5-6", "claude-opus-5-6", "claude-haiku-5-5"])
         self.answer(Failure(401, "authentication_error"))
         with self.assertRaisesRegex(models.ModelError, "Check ANTHROPIC_API_KEY"):
             check.calls(self.settings)
@@ -310,8 +327,8 @@ class OpenAI(ServiceTest):
     def test_a_call_with_tools(self):
         self.answer(gpt({"type": "reasoning", "id": "rs_1", "summary": []}, function(1, "open_skill", name="billing")),
                     gpt(says("Can I have the last four digits of your ID?")),
-                    gpt(function(2, "verify_identity", id_last4="3815")),
-                    gpt(function(3, "waive_late_fee", bill_id="2026-12")), gpt(says("Done.")))
+                    gpt(function(2, "verify_identity", id_last4="3815"), function(3, "open_skill", name="late-fees")),
+                    gpt(function(4, "waive_late_fee", bill_id="2026-12")), gpt(says("Done.")))
         call, replies = self.phone("Why did my bill go up?", "3815")
         self.assertEqual((replies[1], call.account.actions), ("Done.", [["waive_late_fee", "2026-12"]]))
         first, second = self.asked(0), self.asked(1)
@@ -331,6 +348,56 @@ class OpenAI(ServiceTest):
         self.assertEqual(shadow.study(self.model, self.root / "skills")[2]["found"], 6)
 
 
+class AtHome(ServiceTest):
+    provider = "local"
+
+    def test_a_call_with_tools(self):
+        self.answer(at_home("", (1, "open_skill", {"name": "identity"}), (2, "open_skill", {"name": "billing"})),
+                    at_home("Can I have the last four digits of your ID?"),
+                    at_home("", (3, "verify_identity", {"id_last4": "3815"}), (4, "open_skill", {"name": "late-fees"})),
+                    at_home("", (5, "waive_late_fee", {"bill_id": "2026-12"})), at_home("Done."))
+        call, replies = self.phone("Why did my bill go up?", "3815")
+        self.assertEqual((replies[1], call.account.actions), ("Done.", [["waive_late_fee", "2026-12"]]))
+        first, second = self.asked(0), self.asked(1)
+        self.assertEqual((first["messages"][0]["role"], first["tools"][0]["function"]["name"]), ("system", "open_skill"))
+        kept, *results = second["messages"][2:]
+        self.assertEqual((len(kept["tool_calls"]), kept["reasoning_content"]), (2, "Let me think."))
+        self.assertEqual([(r["role"], r["tool_call_id"]) for r in results], [("tool", "call_1"), ("tool", "call_2")])
+        self.assertEqual((call.trace.cost, call.trace.cost_known, models.BUDGET.spent), (0, True, 0))
+        named = {e["model"] for e in call.trace.events if e["kind"] == "model"}
+        self.assertEqual(named, {"local/qwen3.5-9b.gguf"})      # and not whose computer it is
+
+    def test_the_long_read(self):
+        self.answer(at_home(json.dumps({"findings": FINDINGS})))
+        self.assertEqual(shadow.study(self.model, self.root / "skills")[2]["found"], 6)
+        self.assertEqual(self.asked(0)["response_format"]["json_schema"]["schema"]["required"], ["findings"])
+
+    def test_a_server_that_reads_only_the_end_is_noticed(self):
+        for tokens in (4096, 2047):         # cut to its limit, or to half of it
+            self.answer(at_home(json.dumps({"findings": FINDINGS}), reads=tokens))
+            with self.assertRaisesRegex(models.ModelError, "read only part.*OLLAMA_CONTEXT_LENGTH"):
+                shadow.learn(self.model)
+
+    def test_no_server_says_how_to_start_one(self):
+        with mock.patch.dict(os.environ, ROOKIE_LOCAL_URL="http://127.0.0.1:9/v1"):
+            with self.assertRaisesRegex(models.ModelError, "Start one first.*ollama serve"):
+                check.calls(self.settings)
+
+    def test_a_model_that_ignores_tools_is_not_ready(self):
+        self.answer(at_home('{"ready": true}'), at_home("Billing is a skill."))
+        with self.assertRaisesRegex(models.ModelError, "needs a model that can call tools"):
+            check.calls(self.settings)
+        self.answer(at_home('{"ready": true}'), at_home("", (1, "open_skill", {"name": "billing"})))
+        self.assertEqual(check.calls(self.settings), "qwen3.5:9b answered")
+
+    def test_the_callers_do_not_think(self):
+        self.answer()
+        chat = models.load(self.settings, self.settings.customer_model, effort="low").chat("Play a customer.", [])
+        chat.say("Hello?")
+        self.assertEqual(chat.step().text, "Hello, goodbye.")
+        self.assertEqual((self.asked(0)["reasoning_effort"], "tools" in self.asked(0)), ("none", False))
+
+
 class Swap(ServiceTest):
     def test_the_same_calls_on_both(self):
         self.answer()
@@ -338,9 +405,10 @@ class Swap(ServiceTest):
             main(["swap", "openai"])
         table = (self.root / "results" / "swap.md").read_text(encoding="utf-8")
         self.assertIn("|  | claude-opus-5-6 | gpt-6.3-astra |", table)
-        # One small model plays the customer for both sides, so only Rookie differs.
+        # One small model plays the customer for both sides, so only Rookie differs. In each of the
+        # 44 calls Rookie answers once, and is asked for the call reason after the caller hangs up.
         self.assertEqual(Counter(body["model"] for _, _, body in self.service.asked),
-                         {"claude-opus-5-6": 44, "gpt-6.3-astra": 44, "claude-haiku-5-5": 88})
+                         {"claude-opus-5-6": 88, "gpt-6.3-astra": 88, "claude-haiku-5-5": 88})
 
 
 # ------------------------------------------------------------------ speech

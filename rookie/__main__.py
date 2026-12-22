@@ -5,6 +5,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -64,6 +65,7 @@ def phone_call(settings, model, record: dict, skills_dir: Path, quiet: bool = Fa
         call.hear(text)
         if text.lower().rstrip(".!") in ("bye", "goodbye") or text.lower().endswith("bye."):
             break
+    call.wrap_up()
     account = call.account
     trace.log("call_end", actions=account.actions, reason=account.reason,
               handed_over=account.handed_over, violations=account.violations, at=time.time())
@@ -276,7 +278,7 @@ def cmd_swap(args) -> None:
     for settings, model in sides:
         print(f"{len(calls)} test calls on {model.model}...", flush=True)
         report = drill.run(calls, model, config.SKILLS_DIR, settings, callers,
-                           traces="swap-" + settings.model.replace("/", "-"))
+                           traces="swap-" + re.sub(r"[^\w.-]", "-", settings.model))
         fix.remember(report.results, config.SKILLS_DIR, settings)
         reports[settings.provider, settings.model] = report
     result = swap.table(reports[ours.provider, ours.model], reports[theirs.provider, theirs.model])
@@ -447,7 +449,7 @@ def cmd_train(args) -> None:
         for number, c in enumerate(everyone, 1):
             before, now = c["bills"][-2:]
             print(f"  {number} {c['name']:14} bill ₪{total(before)} -> ₪{total(now)}")
-        choice = ask_line("1-6, or Enter to stop: ")
+        choice = ask_line(f"1-{len(everyone)}, or Enter to stop: ")
         if not choice.isdigit() or not 1 <= int(choice) <= len(everyone):
             return
         phone_call(settings, model, everyone[int(choice) - 1], skills_dir, root=root)
@@ -529,7 +531,8 @@ def cmd_reset(args) -> None:
 def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--provider", choices=list(config.DEFAULT_MODELS),
-                        help="anthropic (default), openai, or standin (scripted, for tests)")
+                        help="anthropic (default), openai, local (a free model on your own computer), "
+                             "or standin (scripted, for tests)")
     common.add_argument("--model", help="model name, if not the provider's default")
 
     parser = argparse.ArgumentParser(prog="python -m rookie", description="Rookie, a new phone agent.")

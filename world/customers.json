@@ -40,5 +40,12 @@
      {"id": "2026-10", "late_days": 0, "lines": [["Flex 50GB", 119]]},
      {"id": "2026-11", "late_days": 0, "lines": [["Flex 50GB", 119]]},
      {"id": "2026-12", "late_days": 0, "lines": [["Flex 50GB", 119], ["International calls add-on", 50]]}
+   ]},
+  {"phone": "050-000-0007", "name": "Maya Dahan", "id_last4": "2749", "since": 2023, "plan": "Flex 50GB", "price": 119,
+   "waivers_last_12_months": 0, "bundle": false, "usage_alert": false,
+   "bills": [
+     {"id": "2026-10", "late_days": 0, "lines": [["Flex 50GB", 119]]},
+     {"id": "2026-11", "late_days": 0, "lines": [["Flex 50GB", 119]]},
+     {"id": "2026-12", "late_days": 12, "lines": [["Flex 50GB", 119], ["Late payment fee", 25]]}
    ]}
 ]

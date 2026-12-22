@@ -1,13 +1,13 @@
 import unittest
 
-from rookie import config, gate, models
-from rookie.loop import HANDOVER, Call
+from rookie import config, gate, models, skills
+from rookie.loop import HANDOVER, Call, system_prompt
 from rookie.models import Reply
 from rookie.standin import StandInModel
 from rookie.tools import Account
 from rookie.trace import Trace
 
-from .helpers import Script, customer
+from .helpers import Script, customer, use
 
 
 def call_with(model):
@@ -38,6 +38,51 @@ class OneCall(unittest.TestCase):
         call, _ = call_with(Script(Reply("בטח.", model="stand-in"), Reply(stop="refused", model="stand-in")))
         call.hear("למה החשבון שלי עלה?")
         self.assertEqual(call.hear("3815"), HANDOVER["he"])       # digits are not English
+
+    def test_only_digits_the_caller_said_are_checked(self):
+        for heard, counts in (("Why is my bill higher?", False), ("It's 38 15.", True), ("381, one, five", False),
+                              ("three eight one five", True), ("שלוש שמונה אחת חמש", True)):
+            with self.subTest(heard):
+                model = Script(use(("verify_identity", {"id_last4": "3815"})))
+                call, account = call_with(model)
+                call.hear(heard)
+                self.assertEqual((account.verified, "has not said" in model.results[0].content), (counts, not counts))
+
+    def test_every_call_starts_with_the_same_instructions(self):
+        prompt = system_prompt(skills.load_all(config.DAY_ONE_DIR))
+        for private in ("050-", customer()["name"], customer()["id_last4"]):
+            self.assertNotIn(private, prompt)
+
+    def test_nobody_hears_an_answer_made_up_without_a_skill(self):
+        def talk(*steps):
+            model = Script(use(("verify_identity", {"id_last4": "3815"})), *steps)
+            call, _ = call_with(model)
+            return call.hear("It's 3815. Why is my bill higher?"), [e["kind"] for e in call.trace.events]
+
+        guess, checked = Reply("I guess it is tax.", model="stand-in"), Reply("A late fee.", model="stand-in")
+        heard, kinds = talk(guess, use(("open_skill", {"name": "late-fees"})), checked)
+        self.assertEqual((heard, kinds.count("held_back")), ("A late fee.", 1))
+        self.assertEqual(talk(use(("open_skill", {"name": "billing"})), checked)[1].count("held_back"), 0)
+        heard, kinds = talk(use(("open_skill", {"name": "identity"})), guess, guess)     # asked once, not for ever
+        self.assertEqual((heard, kinds.count("held_back")), (guess.text, 1))
+        looks = use(("get_bills", {}))
+        self.assertEqual(talk(looks, use(("open_skill", {"name": "late-fees"})), looks, checked)[1].count("reminded"), 1)
+        self.assertEqual(talk(use(("open_skill", {"name": "billing"})), looks, checked)[1].count("reminded"), 0)
+
+    def test_the_reason_is_logged_when_the_caller_just_hangs_up(self):
+        hello, wrong = Reply("Hello.", model="stand-in"), use(("log_call_reason", {"reason": "billing"}))
+        right = use(("log_call_reason", {"reason": "late_fee"}), ("waive_late_fee", {"bill_id": "2026-12"}))
+        call, account = call_with(Script(hello, wrong, right))
+        call.account.verified = True
+        call.hear("What is this fee?")
+        call.wrap_up()
+        self.assertEqual((account.reason, account.actions, call.over), ("late_fee", [], True))
+        for done in ({"reason": "roaming"}, {"handed_over": True}):         # nothing left to ask
+            call, account = call_with(Script(hello))
+            call.hear("Hello?")
+            vars(account).update(done)
+            call.wrap_up()
+            self.assertNotIn("hung_up", [e["kind"] for e in call.trace.events])
 
     def test_the_cost_limit_ends_the_call(self):
         call, account = call_with(StandInModel())

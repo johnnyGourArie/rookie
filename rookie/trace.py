@@ -26,6 +26,8 @@ PRICES = {
 
 def cost_of(model: str, usage) -> float | None:
     """None means we have no price for this model, so no cost is claimed."""
+    if model.startswith("local/"):      # it runs on your own computer
+        return 0.0
     model = re.sub(r"-\d{4}-?\d\d-?\d\d$", "", model)      # a service may add the date of the version
     if model not in PRICES:
         return None

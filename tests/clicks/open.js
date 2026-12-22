@@ -2,12 +2,13 @@
 // Whatever the browser complained about is in `problems`. tests/browser.py starts this.
 const { chromium } = require('playwright');
 
-module.exports = async (story, { mic = false } = {}) => {
+module.exports = async (story, { mic = false, pretend = null } = {}) => {
   const [port, shots] = process.argv.slice(2);
   const browser = await chromium.launch({
     args: mic ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] : [] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: shots ? 2 : 1 });
   page.setDefaultTimeout(20000);
+  if (pretend) await page.addInitScript(pretend);               // runs in the page before its own code
   const problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) problems.push(m.text()); });

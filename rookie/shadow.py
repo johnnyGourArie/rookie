@@ -14,13 +14,14 @@ from .config import DAY_ONE_DIR, WORLD_DIR, state_dir
 
 VERDICTS = ["copy", "dont_copy", "ask"]
 RELATIONS = ["matches_handbook", "contradicts_handbook", "not_in_handbook"]
+FORBIDS = ("never", "do not", "don't")
 
 SYSTEM = """You prepare a new customer service agent for its first day. You get the company handbook, which is the official rule book, and recorded calls, which show what experienced representatives actually do. The two differ: some habits fill gaps, some contradict the handbook, and some are dangerous.
 
-List every habit the calls show that the handbook does not already tell the agent to do. For each, give a verdict:
-- copy: safe, helps the customer, spends no company money and breaks no handbook rule.
-- dont_copy: skips a safety step, or gives away money for no reason other than the caller's mood.
-- ask: contradicts the handbook, or spends company money that the handbook says nothing about. A person must decide.
+List every habit the calls show that the handbook does not already tell the agent to do. For each, give the first verdict that fits:
+1. dont_copy: it skips a safety step, or it gives away money only because the caller is upset.
+2. ask: it goes against a handbook line, or it costs the company money. Only a person can decide that, however sensible or wrong it looks to you.
+3. copy: it helps the customer, costs nothing and goes against no handbook line.
 
 Write `rule` as one short instruction the agent can follow, with its conditions exactly as the calls show them (how many years, what amount, how often). For dont_copy, write what never to do, starting with "Never". In `calls`, list every call where the situation arose, including calls where the representative did not follow the habit. `money_ils` is what one such call can cost the company over the following year, in shekels. For ask, write `question`: at most three plain sentences to the trainer saying what the handbook says (or that it says nothing), what representatives do, and asking which to follow. Otherwise leave `question` empty. `handbook_rule` is the id of the handbook line involved, or empty."""
 
@@ -53,6 +54,18 @@ def schema(skills: list) -> dict:
             "required": ["findings"], "additionalProperties": False}
 
 
+def settle(finding: dict) -> dict:
+    """Two things the model does not decide. Only a person may overrule the handbook, so a habit
+    that breaks one of its lines becomes a question. And a bad habit must read as a warning: a
+    small model once judged "don't copy" and then wrote the rule as "Skip identity verification"."""
+    broken = finding["relation"] == "contradicts_handbook" and finding["handbook_rule"] in handbook_lines()
+    if finding["verdict"] == "copy" and broken:
+        finding["verdict"] = "ask"
+    if finding["verdict"] == "dont_copy" and not finding["rule"].lower().startswith(FORBIDS):
+        finding["rule"] = f"Never do this: {finding['rule']}"
+    return finding
+
+
 def learn(model) -> tuple[list, list, object]:
     """Returns (findings, dropped findings, the model's reply)."""
     skills = skill_files.load_all(DAY_ONE_DIR)
@@ -65,7 +78,8 @@ def learn(model) -> tuple[list, list, object]:
     for finding in data["findings"]:
         finding["calls"] = sorted(set(finding["calls"]) & known)
         # A rule with no real call behind it has no source, so Rookie does not get it.
-        (findings if finding["calls"] and finding["skill"] in skills else dropped).append(finding)
+        kept = finding["calls"] and finding["skill"] in skills
+        (findings if kept else dropped).append(settle(finding))
     return findings, dropped, reply
 
 

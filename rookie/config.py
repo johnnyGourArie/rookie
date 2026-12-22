@@ -17,11 +17,13 @@ HEBREW = re.compile("[\u0590-\u05ff]")   # finds any Hebrew letter
 DEFAULT_MODELS = {
     "anthropic": "claude-opus-5-6",
     "openai": "gpt-6.3-astra",
+    "local": "qwen3.5:9b",
     "standin": "stand-in",
 }
 DEFAULT_CUSTOMER_MODELS = {             # plays the caller in drills; a small model is enough
     "anthropic": "claude-haiku-5-5",
     "openai": "gpt-6-luna",
+    "local": "qwen3.5:9b",              # a home computer has room for one model
     "standin": "stand-in",
 }
 
@@ -66,12 +68,14 @@ def load(provider: str | None = None, model: str | None = None) -> Settings:
     env_prefix = f"ROOKIE_{provider.upper()}"
     chosen = model or os.environ.get(f"{env_prefix}_MODEL") or DEFAULT_MODELS[provider]
     customer = os.environ.get(f"{env_prefix}_CUSTOMER_MODEL") or DEFAULT_CUSTOMER_MODELS[provider]
+    at_home = provider == "local"       # slower: one call at a time, and no thinking while a caller waits
     return Settings(
         provider=provider,
         model=chosen,
         customer_model=customer,
-        effort=os.environ.get("ROOKIE_EFFORT") or "medium",
+        effort=os.environ.get("ROOKIE_EFFORT") or ("low" if at_home else "medium"),
+        max_seconds=600 if at_home else 120,
         max_cost=float(os.environ.get("ROOKIE_MAX_COST") or 0.50),
         max_run_cost=float(os.environ.get("ROOKIE_MAX_RUN_COST") or 10),
-        workers=int(os.environ.get("ROOKIE_WORKERS") or 8),
+        workers=int(os.environ.get("ROOKIE_WORKERS") or (1 if at_home else 8)),
     )
