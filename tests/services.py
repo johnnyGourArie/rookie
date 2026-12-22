@@ -19,7 +19,7 @@ from unittest import mock
 
 import elevenlabs.client
 
-from rookie import ask, check, config, gate, models, shadow, trace, voice
+from rookie import ask, check, config, fix, gate, models, scenarios, shadow, trace, voice
 from rookie.__main__ import main
 from rookie.loop import Call
 from rookie.screen.server import Screen
@@ -263,6 +263,7 @@ class Claude(ServiceTest):
         self.assertTrue(read["stream"])
         self.assertEqual((read["output_config"]["effort"], read["output_config"]["format"]["type"]),
                          ("high", "json_schema"))
+        self.assertNotIn("maxItems", json.dumps(read))          # Claude refuses it
         self.answer(claude(text(json.dumps({"decision": "follow_calls", "rule": ""}))))
         self.assertEqual(ask.interpret(self.model, LATE_FEE, "do what they do"), ("calls", ""))
 
@@ -373,6 +374,14 @@ class AtHome(ServiceTest):
         self.answer(*map(at_home, STUDY))
         self.assertEqual(shadow.study(self.model, self.root / "skills")[2]["found"], 6)
         self.assertEqual(self.asked(0)["response_format"]["json_schema"]["schema"]["required"], ["findings"])
+
+    def test_every_list_it_writes_has_an_end(self):
+        self.answer(*map(at_home, [*STUDY, "{}"]))
+        shadow.learn(self.model)
+        fix.propose(self.model, fix.Case(scenarios.suite("visible")[0], ["missing credit"], [], "a test"), config.DAY_ONE_DIR, [])
+        for body in (self.asked(0), self.asked(-1)):
+            sent = json.dumps(body["response_format"])
+            self.assertEqual((sent.count('"array"'), sent.count('"maxItems"')), (2, 2))
 
     def test_it_thinks_first_only_if_you_ask_for_it(self):
         for wanted, sent in (("", "none"), ("medium", "medium")):

@@ -70,7 +70,7 @@ def schema(skills: list) -> dict:
     fields = {
         "title": text,
         "skill": one_of(skills),
-        "calls": {"type": "array", "items": one_of(sorted(call_ids()))},
+        "calls": {"type": "array", "items": one_of(sorted(call_ids())), "maxItems": len(call_ids())},
         "evidence": text,
         "habit": text,
         "handbook_rule": one_of(["none", *handbook_lines()]),
@@ -80,7 +80,7 @@ def schema(skills: list) -> dict:
     }
     finding = {"type": "object", "properties": fields, "required": list(fields),
                "additionalProperties": False}
-    return {"type": "object", "properties": {"findings": {"type": "array", "items": finding}},
+    return {"type": "object", "properties": {"findings": {"type": "array", "items": finding, "maxItems": 20}},
             "required": ["findings"], "additionalProperties": False}
 
 

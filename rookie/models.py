@@ -79,6 +79,14 @@ class Reply:
 
 # ---------------------------------------------------------------- Anthropic
 
+def _without_limits(shape):
+    """A small model can write the same entry for ever, so each list has a longest length. Claude
+    refuses such a limit, and the big models don't need it."""
+    if isinstance(shape, dict):
+        return {key: _without_limits(value) for key, value in shape.items() if key != "maxItems"}
+    return [_without_limits(part) for part in shape] if isinstance(shape, list) else shape
+
+
 class AnthropicModel:
     def __init__(self, model: str, effort: str = "medium"):
         try:
@@ -131,7 +139,7 @@ class AnthropicModel:
                         messages=[{"role": "user", "content": prompt}],
                         thinking={"type": "adaptive"},
                         output_config={"effort": effort,
-                                       "format": {"type": "json_schema", "schema": schema}},
+                                       "format": {"type": "json_schema", "schema": _without_limits(schema)}},
                         **self._safety()) as stream:
                     try:
                         return stream.get_final_message()
@@ -241,7 +249,7 @@ class OpenAIModel:
         started = time.monotonic()
         response = self._call(lambda: self.client.responses.create(
             model=self.model, instructions=system, input=prompt, reasoning={"effort": effort},
-            text={"format": {"type": "json_schema", "name": "answer", "schema": schema,
+            text={"format": {"type": "json_schema", "name": "answer", "schema": _without_limits(schema),
                              "strict": True}}))
         reply = _read_openai(response)
         reply.seconds = time.monotonic() - started

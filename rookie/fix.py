@@ -195,8 +195,8 @@ def propose(model, case: Case, skills_dir: Path, feedback: list) -> dict:
     text = {"type": "string"}
     rules = [r.text for s in current.values() for r in s.rules]
     fields = {"why": text, "skill": {"type": "string", "enum": list(current)},
-              "remove_rules": {"type": "array", "items": {"type": "string", "enum": rules}},
-              "add_rules": {"type": "array", "items": text}}
+              "remove_rules": {"type": "array", "items": {"type": "string", "enum": rules}, "maxItems": MAX_NEW_RULES},
+              "add_rules": {"type": "array", "items": text, "maxItems": MAX_NEW_RULES}}
     schema = {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
     data, _ = model.structured(SYSTEM, prompt, schema, effort="high")
     return data
