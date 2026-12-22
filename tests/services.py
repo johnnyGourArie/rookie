@@ -22,6 +22,7 @@ import elevenlabs.client
 from rookie import ask, check, config, gate, models, shadow, trace, voice
 from rookie.__main__ import main
 from rookie.loop import Call
+from rookie.screen.server import Screen
 from rookie.standin import FINDINGS
 from rookie.tools import Account
 
@@ -285,6 +286,14 @@ class Claude(ServiceTest):
         self.answer()
         self.assertEqual(self.phone("Hi", model=models.SavedModel(saved))[1], first)
         self.assertEqual(self.service.asked, [])
+
+    def test_the_small_model_writes_english_under_hebrew(self):
+        self.answer(claude(text('{"english": "Why did my bill go up?"}'), model="claude-haiku-5-5"))
+        screen = Screen("anthropic", None)
+        with mock.patch.object(screen, "publish") as publish:
+            screen.translate(HEARD)
+        publish.assert_called_once_with("english", line=HEARD, text="Why did my bill go up?")
+        self.assertEqual(self.asked(0)["model"], "claude-haiku-5-5")
 
     def test_the_small_model_that_plays_the_customer(self):
         self.answer(claude(text("It's 3815."), model="claude-haiku-5-5"))

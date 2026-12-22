@@ -51,6 +51,7 @@ python3 -m rookie screen --open
 
 The page shows each call as it happens: the skill Rookie opened, where every rule in it came from, what the permission check allowed, the repair and the chart.
 R rings the phone; M starts and stops the microphone.
+Lines in Hebrew get English under them, written by the small model.
 Speech to text uses ElevenLabs or OpenAI, and text to speech uses ElevenLabs or Google Gemini. With no voice keys you type.
 
 ## The choices that matter

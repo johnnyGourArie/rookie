@@ -13,6 +13,7 @@ import threading
 import time
 import traceback
 import webbrowser
+from functools import cached_property
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -25,6 +26,8 @@ from ..trace import Trace
 PAGE = Path(__file__).with_name("index.html")
 OPENING = "Hi, it's Rookie. My first shift starts in an hour and something doesn't add up. "
 THANKS = "Thank you. I wrote that down."
+ENGLISH = {"type": "object", "properties": {"english": {"type": "string"}}, "required": ["english"],
+           "additionalProperties": False}
 MAX_BODY = 15_000_000
 SLOW = {"/study", "/fix", "/approve"}         # can take minutes, so the page hears the end as an event
 
@@ -72,13 +75,14 @@ class Screen:
         self.approvals: dict = {}
         self.call = self.finished = None
         self.language = "en"
-        self._model = None
 
-    @property
-    def model(self):
-        if self._model is None:          # built on first use, so the page loads without a key
-            self._model = models.load(self.settings)
-        return self._model
+    @cached_property
+    def model(self):                     # built on first use, so the page loads without a key
+        return models.load(self.settings)
+
+    @cached_property
+    def small_model(self):               # plays the test callers, and puts English under Hebrew
+        return models.load(self.settings, self.settings.customer_model, effort="low")
 
     def publish(self, kind: str, **data) -> None:
         for inbox in list(self.listeners):
@@ -141,7 +145,7 @@ class Screen:
             raise Refused("No such customer.")
         self.hang_up()
         policy = gate.Policy()
-        trace = Trace(None, lambda event: self.publish("trace", event=event))
+        trace = Trace(None, self.show)
         trace.path = config.state_dir() / "traces" / f"{trace.id}.jsonl"
         trace.path.parent.mkdir(parents=True, exist_ok=True)
         ledger = gate.Ledger(policy, self.model.model)
@@ -149,8 +153,22 @@ class Screen:
                          trace, self.skills_dir, self.settings)
         self.language = language if language in GREETING else "en"
         greeting = GREETING[self.language]
-        self.publish("trace", event={"kind": "rookie", "text": greeting})
+        self.show({"kind": "rookie", "text": greeting})
         self.publish("sound", url=self.sound(greeting))
+
+    def show(self, event: dict) -> None:
+        """Every step of the call goes to the page, and the English for a line in Hebrew follows."""
+        self.publish("trace", event=event)
+        if event["kind"] in ("caller", "rookie") and config.HEBREW.search(event["text"]):
+            threading.Thread(target=self.translate, args=(event["text"],), daemon=True).start()
+
+    def translate(self, line: str) -> None:
+        try:
+            data, _ = self.small_model.structured("Translate this line from a phone call into natural English.",
+                                                  line, ENGLISH, effort="low")
+        except (models.ModelError, ValueError):      # the stand-in cannot translate
+            return                                   # a call matters more than its subtitles
+        self.publish("english", line=line, text=data["english"])
 
     def say(self, text: str) -> None:
         if not self.call or self.call.over:
@@ -241,9 +259,7 @@ class Screen:
         case = fix.saved_mistake(self.root)
         if case is None:
             raise Refused("No mistake is waiting to be fixed.")
-        callers = None
-        if self.settings.provider != "standin":
-            callers = models.load(self.settings, self.settings.customer_model, effort="low")
+        callers = None if self.settings.provider == "standin" else self.small_model
         result = fix.repair(case, self.settings, self.model, callers, self.root,
                             progress=lambda step, **data: self.publish("fix", step=step, **data))
         if not result.ok:

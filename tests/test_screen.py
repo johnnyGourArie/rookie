@@ -6,7 +6,7 @@ import time
 import unittest
 from unittest import mock
 
-from rookie import config, gate, skills, voice
+from rookie import config, gate, models, skills, voice
 from rookie.screen import server
 
 from .helpers import RepoTest
@@ -78,6 +78,17 @@ class ScreenServer(Client, unittest.TestCase):
         self.request("POST", "/say", {"text": "3815"})
         self.assertEqual(self.said("caller"), ["Why did my bill go up?", "3815"])
         self.assertIn("late fee", self.said("rookie")[-1])
+
+    def test_a_line_in_hebrew_gets_english_and_the_call_can_do_without(self):
+        answers = [({"english": "Hello?"}, None), models.ModelError("too busy")]
+        self.screen.small_model = mock.Mock(structured=mock.Mock(side_effect=answers))
+        self.screen.show({"kind": "caller", "text": "שלום?"})
+        while len(self.seen) < 2:
+            time.sleep(0.01)
+        self.assertEqual(self.seen[1], {"kind": "english", "line": "שלום?", "text": "Hello?"})
+        self.screen.translate("שלום?")                # this time the service fails
+        self.screen.show({"kind": "rookie", "text": "Hello."})
+        self.assertEqual([e["kind"] for e in self.seen], ["trace", "english", "trace"])
 
     def test_the_call_waits_for_the_trainers_yes(self):
         answers = []

@@ -120,6 +120,8 @@ class Hebrew(StandInModel):
         return chat
 
     def structured(self, system, prompt, schema, effort="high"):
+        if "english" in schema["properties"]:
+            return {"english": FROM_HEBREW.get(prompt, "Rookie, in English.")}, None
         for hebrew, english in FROM_HEBREW.items():
             prompt = prompt.replace(hebrew, english)
         return super().structured(system, prompt, schema, effort)
@@ -154,6 +156,8 @@ class Voice(Story, RepoTest):
         self.assertIn("Now call it", seen["hints"][1])
         self.assertEqual([b["text"] for b in seen["bubbles"] if b["who"] == "caller"], SPOKEN[1:])
         self.assertEqual({b["direction"] for b in seen["bubbles"]}, {"rtl"})
+        for bubble in seen["bubbles"]:
+            self.assertEqual(bubble["english"], FROM_HEBREW.get(bubble["text"], "Rookie, in English."))
         self.assertIn("permission: late-fees is at 'ask first', allowed", seen["steps"])
         self.assertGreater(seen["learned"], 0)
         self.assertFalse(seen["talkedOver"])

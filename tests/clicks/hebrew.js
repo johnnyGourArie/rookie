@@ -69,9 +69,11 @@ require('./open')(async ({ page, tab, press, job, shot }) => {
     await answer;
     await heardIt();
   }
+  await page.waitForFunction(() => [...document.querySelectorAll('.bubble')].every((b) => b.querySelector('.english')));
   await shot('a-call-in-hebrew');
   seen.bubbles = await page.$$eval('.bubble', (all) => all.map((b) => ({
-    who: b.classList[1], text: b.textContent, direction: getComputedStyle(b).direction })));
+    who: b.classList[1], text: b.firstChild.data, english: b.querySelector('.english').textContent,
+    direction: getComputedStyle(b).direction })));
   seen.steps = await page.$$eval('#actions li', (all) => all.map((b) => b.textContent));
   seen.learned = await page.locator('.rule.learned').count();
 

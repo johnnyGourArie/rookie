@@ -58,6 +58,7 @@
   @media (prefers-color-scheme: dark) { .bubble.caller { color:#0e0e0e; } }
   .bubble.rookie { align-self:flex-start; }
   .bubble { flex:none; }
+  .english { font-size:16px; opacity:.85; margin-top:4px; }
   .bubble.thinking { color:var(--quiet); letter-spacing:.2em; animation:breathe 1.2s infinite alternate; }
   @keyframes breathe { from { opacity:.35; } to { opacity:1; } }
   #words { flex:1; min-width:160px; }
@@ -390,6 +391,15 @@ function bubble(who, text) {
   node.dir = "auto";
   $("talk").append(node);
   node.scrollIntoView({block: "nearest"});
+}
+function subtitle(line, text) {
+  for (const node of $("talk").children) {
+    if (node.firstChild.data !== line || node.lastChild !== node.firstChild) continue;
+    const english = el("div", "english", text);
+    english.dir = "ltr";
+    node.append(english);
+  }
+  $("talk").lastChild?.scrollIntoView({block: "nearest"});      // it may be an older line that grew
 }
 function action(text, cls) {
   const item = el("li", cls, text);
@@ -779,6 +789,7 @@ events.onmessage = (message) => {
   const e = JSON.parse(message.data);
   if (e.kind === "done") jobEnded(e.path, e.answer);
   if (e.kind === "trace") onTrace(e.event);
+  if (e.kind === "english") subtitle(e.line, e.text);
   if (e.kind === "sound") play(e.url);
   if (e.kind === "approval") {
     approvalId = e.id;
