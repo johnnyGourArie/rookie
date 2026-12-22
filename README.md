@@ -29,6 +29,7 @@ This part needs [Python 3.10 or newer](https://www.python.org/downloads/), becau
 python3 -m venv .venv && source .venv/bin/activate   # Windows: py -m venv .venv, then .venv\Scripts\activate
 pip install -r requirements.txt
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+python3 -m rookie check            # one small question, to see that the key works
 python3 -m rookie train            # typed; add --screen to do it in the browser
 ```
 
@@ -54,7 +55,7 @@ Speech to text uses ElevenLabs or OpenAI, and text to speech uses ElevenLabs or 
 
 ## The choices that matter
 
-- **No agent framework.** The loop is [`rookie/loop.py`](rookie/loop.py), about 110 lines.
+- **No agent framework.** The loop is [`rookie/loop.py`](rookie/loop.py), about 120 lines.
 - **Skills are short files, opened when needed.** Every rule names its source: a handbook line, the calls, the trainer or a fixed mistake.
 - **Permissions are plain code, not prompting.** Each skill is at *watch*, *suggest*, *ask first* or *alone*. *Alone* takes 35 clean test calls in a row, and one serious mistake takes a level away.
 - **Calls are graded by what happened to the account**, not by how the answer sounded.
@@ -71,6 +72,7 @@ None yet. `python3 -m rookie fix --pr` opens one for a failed call: the call, th
 | `python3 -m rookie …` | |
 |---|---|
 | `replay` | play the saved session, or a call log |
+| `check` | are the keys, GitHub and the voices ready? |
 | `train` | your turn, on a private copy; `--screen` does it in the browser |
 | `screen` | calls, questions, repair and chart in the browser |
 | `chat` | call Rookie by typing |
@@ -102,6 +104,7 @@ To try `train`, `screen`, `chat`, `learn`, `drill`, `exam` or `fix` with no key,
 | `rookie/swap.py`, `chart.py` | two models side by side; the chart of the three scores |
 | `rookie/voice.py`, `screen/` | speech and the browser page |
 | `rookie/trace.py`, `console.py`, `replay.py` | the log of every step and how it is shown |
+| `rookie/check.py`, `config.py` | is everything set up, and the settings |
 | `rookie/standin.py` | a scripted model for tests |
 | `skills/` | what Rookie knows now |
 | `world/` | the made-up company: handbook, calls, customers, answer key |

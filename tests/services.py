@@ -19,7 +19,7 @@ from unittest import mock
 
 import elevenlabs.client
 
-from rookie import ask, config, gate, models, shadow, trace, voice
+from rookie import ask, check, config, gate, models, shadow, trace, voice
 from rookie.__main__ import main
 from rookie.loop import Call
 from rookie.standin import FINDINGS
@@ -262,6 +262,14 @@ class Claude(ServiceTest):
             self.assertIn(advice, next(e["error"] for e in call.trace.events if e["kind"] == "error"))
             self.assertEqual(self.service.answers, [])
 
+    def test_the_set_up_check_asks_both_models(self):
+        self.answer(claude(text('{"ready": true}')))
+        self.assertEqual(check.calls(self.settings), "claude-opus-5-6 and claude-haiku-5-5 both answered")
+        self.assertEqual([body["model"] for _, _, body in self.service.asked], ["claude-opus-5-6", "claude-haiku-5-5"])
+        self.answer(Failure(401, "authentication_error"))
+        with self.assertRaisesRegex(models.ModelError, "Check ANTHROPIC_API_KEY"):
+            check.calls(self.settings)
+
     def test_nothing_is_sent_once_the_money_is_gone(self):
         self.answer()
         self.phone("Hi")
@@ -333,6 +341,9 @@ class Speech(ServiceTest):
         self.assertEqual(voice.ears(), ["elevenlabs", "openai"])
         for service in voice.ears():
             self.assertEqual(voice.transcribe(b"sound", "audio/webm;codecs=opus", "he", service), HEARD)
+
+    def test_the_set_up_check_speaks_and_listens(self):
+        self.assertEqual(check.talking(self.settings), f"elevenlabs said {check.WORD}, elevenlabs heard {HEARD}")
 
     def test_every_voice(self):
         self.assertEqual(voice.voices(), ["elevenlabs", "gemini"])

@@ -20,9 +20,10 @@ Claude wrote the code and this diary through Claude Code, working from a written
 
 - **The trainer could only say yes.** A no now closes the pull request, and the reason goes into the next attempt.
 - **A yes did not wait for GitHub.** It merged before the tests there had finished. It now checks the exact commit with the guard, waits for the tests, and refuses if either fails.
-
 - **The second repair picked the call the first one had fixed.** `fix` read the last drill and did not check what had changed since. With a real model that is three paid attempts at nothing. Rehearsing five repairs in a row found it; every test until then had done one.
 - **A hidden call could reach a repair.** Running the hidden calls overwrote the report that `fix` chooses from, which breaks the one rule that makes the hidden score worth anything. The hidden report is no longer kept there.
+
+- **The form remembered the last mistake.** After one mistake was recorded, the next call started with the same boxes ticked and the same note. The second test would have asked for the wrong thing. A browser test now reports two calls in a row.
 
 ## 22 December: a Hebrew call through a real browser
 
@@ -39,3 +40,4 @@ Claude wrote the code and this diary through Claude Code, working from a written
 - **Comparing two models needs the same callers.** If each model also played its own customers, the score would measure both. `swap` keeps one small model as the caller for both sides.
 - **A small lead is not a win.** On 44 calls, beating another model by 3 to 1 on the calls they disagree on happens 62% of the time by chance. `swap` prints that number next to the score.
 - **Stopping halfway threw away paid work.** The comparison behind the chart grades 66 calls, and one failure of the service near the end would have lost them all. It now goes on from the last version it finished.
+- **The hardest tests were missing from the repo.** The ones that click through the page and run the real AI packages existed only on the computer where they were written. They are in `tests/` now, and GitHub runs them.

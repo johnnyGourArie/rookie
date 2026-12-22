@@ -10,8 +10,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import (ask, chart, config, console, drill, fix, gate, models, pulls, replay, scenarios,
-               shadow, skills, swap, voice)
+from . import (ask, chart, check, config, console, drill, fix, gate, models, pulls, replay,
+               scenarios, shadow, skills, swap, voice)
 from .loop import GREETING, Call
 from .tools import REASONS, Account, total
 from .trace import BUDGET, Trace
@@ -501,6 +501,11 @@ def cmd_screen(args) -> None:
     server.serve(args.provider, args.model, args.port, args.open)
 
 
+def cmd_check(args) -> None:
+    if not check.run(config.load(args.provider, args.model)):
+        raise SystemExit(1)
+
+
 def cmd_voice_test(args) -> None:
     config.load(args.provider, args.model)          # reads .env
     try:
@@ -540,6 +545,9 @@ def build_parser() -> argparse.ArgumentParser:
     play.add_argument("file", nargs="?", help="a recording or a call log")
     play.add_argument("--fast", action="store_true", help="without pauses")
     play.set_defaults(run=cmd_replay)
+
+    ready = sub.add_parser("check", parents=[common], help="are the keys, GitHub and the voices ready?")
+    ready.set_defaults(run=cmd_check)
 
     train = sub.add_parser("train", parents=[common], help="your turn: teach Rookie, then break it")
     train.add_argument("--screen", action="store_true", help="in the browser, where you can also talk")
