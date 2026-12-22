@@ -93,6 +93,11 @@ def keep_fixes(skills_dir) -> None:
             skill_files.add_rule(skills_dir, change["skill"], *skill_files.RULE.match(line).groups())
 
 
+def forget_answers(skills_dir) -> None:
+    """Saved answers were given with the old skills. The next repair saves new ones."""
+    (Path(skills_dir).parent / "tests" / "saved_answers.jsonl").unlink(missing_ok=True)
+
+
 def score(findings: list) -> dict:
     """How much of the practice world's answer key the reading found."""
     key = json.loads((WORLD_DIR / "answer_key.json").read_text(encoding="utf-8"))
@@ -125,4 +130,5 @@ def study(model, skills_dir) -> tuple[list, list, dict]:
     skill_files.copy_folder(DAY_ONE_DIR, skills_dir)
     apply(findings, skills_dir)
     keep_fixes(skills_dir)
+    forget_answers(skills_dir)
     return findings, dropped, score(findings)

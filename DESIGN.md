@@ -56,7 +56,7 @@ What stays however good the model gets: the identity lock, the permission check,
 - Hidden test calls come from the same generator as visible ones. They catch a fix that memorizes a call, not kinds of calls nobody thought of.
 - Grading looks at account changes and the logged reason. A rude or wrong sentence passes.
 - The tests take the trainer's answers as the truth. The third bar of the chart shows whether Rookie applies what it was told, not whether the trainer was right.
-- Changing the skills by hand, or with `reset`, can leave saved answers that no longer match; CI then fails until they are recorded again.
+- Studying again, or `reset`, throws away the saved answers of past mistakes, because they were given with other skills. CI has nothing to replay until the next repair saves new ones.
 
 ## Who wrote it
 

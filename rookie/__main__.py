@@ -177,7 +177,7 @@ def cmd_reject(args) -> None:
 
 def offer_commit(ask_first: bool) -> None:
     """Fixes are changes to what is committed, so offer to commit what was learned."""
-    later = "Commit it before the first fix: git add skills && git commit -m 'What Rookie knows now'"
+    later = "Commit it before the first fix: git add skills tests && git commit -m 'What Rookie knows now'"
     if not pulls.learned():
         return
     if ask_first and ask_line("Commit what Rookie learned to git? [Y/n] ", "y").lower().startswith("y"):
@@ -500,6 +500,7 @@ def cmd_voice_test(args) -> None:
 
 def cmd_reset(args) -> None:
     skills.copy_folder(config.DAY_ONE_DIR, config.SKILLS_DIR)
+    shadow.forget_answers(config.SKILLS_DIR)
     for name in ("levels.json", "findings.json", "answers.json", "mistake.json",
                  "results-cache.json", "drill.json"):
         (config.state_dir() / name).unlink(missing_ok=True)

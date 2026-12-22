@@ -63,9 +63,9 @@ def learned(root: Path = ROOT) -> bool:
 
 
 def commit_learning(root: Path = ROOT) -> None:
-    _git(root, "add", "skills")
+    _git(root, "add", "-A", "skills", "tests")
     _git(root, *identity(root), "commit", "-q", "-m",
-         "Rookie learns from the calls and the trainer", "--", "skills")
+         "Rookie learns from the calls and the trainer", "--", "skills", "tests")
 
 
 def check_ready(root: Path = ROOT, pr: bool = False) -> None:

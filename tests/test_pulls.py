@@ -4,7 +4,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from unittest import mock
 
-from rookie import drill, fix, pulls
+from rookie import drill, fix, pulls, shadow
 from rookie.config import state_dir
 from rookie.scenarios import suite
 from rookie.standin import StandInModel
@@ -102,6 +102,14 @@ class PullRequests(RepoTest):
         self.assertIn("[mistake R001]", self.rules())
         self.assertFalse((state_dir() / "mistake.json").exists())
         pulls.check_ready(self.root, pr=True)
+
+        # Studying again keeps the approved change, but not answers given with other skills.
+        self.assertTrue((self.root / "tests" / "saved_answers.jsonl").exists())
+        shadow.study(StandInModel(), self.root / "skills")
+        pulls.commit_learning(self.root)
+        self.assertIn("[mistake R001]", self.rules())
+        self.assertEqual(git(self.root, "status", "--porcelain"), "")
+        self.assertNotIn("saved_answers", git(self.root, "ls-files"))
 
     def test_yes_is_not_enough_when_the_tests_fail_or_the_branch_was_changed(self):
         record = self.open_one()
