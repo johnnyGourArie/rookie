@@ -1,0 +1,105 @@
+# Rookie
+
+Two candidates are applying. One of them is written in Python.
+
+**Video:** not recorded yet.
+
+Rookie is an AI agent on its first day at Hoopoe Telecom, a made-up phone company.
+It reads the handbook and 60 recorded calls, then calls its trainer about what doesn't add up.
+When it gets a call wrong, it turns that call into a test, edits its own instructions and asks a person to approve.
+
+```
+python3 -m rookie replay
+```
+
+That plays a saved session: a call on day one, the reading, three questions to the trainer and the same call again.
+It needs Python 3.10 or newer, no packages and no API key.
+The saved session was recorded with a scripted stand-in, not a real model, so it shows how Rookie works, not how well a model does.
+
+## Results
+
+Not measured yet. `python3 -m rookie learn` followed by `python3 -m rookie drill --compare` grades the same 22 hidden test calls three times (handbook only, then with the recorded calls, then with the trainer's three answers) and writes `results/scores.svg`.
+
+## Your turn: train it
+
+You are the trainer. Rookie asks you its three questions, then you call it and try to break it.
+
+```
+pip install -r requirements.txt
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+python3 -m rookie train
+```
+
+`train` works on a private copy under `state/train`, so nothing in the repo changes.
+The default model is `claude-opus-5-6`, which needs 30-day data retention on your account.
+Every call prints what it cost. Set a spending limit on the key before you start.
+
+To use OpenAI instead, `pip install openai`, put `ROOKIE_PROVIDER=openai` and `OPENAI_API_KEY` in `.env`, and run the same commands.
+
+## The screen and voice
+
+```
+pip install -r requirements-voice.txt
+cp .env.example .env            # add the keys you have
+python3 -m rookie voice-test    # hear the same Hebrew sentence from each voice
+python3 -m rookie screen --open
+```
+
+The page shows each call as it happens: the skill Rookie opened, where every rule in it came from, what the permission check allowed, the repair and the chart.
+R rings the phone; M starts and stops the microphone.
+Speech to text uses ElevenLabs or OpenAI, and text to speech uses ElevenLabs or Google Gemini. With no voice keys you type.
+
+## The choices that matter
+
+- **No agent framework.** The loop is [`rookie/loop.py`](rookie/loop.py), about 110 lines.
+- **Skills are short files, opened when needed.** Every rule names its source: a handbook line, the calls, the trainer or a fixed mistake.
+- **Permissions are plain code, not prompting.** Each skill is at *watch*, *suggest*, *ask first* or *alone*. *Alone* takes 35 clean test calls in a row, and one serious mistake takes a level away.
+- **Calls are graded by what happened to the account**, not by how the answer sounded.
+- **Rookie can't mark its own exam.** A fix changes the rules of one skill, adds a test and saves the model's answers. [`rookie/guard.py`](rookie/guard.py) refuses any change outside skill rules, new tests and saved answers, and CI runs the guard from the base branch.
+
+Why, and what is weak about it: [DESIGN.md](DESIGN.md).
+
+## Rookie's pull requests
+
+None yet. `python3 -m rookie fix --pr` opens one for a failed call: the call, the change to one skill and the test scores before and after. It needs the [GitHub CLI](https://cli.github.com).
+
+## Commands
+
+| `python3 -m rookie …` | |
+|---|---|
+| `replay` | play the saved session, or a call log |
+| `train` | your turn, on a private copy |
+| `screen` | calls, questions, repair and chart in the browser |
+| `chat` | call Rookie by typing |
+| `learn` | read the calls and ask the three questions |
+| `drill` | run test calls; `--compare` draws the chart |
+| `exam SKILL` | 35 test calls on one skill, to earn *alone* |
+| `fix`, `approve` | repair a mistake, then merge it |
+| `levels` | see or set what each skill may do |
+| `voice-test` | compare the Hebrew speech services |
+| `reset` | forget everything learned |
+
+To try `train`, `screen`, `chat`, `learn`, `drill`, `exam` or `fix` with no key, add `--provider standin`.
+
+## The files
+
+| File | What it does |
+|---|---|
+| `rookie/loop.py` | the call: ask the model, run its tool, repeat, give up safely |
+| `rookie/models.py` | Claude and OpenAI behind one interface; records and replays answers |
+| `rookie/tools.py` | the fake account system and its identity lock |
+| `rookie/gate.py` | the permission check and the levels |
+| `rookie/skills.py` | reads and writes the skill files |
+| `rookie/shadow.py` | one long read of the handbook and calls |
+| `rookie/ask.py` | picks three questions and turns answers into rules |
+| `rookie/scenarios.py`, `drill.py` | fake customers and grading |
+| `rookie/fix.py`, `guard.py` | the repair, the proof and the limit on what may change |
+| `rookie/voice.py`, `screen/` | speech and the browser page |
+| `rookie/trace.py`, `console.py`, `replay.py` | the log of every step and how it is shown |
+| `rookie/standin.py` | a scripted model for tests |
+| `skills/` | what Rookie knows now |
+| `world/` | the made-up company: handbook, calls, customers, answer key |
+
+Tests: `python3 -m unittest` (no key, no packages).
+
+Hoopoe Telecom, its customers and its calls are all made up.

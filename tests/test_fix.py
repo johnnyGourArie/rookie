@@ -5,8 +5,9 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from rookie import config, drill, fix, guard, models
+from rookie import config, drill, fix, guard, models, shadow
 from rookie.config import state_dir
 from rookie.scenarios import regressions, suite
 from rookie.standin import StandInModel
@@ -68,6 +69,12 @@ class SelfRepair(unittest.TestCase):
                            self.root / "skills", self.settings, traces="fix-replay")
         self.assertEqual((report.passed, report.total), (1, 1))
 
+        # Studying the calls again starts from the handbook, but the approved change stays.
+        shadow.study(self.model, self.root / "skills")
+        rules = (self.root / "skills" / "late-fees.md").read_text()
+        self.assertIn(f"[mistake {record['id']}]", rules)
+        self.assertNotIn("Never cancel", rules)
+
     def test_a_fix_that_breaks_other_calls_is_refused(self):
         case = self.failed_test_call()
         result = fix.repair(case, self.settings, CancelsEverything(), None, root=self.root)
@@ -75,6 +82,20 @@ class SelfRepair(unittest.TestCase):
         self.assertEqual(result.attempts, 3)
         self.assertIn("broke late_fee_new", result.check.failure)
         self.assertEqual(git(self.root, "status", "--porcelain"), "")
+
+    def test_a_pull_request_needs_a_pushed_main(self):
+        with mock.patch.object(fix.shutil, "which", return_value="/usr/bin/gh"):
+            with self.assertRaisesRegex(fix.FixError, "on GitHub first"):
+                fix.check_clean(self.root, pr=True)
+            remote = Path(tempfile.mkdtemp())
+            self.addCleanup(shutil.rmtree, remote, True)
+            git(remote, "init", "-q", "--bare")
+            git(self.root, "remote", "add", "origin", str(remote))
+            git(self.root, "push", "-q", "-u", "origin", "main")
+            fix.check_clean(self.root, pr=True)
+            git(self.root, "commit", "-q", "--allow-empty", "-m", "not pushed")
+            with self.assertRaisesRegex(fix.FixError, "Push main first"):
+                fix.check_clean(self.root, pr=True)
 
     def test_uncommitted_skills_are_refused(self):
         (self.root / "skills" / "credits.md").write_text("changed", encoding="utf-8")

@@ -221,7 +221,7 @@ class Screen:
     # ------------------------------------------------------------ repair
 
     def repair(self, open_pr: bool) -> None:
-        fix.check_clean()
+        fix.check_clean(pr=open_pr)
         case = fix.saved_mistake()
         if case is None:
             raise Refused("No mistake is waiting to be fixed.")

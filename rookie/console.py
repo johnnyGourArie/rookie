@@ -57,7 +57,7 @@ def show(event: dict, caller: bool = True, detail: bool = True) -> None:
     elif kind == "result":
         text = json.dumps(event["result"], ensure_ascii=False)
         print(dim(f"  <- {text if len(text) <= 160 else text[:157] + '...'}"))
-    elif kind == "model":
+    elif kind == "model" and (event["input_tokens"] or event["output_tokens"]):
         cost = "" if event.get("cost_usd") is None else f", ${event['cost_usd']:.4f}"
         tokens = event["input_tokens"] + event.get("cache_read_tokens", 0)
         print(dim(f"  (model {event['seconds']}s, {tokens} in, {event['output_tokens']} out{cost})"))

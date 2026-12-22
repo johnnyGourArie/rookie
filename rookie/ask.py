@@ -19,8 +19,10 @@ def stake(finding: dict) -> float:
 
 
 def pick(findings: list, count: int = 3) -> list:
+    """The open questions with the most at stake. Clashes with the handbook come first."""
     open_questions = [f for f in findings if f["verdict"] == "ask"]
-    return sorted(open_questions, key=stake, reverse=True)[:count]
+    chosen = sorted(open_questions, key=stake, reverse=True)[:count]
+    return sorted(chosen, key=lambda f: f["relation"] != "contradicts_handbook")
 
 
 def habit_of(finding: dict) -> str | None:

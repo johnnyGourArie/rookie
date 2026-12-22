@@ -1,0 +1,38 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # A change Rookie makes to itself may only touch what rookie/guard.py allows.
+      # The guard is taken from the base branch, so the change cannot rewrite its own check.
+      - name: Check what Rookie changed
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'rookie/')
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git show "$BASE:rookie/guard.py" > "$RUNNER_TEMP/guard.py"
+          python "$RUNNER_TEMP/guard.py" "$BASE" "$HEAD"
+
+      # No packages and no API keys: the tests use a scripted stand-in model.
+      - name: Tests
+        run: python -m unittest -v
+
+      - name: Every past mistake again, from the saved answers
+        run: python -m rookie drill --regressions --answers replay --strict --if-saved

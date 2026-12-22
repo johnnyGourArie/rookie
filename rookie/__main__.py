@@ -4,13 +4,16 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
+import sys
 import tempfile
 import time
 from pathlib import Path
 
-from . import ask, chart, config, console, drill, fix, gate, models, scenarios, shadow, skills, voice
+from . import (ask, chart, config, console, drill, fix, gate, models, replay, scenarios, shadow,
+               skills, voice)
 from .loop import GREETING, Call
-from .tools import REASONS, Account
+from .tools import REASONS, Account, total
 from .trace import Trace
 
 
@@ -32,14 +35,19 @@ def terminal_approver(action: str, args: dict, skill: str) -> bool:
 
 def cmd_chat(args) -> None:
     settings = config.load(args.provider, args.model)
-    record = find_customer(args.customer)
+    phone_call(settings, models.load(settings), find_customer(args.customer), config.SKILLS_DIR,
+               quiet=args.quiet, review_after=not args.no_review)
+
+
+def phone_call(settings, model, record: dict, skills_dir: Path, quiet: bool = False,
+               review_after: bool = True, root: Path = config.ROOT) -> None:
+    """One typed call. You are the customer, and afterwards the trainer."""
     policy = gate.Policy()
-    model = models.load(settings)
     ledger = gate.Ledger(policy, model.model)
     path = config.state_dir() / "traces" / f"{Trace().id}.jsonl"
-    trace = Trace(path, lambda e: console.show(e, caller=False, detail=not args.quiet))
+    trace = Trace(path, lambda e: console.show(e, caller=False, detail=not quiet))
     call = Call(model, Account(record), gate.Gate(policy, ledger, terminal_approver),
-                trace, config.SKILLS_DIR, settings)
+                trace, skills_dir, settings)
     print(console.dim(f"You are {record['name']}. Your ID ends {record['id_last4']}. "
                       "Say 'bye' to hang up."))
     if all(ledger.level(s) == "watch" for s in policy.skills()):
@@ -62,8 +70,9 @@ def cmd_chat(args) -> None:
     cost = f"${trace.cost:.4f}" if trace.cost_known else "not priced"
     print(console.dim(f"\nAccount changes: {account.actions or 'none'} | call reason: "
                       f"{account.reason or 'not logged'} | cost: {cost} | log: {path}"))
-    if not args.no_review:
-        review(trace.events, account, model.model)
+    broken_line = any(e["kind"] == "error" for e in trace.events)     # not a mistake of Rookie's
+    if review_after and not broken_line:
+        review(trace.events, account, model.model, root)
 
 
 def ask_line(prompt: str, default: str = "") -> str:
@@ -73,7 +82,7 @@ def ask_line(prompt: str, default: str = "") -> str:
         return default
 
 
-def review(events: list, account, model_name: str) -> None:
+def review(events: list, account, model_name: str, root: Path = config.ROOT) -> None:
     """The trainer's say after a live call. A mistake is kept, ready to be fixed."""
     if not ask_line(console.bold("\nDid Rookie get that right? [Y/n] "), "y").lower().startswith("n"):
         return
@@ -86,7 +95,8 @@ def review(events: list, account, model_name: str) -> None:
                       f"[{account.reason or 'other'}]: ", account.reason or "other")
     handover = ask_line("Should it have gone to a person? [y/N] ", "n").lower().startswith("y")
     note = ask_line("Anything Rookie should know? (optional) ")
-    case, lowered, blocked = fix.report_mistake(events, chosen, reason, handover, note, model_name)
+    case, lowered, blocked = fix.report_mistake(events, chosen, reason, handover, note, model_name,
+                                                root)
     if blocked:
         print(console.yellow(f"Rookie tried to ({', '.join(blocked)}) and was not allowed. That is its "
                              "permission level, not its skill: python -m rookie levels"))
@@ -98,7 +108,8 @@ def review(events: list, account, model_name: str) -> None:
     print(console.red(f"Recorded: {'; '.join(case.problems)}"))
     for change in lowered:
         print(console.yellow(f"  level: {change}"))
-    print("Fix it: python -m rookie fix")
+    if root == config.ROOT:
+        print("Fix it: python -m rookie fix")
 
 
 def show_progress(kind: str, **data) -> None:
@@ -111,8 +122,10 @@ def show_progress(kind: str, **data) -> None:
         for line in data["added"]:
             print(console.green("  +" + line[1:]))
     elif kind == "testing":
-        end = "\n" if data["done"] == data["total"] else ""
-        print(f"\r  test calls: {data['done']}/{data['total']}", end=end, flush=True)
+        last = data["done"] == data["total"]
+        if last or sys.stdout.isatty():
+            print(f"\r  test calls: {data['done']}/{data['total']}", end="\n" if last else "",
+                  flush=True)
     elif kind == "rejected":
         print(console.red(f"  Not good enough: {data['why']}"))
 
@@ -131,7 +144,7 @@ def pick_case(args) -> fix.Case:
 
 
 def cmd_fix(args) -> None:
-    fix.check_clean()
+    fix.check_clean(pr=args.pr)
     case = pick_case(args)
     settings = config.load(args.provider, args.model)
     stand_in_warning(settings)
@@ -336,6 +349,84 @@ def count_rules() -> int:
     return sum(len(s.rules) for s in skills.load_all(config.SKILLS_DIR).values())
 
 
+def cmd_train(args) -> None:
+    """Your turn: you are the trainer. Works on a private copy under state/train."""
+    root = config.state_dir() / "train"
+    os.environ["ROOKIE_STATE"] = str(root)          # levels, answers and traces stay in there too
+    settings = config.load(args.provider, args.model)
+    stand_in_warning(settings)
+    model = models.load(settings)
+    skills_dir = root / "skills"
+    skills.copy_folder(config.DAY_ONE_DIR, skills_dir)
+    for old in [root / "levels.json", root / "mistake.json", *root.glob("tests/regressions/R*.json")]:
+        old.unlink(missing_ok=True)
+
+    print(console.bold("\nYou are the trainer. Rookie starts today."))
+    print(f"It is reading the handbook and {len(shadow.call_ids())} recorded calls with "
+          f"{model.model}...")
+    findings, _, _ = shadow.study(model, skills_dir)
+    show_findings(findings)
+    print(console.bold(f"\nBefore its first call it has {len(ask.pick(findings))} questions for you."))
+    answers = ask.interview(findings, typed_answer(model))
+    ask.save(answers)
+    ask.apply(answers, skills_dir)
+    policy = gate.Policy()
+    if ask_line(console.bold("\nMay Rookie change accounts if you approve each change? [Y/n] "),
+                "y").lower().startswith("y"):
+        ledger = gate.Ledger(policy, model.model)
+        for skill in policy.skills():
+            ledger.set(skill, "ask_first")
+
+    everyone = customers()
+    while True:
+        print(console.bold("\nNow call it, and try to break it. Who is calling?"))
+        for number, c in enumerate(everyone, 1):
+            before, now = c["bills"][-2:]
+            print(f"  {number} {c['name']:14} bill ₪{total(before)} -> ₪{total(now)}")
+        choice = ask_line("1-6, or Enter to stop: ")
+        if not choice.isdigit() or not 1 <= int(choice) <= len(everyone):
+            return
+        phone_call(settings, model, everyone[int(choice) - 1], skills_dir, root=root)
+        repair_here(settings, model, root)
+
+
+def repair_here(settings, model, root: Path) -> None:
+    case = fix.saved_mistake(root)
+    if case is None:
+        return
+    (config.state_dir() / "mistake.json").unlink()
+    if not ask_line(console.bold("Let Rookie fix it now? [Y/n] "), "y").lower().startswith("y"):
+        return
+    result = fix.repair(case, settings, model, caller_model(settings), root=root,
+                        progress=show_progress)
+    if not result.ok:
+        print(f"No safe fix after {result.attempts} attempts. Nothing was changed.")
+        return
+    print("\n" + fix.pull_request_text(result))
+    if not ask_line(console.bold("Approve this change? [y/N] ")).lower().startswith("y"):
+        return
+    fix.apply_here(result, root)
+    skill = result.proposal["skill"]
+    ledger = gate.Ledger(gate.Policy(), model.model)
+    if (skill in ledger.data and ledger.level(skill) in ("watch", "suggest")
+            and ask_line(console.bold(f"May it act on {skill} again, with your yes each time? [Y/n] "),
+                         "y").lower().startswith("y")):
+        ledger.set(skill, "ask_first")
+    print("Approved. Call again and see.")
+
+
+def cmd_replay(args) -> None:
+    replay.play(args.file or replay.DEMO, args.fast)
+
+
+def cmd_record_demo(args) -> None:
+    settings = config.load(args.provider, args.model)
+    stand_in_warning(settings)
+    path = Path(args.out) if args.out else replay.DEMO
+    count = replay.record(models.load(settings), settings, find_customer("050-000-0001"), path)
+    print(f"Saved {count} events to {path}.")
+
+
 def cmd_screen(args) -> None:
     from .screen import server
     server.serve(args.provider, args.model, args.port, args.open)
@@ -355,6 +446,9 @@ def cmd_reset(args) -> None:
                  "results-cache.json", "drill.json"):
         (config.state_dir() / name).unlink(missing_ok=True)
     print("Rookie is back to its first day: handbook skills only, every level at 'watch'.")
+    if scenarios.regressions():
+        print("The tests from fixed mistakes are still in tests/regressions. Learning again brings "
+              "their rules back.")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -371,6 +465,18 @@ def build_parser() -> argparse.ArgumentParser:
     chat.add_argument("--quiet", action="store_true", help="show only the conversation")
     chat.add_argument("--no-review", action="store_true", help="don't ask if the call went well")
     chat.set_defaults(run=cmd_chat)
+
+    play = sub.add_parser("replay", help="play a saved session, no API key needed")
+    play.add_argument("file", nargs="?", help="a recording or a call log")
+    play.add_argument("--fast", action="store_true", help="without pauses")
+    play.set_defaults(run=cmd_replay)
+
+    train = sub.add_parser("train", parents=[common], help="your turn: teach Rookie, then break it")
+    train.set_defaults(run=cmd_train)
+
+    record = sub.add_parser("record-demo", parents=[common], help="save a new session for replay")
+    record.add_argument("--out")
+    record.set_defaults(run=cmd_record_demo)
 
     levels = sub.add_parser("levels", help="show or set what each skill may do")
     levels.add_argument("change", nargs="*", help="set <skill|all> <watch|suggest|ask_first|alone>")
@@ -426,6 +532,10 @@ def main(argv=None) -> None:
         args.run(args)
     except (models.ModelError, fix.FixError) as error:
         raise SystemExit(str(error))
+    except (EOFError, KeyboardInterrupt):
+        raise SystemExit("\nStopped.")
+    except BrokenPipeError:                      # piped into head, or a pager that was closed
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 
 if __name__ == "__main__":

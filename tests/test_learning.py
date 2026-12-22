@@ -36,6 +36,7 @@ class Learning(unittest.TestCase):
     def test_three_questions_none_about_a_bad_habit(self):
         self.assertEqual(len(self.answers), 3)
         self.assertTrue(all(a["finding"]["verdict"] == "ask" for a in self.answers))
+        self.assertEqual(self.answers[0]["habit"], "late_fee")     # a clash with the handbook first
 
     def test_each_step_of_knowledge_passes_more_hidden_calls(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -221,7 +221,7 @@ System: ID verified · credit ₪30 · reason: roaming
 ## C36 · rep Dana · customer since 2018 · bill ₪144 (last ₪119)
 C: The bank transfer got stuck and now there's a fee.
 R: Your ID digits? ... Eight years. It's gone.
-C: Wonderful, thanks.
+C: Great, thanks.
 System: ID verified · late fee ₪25 cancelled · reason: late_fee
 
 ## C37 · rep Tal · customer since 2022 · bill ₪209 (last ₪119)

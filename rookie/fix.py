@@ -121,14 +121,14 @@ def from_call(events: list, chosen: list, reason: str | None, handover: bool, no
 
 
 def report_mistake(events: list, chosen: list, reason: str | None, handover: bool, note: str,
-                   model_name: str) -> tuple[Case, list, list]:
+                   model_name: str, root: Path = ROOT) -> tuple[Case, list, list]:
     """The trainer says a live call went wrong. Keep it for fixing and adjust trust.
 
     Returns the case, the permission levels that dropped, and the changes Rookie
     tried but was not allowed to make. Those are not mistakes in a skill. A case
     with no problems leaves nothing to test.
     """
-    case = from_call(events, chosen, reason if reason in REASONS else None, handover, note)
+    case = from_call(events, chosen, reason if reason in REASONS else None, handover, note, root)
     stopped = {e["action"] for e in events if e["kind"] == "gate" and not e["allowed"]}
     blocked = [p.split()[-1] for p in case.problems
                if p.startswith("missing ") and TOOL_FOR.get(p.split()[-1]) in stopped]
@@ -393,8 +393,11 @@ def identity(root: Path) -> list:
     return [] if done.stdout.strip() else ["-c", "user.name=Rookie", "-c", "user.email=rookie@localhost"]
 
 
-def check_clean(root: Path = ROOT) -> None:
-    """A fix is a change to what is committed, so what Rookie knows has to be committed."""
+def check_clean(root: Path = ROOT, pr: bool = False) -> None:
+    """A fix is a change to what is committed, so what Rookie knows has to be committed.
+
+    Checked before the repair starts, so no model time is spent on a fix that cannot be sent.
+    """
     try:
         _git(root, "rev-parse", "--verify", "HEAD")
     except (FixError, FileNotFoundError):
@@ -402,6 +405,16 @@ def check_clean(root: Path = ROOT) -> None:
     if _git(root, "status", "--porcelain", "--", "skills", "tests"):
         raise FixError("There are uncommitted changes. Commit what Rookie learned first:\n"
                        "  git add skills tests && git commit -m 'What Rookie knows now'")
+    if pr:
+        if not shutil.which("gh"):
+            raise FixError("A pull request needs the GitHub CLI: https://cli.github.com")
+        base = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
+        try:
+            ahead = _git(root, "rev-list", "--count", f"origin/{base}..{base}")
+        except FixError:
+            raise FixError(f"Put the repository on GitHub first: git push -u origin {base}")
+        if ahead != "0":
+            raise FixError(f"Push {base} first (git push), so the pull request shows only the fix.")
 
 
 def learned(root: Path = ROOT) -> bool:
@@ -454,8 +467,7 @@ def publish(result: Repair, root: Path = ROOT, open_pr: bool = False) -> dict:
         shutil.copy(result.work / "skills" / f"{skill}.md", tree / "skills" / f"{skill}.md")
         tests = tree / "tests" / "regressions"
         tests.mkdir(parents=True, exist_ok=True)
-        (tests / f"{rid}.json").write_text(
-            json.dumps(case.to_test(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        (tests / f"{rid}.json").write_text(test_file(result), encoding="utf-8")
         shutil.copy(result.work / "answers.jsonl", tree / "tests" / "saved_answers.jsonl")
         _git(tree, "add", "skills", "tests")
         title = f"Rookie fixes mistake {rid} in {skill}"
@@ -485,6 +497,24 @@ def publish(result: Repair, root: Path = ROOT, open_pr: bool = False) -> dict:
 def _save_record(record: dict) -> None:
     (state_dir() / "pr" / f"{record['id']}.json").write_text(
         json.dumps(record, indent=2), encoding="utf-8")
+
+
+def test_file(result: Repair) -> str:
+    """The new test, with the change it proved, so that studying again keeps the change."""
+    data = result.case.to_test()
+    data["change"] = {"skill": result.proposal["skill"],
+                      "removed": [rule.text for rule in result.removed],
+                      "added": [rule.line() for rule in result.added]}
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
+
+def apply_here(result: Repair, root: Path) -> None:
+    """For a trainer with no git: keep the change and the new test in that folder."""
+    skill, rid = result.proposal["skill"], result.case.scenario.id
+    shutil.copy(result.work / "skills" / f"{skill}.md", root / "skills" / f"{skill}.md")
+    tests = root / "tests" / "regressions"
+    tests.mkdir(parents=True, exist_ok=True)
+    (tests / f"{rid}.json").write_text(test_file(result), encoding="utf-8")
 
 
 def pending() -> list[dict]:

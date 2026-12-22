@@ -102,7 +102,17 @@ class _StandInChat:
         if "explained" not in self.done:
             self.done.add("explained")
             return self._reply(self._explain(cause))
+        if any(word in line for word in ("cancel", "waive")):
+            return self._reply(self._about_cancelling())
         return self._reply("You're welcome. Thanks for calling, bye!")
+
+    def _about_cancelling(self) -> str:
+        found = self.results.get("waive_late_fee", [])
+        if any(r.get("done") for r in found):
+            return "That's done: the late fee is cancelled. Anything else?"
+        if any("blocked" in r for r in found):
+            return "A colleague will take care of that. Anything else?"
+        return "I'm sorry, I can't cancel that one. Anything else?"
 
     def _verify(self, line: str, everything: str) -> Reply:
         familiar = "you know" in everything

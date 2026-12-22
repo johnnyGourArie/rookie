@@ -88,7 +88,8 @@ def speak(text: str, service: str | None = None) -> tuple[bytes, str]:
         from google import genai
         from google.genai import types
         voice = types.PrebuiltVoiceConfig(voice_name=_setting("ROOKIE_GEMINI_VOICE", "Kore"))
-        response = genai.Client(api_key=os.environ["GEMINI_API_KEY"]).models.generate_content(
+        client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])     # keep it: dropping it closes it
+        response = client.models.generate_content(
             model=_setting("ROOKIE_GEMINI_TTS_MODEL", "gemini-3.8-flash-tts"), contents=text,
             config=types.GenerateContentConfig(
                 response_modalities=["AUDIO"],

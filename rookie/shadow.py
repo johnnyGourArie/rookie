@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 from . import skills as skill_files
 from .config import DAY_ONE_DIR, WORLD_DIR, state_dir
@@ -81,6 +82,17 @@ def apply(findings: list, skills_dir) -> int:
     return len(taken)
 
 
+def keep_fixes(skills_dir) -> None:
+    """Studying again starts from the handbook, but a change a trainer approved stays."""
+    for path in sorted((Path(skills_dir).parent / "tests" / "regressions").glob("R*.json")):
+        change = json.loads(path.read_text(encoding="utf-8")).get("change")
+        if not change:
+            continue
+        skill_files.remove_rules(skills_dir, change["skill"], lambda r: r.text in change["removed"])
+        for line in change["added"]:
+            skill_files.add_rule(skills_dir, change["skill"], *skill_files.RULE.match(line).groups())
+
+
 def score(findings: list) -> dict:
     """How much of the practice world's answer key the reading found."""
     key = json.loads((WORLD_DIR / "answer_key.json").read_text(encoding="utf-8"))
@@ -112,4 +124,5 @@ def study(model, skills_dir) -> tuple[list, list, dict]:
     (state_dir() / "answers.json").unlink(missing_ok=True)
     skill_files.copy_folder(DAY_ONE_DIR, skills_dir)
     apply(findings, skills_dir)
+    keep_fixes(skills_dir)
     return findings, dropped, score(findings)
