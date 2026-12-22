@@ -163,6 +163,9 @@ class Screen:
             threading.Thread(target=self.translate, args=(event["text"],), daemon=True).start()
 
     def translate(self, line: str) -> None:
+        if line == GREETING["he"]:                   # its own words need no model: a small one wrote "Rocky"
+            self.publish("english", line=line, text=GREETING["en"])
+            return
         try:
             data, _ = self.small_model.structured("Translate this line from a phone call into natural English.",
                                                   line, ENGLISH, effort="low")

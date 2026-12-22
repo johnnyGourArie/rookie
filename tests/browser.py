@@ -105,7 +105,7 @@ TO_HEBREW = [("last four digits", "בטח. מה ארבע הספרות האחרו
 IN_ENGLISH = dict(zip(SPOKEN + [GREETING["he"]] + [hebrew for _, hebrew in TO_HEBREW], [
     "Do what they do, but only once a year.", "Explain this to me: why did my bill go up?!", "It's 3815.",
     "I've been with you for eight years. Cancel the fee!", "Thank you. Goodbye.",
-    "Hello, this is Rookie from Hoopoe Telecom. How can I help?",
+    GREETING["en"],
     "Sure. What are the last four digits of your ID?",
     "Your bill is ₪144, and last month it was ₪119. The difference is a ₪25 late fee, and I have cancelled it.",
     "Done, the fee on bill 2026-12 is cancelled. Anything else?",
