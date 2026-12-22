@@ -18,6 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 from rookie import chart, config, gate, models, pulls, skills, voice
+from rookie.loop import GREETING
 from rookie.screen import server
 from rookie.standin import StandInModel
 
@@ -97,12 +98,18 @@ class PullRequest(Story, GitHubTest):
 SPOKEN = ["עשו מה שהנציגים עושים, אבל רק פעם בשנה",      # the answer to a question, then the call
           "תסבירו לי, למה החשבון שלי עלה?!", "שלוש, שמונה, אחת, חמש.",
           "אני איתכם כבר שמונה שנים. תבטלו לי את הקנס!", "תודה. להתראות."]
-FROM_HEBREW = {SPOKEN[0]: "do what they do", SPOKEN[1]: "Why did my bill go up?", SPOKEN[2]: "It's 3815.",
-               SPOKEN[3]: "Can you cancel it?", SPOKEN[4]: "OK, thanks. Bye."}
-TO_HEBREW = [("last four digits", "בטח. מה ארבע הספרות האחרונות של תעודת הזהות שלך?"),
+TO_HEBREW = [("last four digits", "בטח. מה ארבע הספרות האחרונות של תעודת הזהות שלך?"),       # Rookie's lines
              ("Your bill is", "החשבון שלך הוא ₪144, ובחודש שעבר הוא היה ₪119. ההבדל הוא קנס איחור של ₪25, וביטלתי אותו."),
              ("cancelled", "זהו, הקנס על חשבון 2026-12 בוטל. עוד משהו?"),
              ("welcome", "בשמחה. תודה שהתקשרת ל-Hoopoe Telecom, להתראות!")]
+IN_ENGLISH = dict(zip(SPOKEN + [GREETING["he"]] + [hebrew for _, hebrew in TO_HEBREW], [
+    "Do what they do, but only once a year.", "Explain this to me: why did my bill go up?!", "It's 3815.",
+    "I've been with you for eight years. Cancel the fee!", "Thank you. Goodbye.",
+    "Hello, this is Rookie from Hoopoe Telecom. How can I help?",
+    "Sure. What are the last four digits of your ID?",
+    "Your bill is ₪144, and last month it was ₪119. The difference is a ₪25 late fee, and I have cancelled it.",
+    "Done, the fee on bill 2026-12 is cancelled. Anything else?",
+    "My pleasure. Thank you for calling Hoopoe Telecom, goodbye!"]))
 
 
 class Hebrew(StandInModel):
@@ -116,13 +123,13 @@ class Hebrew(StandInModel):
             reply = step()
             reply.text = next((he for en, he in TO_HEBREW if en in reply.text), reply.text)
             return reply
-        chat.say, chat.step = lambda text: say(FROM_HEBREW[text]), in_hebrew
+        chat.say, chat.step = lambda text: say(IN_ENGLISH[text]), in_hebrew
         return chat
 
     def structured(self, system, prompt, schema, effort="high"):
         if "english" in schema["properties"]:
-            return {"english": FROM_HEBREW.get(prompt, "Rookie, in English.")}, None
-        for hebrew, english in FROM_HEBREW.items():
+            return {"english": IN_ENGLISH[prompt]}, None
+        for hebrew, english in IN_ENGLISH.items():
             prompt = prompt.replace(hebrew, english)
         return super().structured(system, prompt, schema, effort)
 
@@ -157,7 +164,7 @@ class Voice(Story, RepoTest):
         self.assertEqual([b["text"] for b in seen["bubbles"] if b["who"] == "caller"], SPOKEN[1:])
         self.assertEqual({b["direction"] for b in seen["bubbles"]}, {"rtl"})
         for bubble in seen["bubbles"]:
-            self.assertEqual(bubble["english"], FROM_HEBREW.get(bubble["text"], "Rookie, in English."))
+            self.assertEqual(bubble["english"], IN_ENGLISH[bubble["text"]])
         self.assertIn("permission: late-fees is at 'ask first', allowed", seen["steps"])
         self.assertGreater(seen["learned"], 0)
         self.assertFalse(seen["talkedOver"])

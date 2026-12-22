@@ -6,7 +6,7 @@ module.exports = async (story, { mic = false } = {}) => {
   const [port, shots] = process.argv.slice(2);
   const browser = await chromium.launch({
     args: mic ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] : [] });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: shots ? 2 : 1 });
   page.setDefaultTimeout(20000);
   const problems = [];
   page.on('pageerror', (e) => problems.push(e.message));

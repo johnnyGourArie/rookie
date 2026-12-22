@@ -50,6 +50,11 @@ python3 -m rookie screen --open
 ```
 
 The page shows each call as it happens: the skill Rookie opened, where every rule in it came from, what the permission check allowed, the repair and the chart.
+
+![A call in Hebrew with English under each line. Beside it, the rules Rookie opened with the source of each, and what it did on the account.](docs/screen.png)
+
+*A scripted call, to show the page. No real model was used.*
+
 R rings the phone; M starts and stops the microphone.
 Lines in Hebrew get English under them, written by the small model.
 Speech to text uses ElevenLabs or OpenAI, and text to speech uses ElevenLabs or Google Gemini. With no voice keys you type.
