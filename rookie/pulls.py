@@ -110,9 +110,8 @@ def text(result: Repair) -> str:
               f"| the failed call | {'no' if check.reproduced else 'yes on replay'} | yes |"]
     for group, (passed, total) in check.after.items():
         lines.append(f"| {group} | {check.before[group][0]}/{total} | {passed}/{total} |")
-    if check.unlucky:
-        lines += ["", f"Calls that passed before and failed now without opening this skill: {check.unlucky}. "
-                  "Rookie saw the same text both times, so that is chance and not this change."]
+    lines += ["", f"With the change, {check.ran} of the {sum(n for _, n in check.after.values())} test calls "
+              "were run again. The others never opened this skill, so nothing changed for them."]
     lines += ["", "**The call**", "", "```", *spoken(case), "```", "",
               f"Model: {result.model}. Proposed and tested in {result.seconds:.0f}s, "
               f"attempt {result.attempts}."]

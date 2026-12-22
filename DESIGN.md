@@ -28,7 +28,7 @@ A skill moves up after clean test calls in a row. *Alone* takes 35: with 35 of 3
 
 1. The failed call becomes a test.
 2. The model proposes a change to one skill.
-3. The failed call runs first, then every past mistake, the visible test calls and the hidden ones. A failing call runs once more, because a model can stumble. If it still fails but never opened the changed skill, the change is not blamed: Rookie saw exactly the same text as before.
+3. The failed call runs first. Then come all past mistakes, and every visible and hidden test call that opened the changed skill the last time. In the other calls Rookie would see exactly the same text again, so their old result still holds. A failing call runs once more, because a model can stumble.
 4. If a call that passed before now fails, the change is thrown away. The model is told which visible calls broke, but only how many hidden ones.
 5. What survives goes on a branch, and a person says yes or no. A yes merges only if the guard accepts that exact commit and the tests on GitHub have passed. A no closes it, and the reason goes into the next attempt.
 
@@ -58,7 +58,7 @@ What stays however good the model gets: the identity lock, the permission check,
 
 - The company and its calls were written for this project, with six habits planted in them. Finding those is far easier than finding habits in real recordings.
 - Test callers are scripts or a small model, not people.
-- There are two calls of each kind, so the scores are coarse and one unlucky answer shows.
+- There are two calls of each kind, so the scores are coarse and one unlucky answer shows. The comparison behind the chart runs a call again only if a rule it read has changed, so luck adds little to the *difference* between the bars.
 - Hidden test calls come from the same generator as visible ones. They catch a fix that memorizes a call, not kinds of calls nobody thought of.
 - Grading looks at account changes and the logged reason. A rude or wrong sentence passes.
 - The tests take the trainer's answers as the truth. The third bar of the chart shows whether Rookie applies what it was told, not whether the trainer was right.

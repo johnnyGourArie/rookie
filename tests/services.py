@@ -372,6 +372,13 @@ class AtHome(ServiceTest):
         self.assertEqual(shadow.study(self.model, self.root / "skills")[2]["found"], 6)
         self.assertEqual(self.asked(0)["response_format"]["json_schema"]["schema"]["required"], ["findings"])
 
+    def test_it_thinks_first_only_if_you_ask_for_it(self):
+        for wanted, sent in (("", "none"), ("medium", "medium")):
+            with mock.patch.dict(os.environ, ROOKIE_EFFORT=wanted):
+                self.answer(at_home(json.dumps({"findings": FINDINGS})))
+                shadow.learn(models.load(config.load("local")))
+                self.assertEqual(self.asked(-1)["reasoning_effort"], sent)
+
     def test_a_server_that_reads_only_the_end_is_noticed(self):
         for tokens in (4096, 2047):         # cut to its limit, or to half of it
             self.answer(at_home(json.dumps({"findings": FINDINGS}), reads=tokens))

@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import unittest
+from collections import Counter
 from unittest import mock
 
 from rookie import config, drill, fix, guard, models, pulls, shadow
@@ -86,6 +87,24 @@ class SelfRepair(RepoTest):
         self.assertIn(f"[mistake {record['id']}]", rules)
         self.assertNotIn("Never cancel", rules)
 
+    def test_only_calls_that_opened_the_changed_skill_run_again(self):
+        case, run_call, ran = self.failed_test_call(), drill.run_call, []
+
+        def counted(scenario, model, skills_dir, *rest):
+            ran.append((skills_dir == self.root / "skills", scenario.kind))
+            return run_call(scenario, model, skills_dir, *rest)
+
+        with mock.patch.object(drill, "run_call", counted):
+            first = fix.repair(case, self.settings, self.model, None, root=self.root)
+            # 44 calls and the failed one as things were, then the failed one and what reads late-fees.
+            self.assertEqual(Counter(as_it_was for as_it_was, _ in ran), {True: 45, False: 9})
+            self.assertEqual({kind for as_it_was, kind in ran if not as_it_was}, {"late_fee_loyal", "late_fee_new"})
+            ran.clear()
+            fix.repair(case, self.settings, self.model, None, root=self.root)
+            self.assertEqual(Counter(as_it_was for as_it_was, _ in ran), {True: 1, False: 1})   # all known by now
+        self.assertEqual((first.check.ran, sum(total for _, total in first.check.after.values())), (8, 44))
+        self.assertIn("8 of the 44 test calls were run again", pulls.text(first))
+
     def test_a_fix_that_breaks_other_calls_is_refused(self):
         case = self.failed_test_call()
         result = fix.repair(case, self.settings, CancelsEverything(), None, root=self.root)
@@ -93,22 +112,6 @@ class SelfRepair(RepoTest):
         self.assertEqual(result.attempts, 3)
         self.assertIn("broke late_fee_new", result.check.failure)
         self.assertEqual(git(self.root, "status", "--porcelain"), "")
-
-    def test_a_fix_is_not_blamed_for_a_call_that_never_opened_the_skill(self):
-        case = self.failed_test_call()
-        run_call = drill.run_call
-
-        def unlucky(scenario, model, skills_dir, *rest):
-            result = run_call(scenario, model, skills_dir, *rest)
-            if scenario.id == "roaming-1000" and skills_dir != self.root / "skills":
-                result.problems.append("unexpected credit")
-            return result
-
-        with mock.patch.object(drill, "run_call", unlucky):
-            result = fix.repair(case, self.settings, self.model, None, root=self.root)
-        self.assertTrue(result.ok, result.check and result.check.failure)
-        self.assertEqual(result.check.unlucky, 1)
-        self.assertIn("so that is chance", pulls.text(result))
 
     def test_uncommitted_skills_are_refused(self):
         (self.root / "skills" / "credits.md").write_text("changed", encoding="utf-8")

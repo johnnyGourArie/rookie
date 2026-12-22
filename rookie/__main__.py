@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import datetime
 import json
 import os
@@ -14,6 +15,7 @@ from pathlib import Path
 from . import (ask, chart, check, config, console, drill, fix, gate, models, pulls, replay,
                scenarios, shadow, skills, swap, voice)
 from .loop import GREETING, Call
+from .memory import Memory
 from .tools import REASONS, Account, total
 from .trace import BUDGET, Trace
 
@@ -126,7 +128,8 @@ def show_progress(kind: str, **data) -> None:
     elif kind == "testing":
         last = data["done"] == data["total"]
         if last or sys.stdout.isatty():
-            print(f"\r  test calls: {data['done']}/{data['total']}", end="\n" if last else "",
+            how = "with the change" if data["side"] == "after" else "as it was"
+            print(f"\r  test calls {how}: {data['done']}/{data['total']}", end="\n" if last else "",
                   flush=True)
     elif kind == "rejected":
         print(console.red(f"  Not good enough: {data['why']}"))
@@ -251,7 +254,7 @@ def cmd_drill(args) -> None:
     report = drill.run(calls, model, config.SKILLS_DIR, settings, callers)
     print(report.text())
     if args.answers != "replay":
-        fix.remember(report.results, config.SKILLS_DIR, settings)
+        Memory(settings).remember(report.results, config.SKILLS_DIR)
     if args.split == "visible" and args.answers != "replay":
         # Repairs choose their call from this file, so a hidden call never goes in.
         (config.state_dir() / "drill.json").write_text(
@@ -279,7 +282,8 @@ def cmd_swap(args) -> None:
         print(f"{len(calls)} test calls on {model.model}...", flush=True)
         report = drill.run(calls, model, config.SKILLS_DIR, settings, callers,
                            traces="swap-" + re.sub(r"[^\w.-]", "-", settings.model))
-        fix.remember(report.results, config.SKILLS_DIR, settings)
+        same_callers = dataclasses.replace(settings, customer_model=ours.customer_model)
+        Memory(same_callers).remember(report.results, config.SKILLS_DIR)
         reports[settings.provider, settings.model] = report
     result = swap.table(reports[ours.provider, ours.model], reports[theirs.provider, theirs.model])
     print("\n" + result)
@@ -317,25 +321,20 @@ def compare(model, settings, callers) -> None:
     if not findings_file.exists():
         raise SystemExit("Nothing learned yet. Run: python -m rookie learn")
     findings = json.loads(findings_file.read_text(encoding="utf-8"))
-    calls = scenarios.suite("hidden")
-    unfinished = config.state_dir() / "compare.json"      # what a run that broke off had already paid for
-    runs = json.loads(unfinished.read_text(encoding="utf-8")) if unfinished.exists() else {}
+    calls, runs = scenarios.suite("hidden"), {}
+    # Its own file, so that each comparison starts fresh, unless the last one broke off.
+    memory = Memory(settings, "compare.json")
     with tempfile.TemporaryDirectory() as folder:
         versions = drill.build_versions(Path(folder), findings, ask.load())
         for name, label in drill.KNOWLEDGE:
-            mark = fix.fingerprint(calls[0], versions[name], settings)
-            if runs.get(name, {}).get("fingerprint") == mark:
-                print(f"\n{label}: passed {runs[name]['passed']} of {len(calls)}, from the run that broke off.")
-                continue
-            report = drill.run(calls, model, versions[name], settings, callers, traces=name)
-            fix.remember(report.results, versions[name], settings)
+            report = drill.run(calls, model, versions[name], settings, callers, traces=name, memory=memory)
+            Memory(settings).remember([r for r in report.results if r.trace], versions[name])
             print(f"\n{label}:\n{report.text()}")
-            runs[name] = dict(report.to_dict(), fingerprint=mark)
-            unfinished.write_text(json.dumps(runs, ensure_ascii=False), encoding="utf-8")
+            runs[name] = report.to_dict()
     rows = [(label, runs[name]["passed"]) for name, label in drill.KNOWLEDGE]
     results = results_folder(settings.provider == "standin")
     (results / "scores.json").write_text(json.dumps(runs, indent=2, ensure_ascii=False), "utf-8")
-    unfinished.unlink()
+    memory.path.unlink()
     subtitle = (f"{len(calls)} hidden test calls, graded by account changes. "
                 f"Model: {model.model}, {datetime.date.today():%d %b %Y}.")
     (results / "scores.svg").write_text(

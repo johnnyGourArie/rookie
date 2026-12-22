@@ -1,11 +1,10 @@
 """Turns a failed call into a test, changes one skill, and proves the change by
-running that call and every other test call again.
+running that call again, and every test call the change could affect.
 
 It works on a copy. rookie/pulls.py asks a person before anything is kept.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import shutil
 import tempfile
@@ -19,6 +18,7 @@ from . import drill
 from . import skills as skill_files
 from .config import HEBREW, ROOT, WORLD_DIR, state_dir
 from .gate import Ledger, Policy
+from .memory import Memory
 from .models import ModelError, SavedModel
 from .scenarios import Scenario, regressions, suite
 from .tools import REASONS
@@ -83,9 +83,9 @@ def next_id(root: Path = ROOT) -> str:
 
 def still_failing(report: dict, skills_dir: Path, settings) -> list[dict]:
     """What failed in that drill and has not passed since, with the skills as they are now."""
-    cache = _cache()
+    memory = Memory(settings)
     return [r for r in report["results"] if not r["passed"]
-            and cache.get(fingerprint(Scenario(**r["scenario"]), skills_dir, settings), True)]
+            and memory.known(Scenario(**r["scenario"]), skills_dir) != []]
 
 
 def from_drill(report: dict, trace_dir: Path, settings, wanted: str | None = None,
@@ -221,27 +221,6 @@ def apply_change(proposal: dict, skills_dir: Path, source: str) -> tuple[list, l
 
 # ------------------------------------------------------------- the proof
 
-def fingerprint(scenario: Scenario, skills_dir: Path, settings) -> str:
-    """The same only while the skills, both models and the test call are the same."""
-    rules = "".join(p.read_text(encoding="utf-8") for p in sorted(Path(skills_dir).glob("*.md")))
-    text = json.dumps([settings.provider, settings.model, settings.customer_model, settings.effort,
-                       rules, scenario.to_dict()], sort_keys=True, ensure_ascii=False)
-    return hashlib.sha256(text.encode()).hexdigest()[:24]
-
-
-def _cache() -> dict:
-    path = state_dir() / "results-cache.json"
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-
-
-def remember(results: list, skills_dir: Path, settings) -> None:
-    """Keep what each test call did with these skills, to show "before" without rerunning."""
-    cache = _cache()
-    for r in results:
-        cache[fingerprint(r.scenario, skills_dir, settings)] = r.problems
-    (state_dir() / "results-cache.json").write_text(json.dumps(cache), encoding="utf-8")
-
-
 @dataclass
 class Verification:
     ok: bool
@@ -249,7 +228,7 @@ class Verification:
     before: dict = field(default_factory=dict)      # group -> (passed, total)
     after: dict = field(default_factory=dict)
     reproduced: bool = True
-    unlucky: int = 0                                # failed now, but not because of the change
+    ran: int = 0                                    # test calls run again with the change
 
 
 class _Bench:
@@ -258,6 +237,7 @@ class _Bench:
     def __init__(self, settings, model, callers, answers_file: Path, progress):
         self.settings, self.model, self.callers = settings, model, callers
         self.progress = progress
+        self.memory = Memory(settings)
         self.recording = SavedModel(answers_file, model)
         self.recording_callers = SavedModel(answers_file, callers) if callers else None
 
@@ -268,7 +248,9 @@ class _Bench:
             model = self.recording if record else self.model
             callers = self.recording_callers if record else self.callers
             trace = state_dir() / "traces" / "fix" / f"{name[0]}-{scenario.id}.jsonl"
-            return drill.run_call(scenario, model, skills_dir, self.settings, callers, trace)
+            result = drill.run_call(scenario, model, skills_dir, self.settings, callers, trace)
+            self.memory.remember([result], skills_dir)
+            return result
 
         results: dict = {}
         with ThreadPoolExecutor(max_workers=self.settings.workers) as pool:
@@ -285,11 +267,12 @@ class _Bench:
         return results
 
 
-def verify(case: Case, skill: str, current: Path, changed: Path, bench: _Bench, root: Path) -> Verification:
-    """Runs every test call with the changed skill. The change must fix the call and break no other."""
+def verify(case: Case, current: Path, changed: Path, bench: _Bench, root: Path) -> Verification:
+    """The failed call has to pass with the changed skill, and nothing that passed before may fail."""
     groups = {"earlier mistakes": regressions(root / "tests" / "regressions"),
               "visible test calls": suite("visible"), "hidden test calls": suite("hidden")}
-    new = ("after", "new")
+    cases = [(group, s) for group, found in groups.items() for s in found]
+    known, new = bench.memory.known, ("after", "new")
 
     # The failed call first: no point running everything if it still fails.
     for _ in range(2):
@@ -299,43 +282,33 @@ def verify(case: Case, skill: str, current: Path, changed: Path, bench: _Bench, 
     if not after_new.passed:
         return Verification(False, f"the failed call still fails: {'; '.join(after_new.problems)}")
 
-    cases = [(group, s) for group, found in groups.items() for s in found]
-    jobs = [(("after", s.id), s, changed, group == "earlier mistakes") for group, s in cases]
-    cache = _cache()
-    jobs += [(("before", s.id), s, current, False) for _, s in cases
-             if fingerprint(s, current, bench.settings) not in cache]
-    jobs.append((("before", "new"), case.scenario, current, False))
-    results = bench.run(jobs)
-    again = [job for job in jobs if job[0][0] == "after" and not results[job[0]].passed]
-    if again:                       # a model can stumble once; a real break fails twice
-        results.update(bench.run(again))
+    # How things are now. Most of it is known from the last drill.
+    results = bench.run([(("before", s.id), s, current, False) for _, s in cases if known(s, current) is None]
+                        + [(("before", "new"), case.scenario, current, False)])
+    before = {s.id: not known(s, current) for _, s in cases}
 
-    check = Verification(True, reproduced=not results[("before", "new")].passed)
+    # With the change, only the calls that opened the changed skill. In the others Rookie would see
+    # exactly the same text again. Past mistakes always run: GitHub replays the answers saved here.
+    jobs = [(("after", s.id), s, changed, group == "earlier mistakes") for group, s in cases
+            if group == "earlier mistakes" or known(s, changed) is None]
+    results.update(bench.run(jobs))
+    bench.run([job for job in jobs if not results[job[0]].passed])   # a model can stumble once
+
+    check = Verification(True, reproduced=not results[("before", "new")].passed, ran=len(jobs))
     broken, hidden_broken = [], 0
-    rows = [{"id": case.scenario.id, "group": "the failed call",
-             "result": "fixed" if check.reproduced else "passed"}]
+    rows = [{"id": case.scenario.id, "group": "the failed call", "before": not check.reproduced,
+             "after": True}]
     for group, scenario in cases:
-        old = results.get(("before", scenario.id))
-        passed_before = old.passed if old else not cache[fingerprint(scenario, current, bench.settings)]
-        now = results[("after", scenario.id)]
-        # If Rookie never opened the changed skill, it saw exactly what it saw before, so the result is
-        # chance. A past mistake must pass anyway, because GitHub replays the answers saved here.
-        opened = any(e["kind"] == "skill" and e["name"] == skill for e in now.trace.events)
-        lost = passed_before and not now.passed
-        broke = lost and (opened or group == "earlier mistakes")
-        check.unlucky += lost and not broke
-        rows.append({"id": scenario.id, "group": group, "result": "broken" if broke else "failed"
-                     if not now.passed else "passed" if passed_before or not opened else "fixed"})
-        for table, value in ((check.before, passed_before), (check.after, now.passed)):
+        problems, passed_before = known(scenario, changed), before[scenario.id]
+        rows.append({"id": scenario.id, "group": group, "before": passed_before, "after": not problems})
+        for table, value in ((check.before, passed_before), (check.after, not problems)):
             passed, total = table.get(group, (0, 0))
             table[group] = (passed + value, total + 1)
-        if broke:
+        if passed_before and problems:
             if group == "hidden test calls":
                 hidden_broken += 1
             else:
-                broken.append(f"{scenario.id} ({'; '.join(now.problems)})")
-    remember([r for name, r in results.items() if name[0] == "before"], current, bench.settings)
-    remember([r for name, r in results.items() if name[0] == "after"], changed, bench.settings)
+                broken.append(f"{scenario.id} ({'; '.join(problems)})")
     bench.progress("verified", rows=rows)
     if broken or hidden_broken:
         check.ok = False
@@ -388,8 +361,8 @@ def repair(case: Case, settings, model, callers, root: Path = ROOT, attempts: in
             continue
         progress("proposal", skill=result.proposal["skill"], why=result.proposal["why"],
                  removed=[r.line() for r in result.removed], added=[r.line() for r in result.added])
-        result.check = verify(case, result.proposal["skill"], current, changed,
-                              _Bench(settings, model, callers, answers, progress), root)
+        result.check = verify(case, current, changed, _Bench(settings, model, callers, answers, progress),
+                              root)
         if result.check.ok:
             result.ok = True
             break

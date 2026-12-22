@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import unittest
+from collections import Counter
 from unittest import mock
 
 from rookie import config, drill, models, trace
@@ -48,20 +49,24 @@ class Outage(unittest.TestCase):
 
 
 class Comparison(RepoTest):
-    def test_what_was_paid_for_is_kept_when_it_breaks_off(self):
+    def test_no_call_is_paid_for_twice(self):
         (config.state_dir() / "findings.json").write_text(json.dumps(FINDINGS), encoding="utf-8")
-        real, ran = drill.run, []
+        real, ran, down = drill.run_call, [], [True]
 
-        def run(*args, traces, **more):
-            ran.append(traces)
-            if len(ran) == 2:
+        def run_call(scenario, model, skills_dir, *rest):
+            if len(ran) >= 30 and down:
+                down.clear()
                 raise ModelError("API error 529: Overloaded")
-            return real(*args, traces=traces, **more)
-        with mock.patch.object(drill, "run", run), contextlib.redirect_stdout(io.StringIO()):
+            ran.append((skills_dir.name, scenario.id))
+            return real(scenario, model, skills_dir, *rest)
+        with mock.patch.object(drill, "run_call", run_call), contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(SystemExit, "Overloaded"):
                 main(["drill", "--compare", "--provider", "standin"])
             main(["drill", "--compare", "--provider", "standin"])
-        self.assertEqual(ran, ["handbook", "calls", "calls", "answers"])
+        self.assertEqual(len(ran), len(set(ran)))
+        # The stand-in reads how to check an ID on every call, and the calls add a rule there. With
+        # no answers from the trainer, the third version is the same as the second.
+        self.assertEqual(Counter(version for version, _ in ran), {"handbook": 22, "calls": 22})
         scores = json.loads((config.state_dir() / "results" / "scores.json").read_text(encoding="utf-8"))
         self.assertEqual([scores[name]["passed"] for name, _ in drill.KNOWLEDGE], [16, 18, 18])
         self.assertFalse((config.state_dir() / "compare.json").exists())      # the next one starts fresh

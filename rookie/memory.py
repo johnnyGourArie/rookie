@@ -1,0 +1,61 @@
+"""Remembers how test calls ended, so a call runs again only if something it read has changed.
+
+Rookie opens its skills during the call. If the rules in every skill it opened are still the same,
+the model would see exactly the same text again, so the old result still holds.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import threading
+from pathlib import Path
+
+from . import skills as skill_files
+from .config import state_dir
+
+# Rookie's instructions and tools, the callers and the grading. After a change there, no old result counts.
+CODE = [Path(__file__).with_name(name) for name in ("loop.py", "tools.py", "drill.py")]
+_writing = threading.Lock()
+
+
+def _mark(*parts) -> str:
+    return hashlib.sha256(json.dumps(parts, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:24]
+
+
+def _rules(skill) -> str:
+    return _mark([rule.line() for rule in skill.rules])
+
+
+class Memory:
+    def __init__(self, settings, file: str = "results-cache.json"):
+        self.path = state_dir() / file
+        self.models = [settings.provider, settings.model, settings.customer_model, settings.effort]
+        self.code = [path.read_text(encoding="utf-8") for path in CODE]
+
+    def _load(self) -> dict:
+        return json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+
+    def _place(self, scenario, skills: dict) -> str:
+        listing = [[s.name, s.description] for s in skills.values()]      # every call starts with it
+        return _mark(self.models, self.code, listing, scenario.to_dict())
+
+    def known(self, scenario, skills_dir) -> list | None:
+        """What went wrong in that call with these skills. None means it has to run."""
+        skills = skill_files.load_all(skills_dir)
+        for old in self._load().get(self._place(scenario, skills), []):
+            if all(_rules(skills[name]) == rules for name, rules in old["opened"].items()):
+                return old["problems"]
+        return None
+
+    def remember(self, results: list, skills_dir) -> None:
+        skills = skill_files.load_all(skills_dir)
+        with _writing:
+            saved = self._load()
+            for r in results:
+                opened = {e["name"]: _rules(skills[e["name"]]) for e in r.trace.events if e["kind"] == "skill"}
+                place = self._place(r.scenario, skills)
+                others = [old for old in saved.get(place, []) if old["opened"] != opened]
+                saved[place] = [{"opened": opened, "problems": r.problems}, *others]       # newest first
+            new = self.path.with_suffix(".new")
+            new.write_text(json.dumps(saved), encoding="utf-8")
+            new.replace(self.path)

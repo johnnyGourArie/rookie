@@ -313,7 +313,10 @@ def _read_openai(response) -> Reply:
 # ---------------------------------------------------------------- an open model at home
 
 class LocalModel(OpenAIModel):
-    """A free model on your own computer, through Ollama, LM Studio or llama.cpp. No key, no cost."""
+    """A free model on your own computer, through Ollama, LM Studio or llama.cpp. No key, no cost.
+
+    It answers without thinking first, even after the long read: thinking took three times as long.
+    ROOKIE_EFFORT=medium switches it on for everything."""
 
     def _connect(self):
         self.url = os.environ.get("ROOKIE_LOCAL_URL") or OLLAMA
@@ -330,12 +333,12 @@ class LocalModel(OpenAIModel):
         except self.sdk.OpenAIError as error:
             raise ModelError(f"The model server on this computer said: {error}")
 
-    def _ask(self, messages: list, effort: str, longest: int, **extra):
+    def _ask(self, messages: list, longest: int, **extra):
         """Returns (reply, the message to keep in the conversation)."""
         started = time.monotonic()
         response = self._call(lambda: self.client.chat.completions.create(
             model=self.model, messages=messages, max_tokens=longest,
-            reasoning_effort="none" if effort == "low" else effort, **extra))
+            reasoning_effort="none" if self.effort == "low" else self.effort, **extra))
         reply = _read_local(response)
         reply.seconds = time.monotonic() - started
         # Ollama cuts a text that is over its limit, 4096 tokens on most computers, and says nothing.
@@ -351,7 +354,7 @@ class LocalModel(OpenAIModel):
     def structured(self, system: str, prompt: str, schema: dict, effort: str = "high"):
         shape = {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema, "strict": True}}
         reply, _ = self._ask([{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-                             effort, 16000, response_format=shape)
+                             16000, response_format=shape)
         try:
             return json.loads(reply.text), reply
         except json.JSONDecodeError:
@@ -373,7 +376,7 @@ class _LocalChat:
         self.messages += [{"role": "tool", "tool_call_id": r.id, "content": r.content} for r in results]
 
     def step(self) -> Reply:
-        reply, message = self.owner._ask(self.messages, self.owner.effort, 4000, **self.extra)
+        reply, message = self.owner._ask(self.messages, 4000, **self.extra)
         if reply.stop in ("done", "tools"):
             self.messages.append(message)
         return reply

@@ -211,7 +211,7 @@
       <div id="squares"></div>
       <div class="key quiet" id="key" hidden>
         <span><i class="ok"></i>passed</span><span><i class="fixed"></i>fixed by this change</span>
-        <span><i class="same"></i>failed, but not because of it</span><span><i class="no"></i>broken by this change</span>
+        <span><i class="same"></i>failed before too</span><span><i class="no"></i>broken by this change</span>
       </div>
       <div id="verdict"></div>
       <p id="again" class="row" hidden></p>
@@ -623,7 +623,7 @@ function onFix(e) {
   if (e.step === "testing" && e.side === "after") square(e.id).className = e.passed ? "ok" : "wait";
   if (e.step === "verified") {
     for (const row of e.rows) {
-      square(row.id).className = {passed: "ok", fixed: "fixed", failed: "same", broken: "no"}[row.result];
+      square(row.id).className = row.after ? (row.before ? "ok" : "fixed") : (row.before ? "no" : "same");
       square(row.id).title = `${row.id} (${row.group})`;
     }
     $("key").hidden = false;

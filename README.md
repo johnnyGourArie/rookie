@@ -125,6 +125,7 @@ To try `train`, `screen`, `chat`, `learn`, `drill`, `exam` or `fix` with no key,
 | `rookie/ask.py` | picks three questions and turns answers into rules |
 | `rookie/scenarios.py`, `drill.py` | fake customers and grading |
 | `rookie/fix.py`, `guard.py` | the repair, the proof and the limit on what may change |
+| `rookie/memory.py` | which test calls a change can affect; the others are not run again |
 | `rookie/pulls.py` | the branch, the pull request and the trainer's yes or no |
 | `rookie/swap.py`, `chart.py` | two models side by side; the chart of the three scores |
 | `rookie/voice.py`, `screen/` | speech and the browser page |
