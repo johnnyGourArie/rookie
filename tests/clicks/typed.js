@@ -44,6 +44,8 @@ require('./open')(async ({ page, tab, press, job, say, sayAndAllow, shot }) => {
   await tab('study');
   await job('#run-study');
   await page.waitForFunction(() => document.querySelectorAll('.finding').length === 6);
+  await page.waitForSelector('#ringing', { state: 'visible' });       // it has questions, so it calls by itself
+  await page.click('#not-now');
   await page.locator('#found-ask .finding').first().click();
   seen.lit = await page.locator('#grid button.ask').count();
   await shot('what-it-found');

@@ -80,13 +80,14 @@ class PullRequests(GitHubTest):
         self.assertIn("[mistake R001]", self.rules())
 
     def test_no_closes_it_and_the_reason_goes_into_the_next_try(self):
-        self.open_one()
+        added = self.open_one()["added"]
         record = pulls.reject(why="Only once a year.", root=self.root)
         self.assertEqual(self.github.pulls[1]["state"], "closed")
         self.assertEqual(self.github.comments, ["Rejected: Only once a year."])
         self.assertEqual(git(self.root, "branch", "--list", record["branch"]), "")
         again = fix.saved_mistake(self.root)
         self.assertIn("Only once a year.", again.note)
+        self.assertTrue(added and all(rule in again.note for rule in added))       # and what was turned down
         self.assertEqual(again.scenario.id, "R002")
         pulls.check_ready(self.root, pr=True)
 

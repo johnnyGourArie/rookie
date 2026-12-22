@@ -105,7 +105,8 @@ def text(result: Repair) -> str:
         lines += ["", f"Trainer's note: {case.note}"]
     lines += ["", f"**The change**, in `skills/{result.proposal['skill']}.md` only", "", "```diff"]
     lines += [f"-{r.line()[1:]}" for r in result.removed] + [f"+{r.line()[1:]}" for r in result.added]
-    lines += ["```", "", result.proposal["why"], "", "**Test calls passed**", "",
+    lines += ["```", "", "Rookie wrote every added line itself, so check that each one is what you want.", "",
+              result.proposal["why"], "", "**Test calls passed**", "",
               "| | before | after |", "|---|---|---|",
               f"| the failed call | {'no' if check.reproduced else 'yes on replay'} | yes |"]
     for group, (passed, total) in check.after.items():
@@ -150,7 +151,7 @@ def publish(result: Repair, root: Path = ROOT, open_pr: bool = False) -> dict:
     body = folder / f"{rid}.md"
     body.write_text(text(result), encoding="utf-8")
     record = {"id": rid, "title": title, "branch": branch, "base": base, "skill": skill,
-              "url": None, "number": None, "failed_at": case.failed_at, "proposed_at": time.time(),
+              "added": [rule.text for rule in result.added], "url": None, "number": None, "failed_at": case.failed_at, "proposed_at": time.time(),
               "approved_at": None, "rejected_at": None, "body": str(body)}
     _save(record)
     if open_pr:
@@ -271,20 +272,22 @@ def reject(rid: str | None = None, why: str = "", root: Path = ROOT) -> dict:
     if _git(root, "branch", "--list", record["branch"]):
         _git(root, "branch", "-q", "-D", record["branch"])
     _reject(record, why)
-    remember_why(record["failed_at"], why)
+    remember_why(record["failed_at"], why, record["added"])
     return record
 
 
-def why_not(note: str, why: str) -> str:
-    return f"{note} (I rejected your last fix: {why})".strip()
+def why_not(note: str, why: str, added: list) -> str:
+    """The next try has to know what was turned down, not only why: "the last line" says nothing alone."""
+    lines = f", which added {' '.join(json.dumps(rule, ensure_ascii=False) for rule in added)}" if added else ""
+    return f"{note} (I rejected your last fix{lines}. My reason: {why})".strip()
 
 
-def remember_why(failed_at: float, why: str) -> None:
+def remember_why(failed_at: float, why: str, added: list) -> None:
     mistake = state_dir() / "mistake.json"
     if why and mistake.exists():
         data = json.loads(mistake.read_text(encoding="utf-8"))
         if data["failed_at"] == failed_at:
-            data["note"] = why_not(data["note"], why)
+            data["note"] = why_not(data["note"], why, added)
             mistake.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 

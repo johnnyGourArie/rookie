@@ -64,7 +64,7 @@ What stays however good the model gets: the identity lock, the permission check,
 
 - The company and its calls were written for this project, with six habits planted in them. Finding those is far easier than finding habits in real recordings.
 - The study was improved while watching it miss habits in these same 60 calls. Finding all six now shows that it works here, not how it would do on calls it has never seen.
-- Test callers are scripts or a small model, not people. The graded calls are all in English; calls in Hebrew were only tried by hand.
+- Test callers are scripts or a small model, not people. The graded calls are all in English. Calls in Hebrew were only tried by hand, and there the small model still gets a word or a number wrong now and then.
 - There are two calls of each kind, so the scores are coarse and one unlucky answer shows. The comparison behind the chart runs a call again only if a rule it read has changed, so luck adds little to the *difference* between the bars.
 - Hidden test calls come from the same generator as visible ones. They catch a fix that memorizes a call, not kinds of calls nobody thought of.
 - Grading looks at account changes and the logged reason. A rude or wrong sentence passes.

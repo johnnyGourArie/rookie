@@ -33,8 +33,7 @@ require('./open')(async ({ page, tab, press, job, shot }) => {
 
   await tab('study');
   await job('#run-study');
-  await page.click('#call-me');
-  await press('#pick-up', '/ring');
+  await press('#pick-up', '/ring');               // it calls by itself
   await quiet();
   seen.question = await page.textContent('#q-text');
   await talk('Do what the representatives do.', '/answer');

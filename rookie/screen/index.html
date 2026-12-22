@@ -238,7 +238,10 @@
   <div class="dialog">
     <div class="pulse"></div>
     <p class="big">Rookie is calling you</p>
-    <button class="main" id="pick-up">Answer</button>
+    <div class="row">
+      <button class="main" id="pick-up">Answer</button>
+      <button id="not-now">Not now</button>
+    </div>
   </div>
 </div>
 
@@ -421,8 +424,13 @@ function ring() {
   });
   clearInterval(ringer);
   burst();
-  ringer = setInterval(burst, 3000);
+  let times = 10;                                  // half a minute, then it gives up
+  ringer = setInterval(() => (--times ? burst() : stopRinging()), 3000);
   $("ringing").hidden = false;
+}
+function stopRinging() {
+  clearInterval(ringer);
+  $("ringing").hidden = true;
 }
 
 /* ---------- the call ---------- */
@@ -576,7 +584,7 @@ function answerLine(a) {
   return `${a.question}\n    You: ${a.said}  (${what})`;
 }
 function showQuestion(q) {
-  $("ringing").hidden = true;
+  stopRinging();
   $("interview").hidden = false;
   $("q-number").textContent = `Question ${q.number} of ${q.total}`;
   $("q-text").textContent = q.text;
@@ -801,7 +809,8 @@ $("mistake-form").onsubmit = async (e) => {
 };
 $("run-study").onclick = () => { $("run-study").disabled = true; send("/study").then(refresh); };
 $("call-me").onclick = ring;
-$("pick-up").onclick = () => { clearInterval(ringer); $("ringing").hidden = true; send("/ring"); };
+$("pick-up").onclick = () => { stopRinging(); send("/ring"); };
+$("not-now").onclick = stopRinging;
 $("commit").onclick = () => send("/commit").then(refresh);
 document.querySelectorAll("#interview [data-choice]").forEach((b) => {
   b.onclick = () => { hush(); send("/answer", {choice: b.dataset.choice}); };
@@ -859,7 +868,11 @@ events.onmessage = (message) => {
     studyStep = `Reading the handbook and ${S.calls.length} calls`;
   }
   if (e.kind === "looking_again") studyStep = e.text;
-  if (e.kind === "findings") { studyStarted = null; showFindings(e.findings, e.score, e.chosen, true); }
+  if (e.kind === "findings") {
+    studyStarted = null;
+    showFindings(e.findings, e.score, e.chosen, true);
+    if (e.chosen.length) setTimeout(() => { if ($("interview").hidden) ring(); }, 900 * e.findings.length + 600);
+  }
   if (e.kind === "question") showQuestion(e);
   if (e.kind === "answered") $("answers").append(el("pre", "", answerLine(e.answer)));
   if (e.kind === "interview_done") {

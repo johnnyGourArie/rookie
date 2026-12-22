@@ -82,7 +82,7 @@ The page shows each call as it happens: the skill Rookie opened, where every rul
 
 *A scripted call, to show the page. No real model was used.*
 
-R rings the phone; M starts and stops the microphone.
+When Rookie has read the calls and something doesn't add up, it calls you. R makes it call again; M starts and stops the microphone.
 Lines in Hebrew get English under them, written by the small model.
 
 With no speech keys, the page uses your browser's own voice and ears. Chrome, Edge and Safari have them, and may send what you say to their maker to write it down. Hebrew needs a Hebrew voice on your computer; a Mac has one.

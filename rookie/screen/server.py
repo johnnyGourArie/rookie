@@ -301,7 +301,7 @@ class Screen:
         if not self.private:
             pulls.reject(why=why, root=self.root)
         elif self.proposal:
-            pulls.remember_why(self.proposal.case.failed_at, why)
+            pulls.remember_why(self.proposal.case.failed_at, why, [r.text for r in self.proposal.added])
             self.proposal = None
         self.publish("fix", step="turned_down")
 

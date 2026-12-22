@@ -479,7 +479,7 @@ def repair_here(settings, model, root: Path) -> None:
         why = ask_line("Why not? Rookie will try again. (Enter to leave it as it was) ")
         if not why:
             return
-        case.note = pulls.why_not(case.note, why)
+        case.note = pulls.why_not(case.note, why, [rule.text for rule in result.added])
     fix.apply_here(result, root)
     skill = result.proposal["skill"]
     ledger = gate.Ledger(gate.Policy(), model.model)

@@ -129,7 +129,9 @@ class TrainingACopy(Client, RepoTest):
     def test_a_mistake_is_fixed_in_the_copy_only(self):
         self.assertEqual(self.bad_call()["problems"], ["missing usage_alert"])
         self.post("/fix")
+        turned_down = self.screen.proposal.added[0].text
         self.post("/reject", why="Say that it is free.")
+        self.assertIn(turned_down, self.screen.state()["mistake"]["note"])
         self.assertIsNone(self.screen.state()["waiting"])
         self.post("/fix")
         waiting = self.screen.state()["waiting"]["text"]
