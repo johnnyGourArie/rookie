@@ -81,11 +81,26 @@ def next_id(root: Path = ROOT) -> str:
     return f"R{max([int(n[1:]) for n in names], default=0) + 1:03d}"
 
 
-def from_drill(report: dict, trace_dir: Path, wanted: str | None = None, root: Path = ROOT) -> Case:
-    """A failed test call from the last drill."""
-    failed = [r for r in report["results"] if not r["passed"] and wanted in (None, r["id"])]
+def still_failing(report: dict, skills_dir: Path, settings) -> list[dict]:
+    """What failed in that drill and has not passed since, with the skills as they are now."""
+    cache = _cache()
+    return [r for r in report["results"] if not r["passed"]
+            and cache.get(_cache_key(Scenario(**r["scenario"]), skills_dir, settings), True)]
+
+
+def from_drill(report: dict, trace_dir: Path, settings, wanted: str | None = None,
+               root: Path = ROOT) -> Case:
+    """A failed test call from the last drill that no repair has fixed yet."""
+    if all(r["passed"] for r in report["results"]):
+        raise FixError("Every call passed in the last drill, so there is nothing to fix.")
+    failed = still_failing(report, root / "skills", settings)
     if not failed:
-        raise FixError(f"No failed test call{' called ' + wanted if wanted else ''} in the last drill.")
+        raise FixError("Every call that failed in the last drill passes now. Run the drill again "
+                       "to look for more.")
+    if wanted:
+        if wanted not in [r["id"] for r in failed]:
+            raise FixError(f"{wanted} is not failing. These are: {', '.join(r['id'] for r in failed)}")
+        failed = [r for r in failed if r["id"] == wanted]
     result = failed[0]
     path = Path(trace_dir) / f"{result['id']}.jsonl"
     events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]

@@ -132,7 +132,7 @@ def show_progress(kind: str, **data) -> None:
         print(f"\r  waiting for the tests on GitHub: {data['done']}/{data['total']} done", end="", flush=True)
 
 
-def pick_case(args) -> fix.Case:
+def pick_case(args, settings) -> fix.Case:
     """The live mistake the trainer reported, or else a failed call from the last drill."""
     if not args.case:
         case = fix.saved_mistake()
@@ -142,19 +142,20 @@ def pick_case(args) -> fix.Case:
     if not report.exists():
         raise SystemExit("Nothing to fix. Make a call (chat) or run the test calls (drill) first.")
     return fix.from_drill(json.loads(report.read_text(encoding="utf-8")),
-                          config.state_dir() / "traces" / "drill", args.case)
+                          config.state_dir() / "traces" / "drill", settings, args.case)
 
 
 def cmd_fix(args) -> None:
     pulls.check_ready(pr=args.pr)
-    case = pick_case(args)
     settings = config.load(args.provider, args.model)
     stand_in_warning(settings)
+    case = pick_case(args, settings)
     model = models.load(settings)
     print(f"Mistake {case.scenario.id} ({case.origin}): {'; '.join(case.problems)}")
     result = fix.repair(case, settings, model, caller_model(settings), progress=show_progress)
     if not result.ok:
-        raise SystemExit(f"\nNo safe fix after {result.attempts} attempts. Nothing was changed.")
+        raise SystemExit(f"\nNo safe fix after {result.attempts} attempts. Nothing was changed. "
+                         "To try another failed call: fix --case NAME, with a name from the drill.")
     record = pulls.publish(result, open_pr=args.pr)
     print("\n" + pulls.text(result))
     where = record["url"] or f"branch {record['branch']} (not pushed)"
@@ -249,8 +250,10 @@ def cmd_drill(args) -> None:
     print(report.text())
     if args.answers != "replay":
         fix.remember(report.results, config.SKILLS_DIR, settings)
-    (config.state_dir() / "drill.json").write_text(
-        json.dumps(report.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+    if args.split == "visible" and args.answers != "replay":
+        # Repairs choose their call from this file, so a hidden call never goes in.
+        (config.state_dir() / "drill.json").write_text(
+            json.dumps(report.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
     if not args.answers and not args.regressions and args.split == "visible":
         ledger = gate.Ledger(gate.Policy(), model.model)
         for change in drill.update_levels(report, ledger):

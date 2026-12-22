@@ -1,8 +1,11 @@
 """Self-repair on a throwaway git repository, with the scripted model."""
+import contextlib
+import io
 import json
 import unittest
 
 from rookie import config, drill, fix, guard, models, pulls, shadow
+from rookie.__main__ import main
 from rookie.config import state_dir
 from rookie.scenarios import regressions, suite
 from rookie.standin import StandInModel
@@ -27,7 +30,30 @@ class SelfRepair(RepoTest):
     def failed_test_call(self):
         report = drill.run(suite("visible"), self.model, self.root / "skills", self.settings,
                            traces="fix-test")
-        return fix.from_drill(report.to_dict(), state_dir() / "traces" / "fix-test", root=self.root)
+        return fix.from_drill(report.to_dict(), state_dir() / "traces" / "fix-test", self.settings,
+                              root=self.root)
+
+    def test_one_repair_after_another_from_a_single_drill(self):
+        report = drill.run(suite("visible"), self.model, self.root / "skills", self.settings,
+                           traces="fix-test").to_dict()
+        fixed = []
+        with self.assertRaisesRegex(fix.FixError, "passes now"):
+            while len(fixed) < 10:
+                case = fix.from_drill(report, state_dir() / "traces" / "fix-test", self.settings,
+                                      root=self.root)
+                result = fix.repair(case, self.settings, self.model, None, root=self.root)
+                self.assertTrue(result.ok, result.check and result.check.failure)
+                self.assertTrue(result.check.reproduced)      # it really failed before this change
+                pulls.approve(pulls.publish(result, root=self.root)["id"], root=self.root)
+                fixed.append(case.origin.split()[-1].rsplit("-", 1)[0])
+        self.assertEqual(fixed, ["late_fee_loyal", "extra_data", "promo_ended"])
+        self.assertEqual([s.id for s in regressions(self.root / "tests" / "regressions")],
+                         ["R001", "R002", "R003"])
+
+    def test_a_repair_never_gets_a_hidden_call(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            main(["drill", "--split", "hidden", "--provider", "standin"])
+        self.assertFalse((state_dir() / "drill.json").exists())
 
     def test_mistake_to_test_to_branch_to_approval(self):
         pulls.check_ready(self.root)

@@ -21,6 +21,9 @@ Claude wrote the code and this diary through Claude Code, working from a written
 - **The trainer could only say yes.** A no now closes the pull request, and the reason goes into the next attempt.
 - **A yes did not wait for GitHub.** It merged before the tests there had finished. It now checks the exact commit with the guard, waits for the tests, and refuses if either fails.
 
+- **The second repair picked the call the first one had fixed.** `fix` read the last drill and did not check what had changed since. With a real model that is three paid attempts at nothing. Rehearsing five repairs in a row found it; every test until then had done one.
+- **A hidden call could reach a repair.** Running the hidden calls overwrote the report that `fix` chooses from, which breaks the one rule that makes the hidden score worth anything. The hidden report is no longer kept there.
+
 ## 22 December: a Hebrew call through a real browser
 
 - **Rookie talked over the caller.** Anyone who started speaking before Rookie's voice arrived heard it play over them, and so did the microphone.

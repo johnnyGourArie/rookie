@@ -76,7 +76,8 @@ class PullRequests(RepoTest):
         model = StandInModel()
         failed = next(s for s in suite("visible") if s.kind == "late_fee_loyal")
         report = drill.run([failed], model, self.root / "skills", self.settings, traces="pulls-test")
-        case = fix.from_drill(report.to_dict(), state_dir() / "traces" / "pulls-test", root=self.root)
+        case = fix.from_drill(report.to_dict(), state_dir() / "traces" / "pulls-test", self.settings,
+                              root=self.root)
         (state_dir() / "mistake.json").write_text(json.dumps(asdict(case)), encoding="utf-8")
         with mock.patch.object(fix, "suite", lambda split: suite(split, 1)):      # half the calls
             result = fix.repair(case, self.settings, model, None, root=self.root)
