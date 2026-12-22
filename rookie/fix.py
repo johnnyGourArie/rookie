@@ -249,6 +249,7 @@ class Verification:
     before: dict = field(default_factory=dict)      # group -> (passed, total)
     after: dict = field(default_factory=dict)
     reproduced: bool = True
+    unlucky: int = 0                                # failed now, but not because of the change
 
 
 class _Bench:
@@ -284,7 +285,8 @@ class _Bench:
         return results
 
 
-def verify(case: Case, current: Path, changed: Path, bench: _Bench, root: Path) -> Verification:
+def verify(case: Case, skill: str, current: Path, changed: Path, bench: _Bench, root: Path) -> Verification:
+    """Runs every test call with the changed skill. The change must fix the call and break no other."""
     groups = {"earlier mistakes": regressions(root / "tests" / "regressions"),
               "visible test calls": suite("visible"), "hidden test calls": suite("hidden")}
     new = ("after", "new")
@@ -310,17 +312,24 @@ def verify(case: Case, current: Path, changed: Path, bench: _Bench, root: Path) 
 
     check = Verification(True, reproduced=not results[("before", "new")].passed)
     broken, hidden_broken = [], 0
-    rows = [{"id": case.scenario.id, "group": "the failed call", "before": not check.reproduced,
-             "after": True}]
+    rows = [{"id": case.scenario.id, "group": "the failed call",
+             "result": "fixed" if check.reproduced else "passed"}]
     for group, scenario in cases:
         old = results.get(("before", scenario.id))
         passed_before = old.passed if old else not cache[fingerprint(scenario, current, bench.settings)]
         now = results[("after", scenario.id)]
-        rows.append({"id": scenario.id, "group": group, "before": passed_before, "after": now.passed})
+        # If Rookie never opened the changed skill, it saw exactly what it saw before, so the result is
+        # chance. A past mistake must pass anyway, because GitHub replays the answers saved here.
+        opened = any(e["kind"] == "skill" and e["name"] == skill for e in now.trace.events)
+        lost = passed_before and not now.passed
+        broke = lost and (opened or group == "earlier mistakes")
+        check.unlucky += lost and not broke
+        rows.append({"id": scenario.id, "group": group, "result": "broken" if broke else "failed"
+                     if not now.passed else "passed" if passed_before or not opened else "fixed"})
         for table, value in ((check.before, passed_before), (check.after, now.passed)):
             passed, total = table.get(group, (0, 0))
             table[group] = (passed + value, total + 1)
-        if passed_before and not now.passed:
+        if broke:
             if group == "hidden test calls":
                 hidden_broken += 1
             else:
@@ -379,8 +388,8 @@ def repair(case: Case, settings, model, callers, root: Path = ROOT, attempts: in
             continue
         progress("proposal", skill=result.proposal["skill"], why=result.proposal["why"],
                  removed=[r.line() for r in result.removed], added=[r.line() for r in result.added])
-        result.check = verify(case, current, changed, _Bench(settings, model, callers, answers, progress),
-                              root)
+        result.check = verify(case, result.proposal["skill"], current, changed,
+                              _Bench(settings, model, callers, answers, progress), root)
         if result.check.ok:
             result.ok = True
             break

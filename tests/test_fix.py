@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import unittest
+from unittest import mock
 
 from rookie import config, drill, fix, guard, models, pulls, shadow
 from rookie.__main__ import main
@@ -92,6 +93,22 @@ class SelfRepair(RepoTest):
         self.assertEqual(result.attempts, 3)
         self.assertIn("broke late_fee_new", result.check.failure)
         self.assertEqual(git(self.root, "status", "--porcelain"), "")
+
+    def test_a_fix_is_not_blamed_for_a_call_that_never_opened_the_skill(self):
+        case = self.failed_test_call()
+        run_call = drill.run_call
+
+        def unlucky(scenario, model, skills_dir, *rest):
+            result = run_call(scenario, model, skills_dir, *rest)
+            if scenario.id == "roaming-1000" and skills_dir != self.root / "skills":
+                result.problems.append("unexpected credit")
+            return result
+
+        with mock.patch.object(drill, "run_call", unlucky):
+            result = fix.repair(case, self.settings, self.model, None, root=self.root)
+        self.assertTrue(result.ok, result.check and result.check.failure)
+        self.assertEqual(result.check.unlucky, 1)
+        self.assertIn("so that is chance", pulls.text(result))
 
     def test_uncommitted_skills_are_refused(self):
         (self.root / "skills" / "credits.md").write_text("changed", encoding="utf-8")

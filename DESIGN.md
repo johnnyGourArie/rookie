@@ -28,7 +28,7 @@ A skill moves up after clean test calls in a row. *Alone* takes 35: with 35 of 3
 
 1. The failed call becomes a test.
 2. The model proposes a change to one skill.
-3. The failed call runs first, then every past mistake, the visible test calls and the hidden ones. A failing call runs once more, because a model can stumble.
+3. The failed call runs first, then every past mistake, the visible test calls and the hidden ones. A failing call runs once more, because a model can stumble. If it still fails but never opened the changed skill, the change is not blamed: Rookie saw exactly the same text as before.
 4. If a call that passed before now fails, the change is thrown away. The model is told which visible calls broke, but only how many hidden ones.
 5. What survives goes on a branch, and a person says yes or no. A yes merges only if the guard accepts that exact commit and the tests on GitHub have passed. A no closes it, and the reason goes into the next attempt.
 
