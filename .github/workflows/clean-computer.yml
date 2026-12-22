@@ -33,6 +33,10 @@ jobs:
       - name: The replay, with nothing installed
         run: python -m rookie replay --fast
 
+      - name: The same with the Mac's own, older Python
+        if: runner.os == 'macOS'
+        run: /usr/bin/python3 --version && /usr/bin/python3 -m rookie replay --fast
+
       - name: Tests
         run: python -m unittest
 

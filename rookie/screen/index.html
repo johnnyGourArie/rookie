@@ -84,6 +84,7 @@
   @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(20,160,60,.55); } 100% { box-shadow:0 0 0 46px rgba(20,160,60,0); } }
   @media (prefers-reduced-motion: reduce) { .pulse, .bubble.thinking { animation:none; } }
   #q-form { margin-top:12px; }
+  a { color:var(--blue); }
   #grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(58px, 1fr)); gap:6px; margin:14px 0; }
   #grid button { padding:10px 0; font-size:13px; font-variant-numeric:tabular-nums;
                  transition:background-color .3s, color .3s; }
@@ -577,10 +578,12 @@ function onFix(e) {
   }
   if (e.step === "github") {
     if (!$("on-github")) { verdict("", "quiet"); $("verdict").lastChild.id = "on-github"; }
-    $("on-github").textContent = `Waiting for the tests on GitHub: ${e.done} of ${e.total} done`;
+    $("on-github").textContent = e.total ? `Waiting for the tests on GitHub: ${e.done} of ${e.total} done`
+                                         : "Waiting for GitHub to start the tests";
   }
   if (e.step === "approved") {
     approvedAt = Date.now();
+    if ($("on-github")) $("on-github").textContent = "The tests on GitHub passed";
     verdict(`Approved. Failed call to approved fix: ${e.waited}.`, "plus");
     offerTrust(e.skill, e.level);
   }

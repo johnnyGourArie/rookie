@@ -13,7 +13,7 @@ python3 -m rookie replay
 ```
 
 That plays a saved session: a call on day one, the reading, three questions to the trainer and the same call again.
-It needs Python 3.10 or newer, no packages and no API key. On Windows, type `py` instead of `python3`.
+It needs Python 3.9 or newer, which a Mac may already have, and no packages or API key. On Windows, type `py` instead of `python3`.
 The saved session was recorded with a scripted stand-in, not a real model, so it shows how Rookie works, not how well a model does.
 
 ## Results
@@ -23,6 +23,7 @@ Not measured yet. `python3 -m rookie learn` followed by `python3 -m rookie drill
 ## Your turn: train it
 
 You are the trainer. Rookie asks you its three questions, then you call it and try to break it.
+This part needs [Python 3.10 or newer](https://www.python.org/downloads/), because Claude's package does. Check with `python3 --version`.
 
 ```
 python3 -m venv .venv && source .venv/bin/activate   # Windows: py -m venv .venv, then .venv\Scripts\activate
