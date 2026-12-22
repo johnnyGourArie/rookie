@@ -18,7 +18,23 @@ The saved session was recorded with a scripted stand-in, not a real model, so it
 
 ## Results
 
-Not measured yet. `python3 -m rookie learn` followed by `python3 -m rookie drill --compare` grades the same 22 hidden test calls three times (handbook only, then with the recorded calls, then with the trainer's answers) and writes `results/scores.svg`.
+Measured on 22 December 2026 with a free open model, Qwen3.5-9B, on a small computer with no graphics card. It is much weaker than the default model, and it is real: nothing here comes from the scripted stand-in.
+
+![The same 22 test calls, graded with three amounts of knowledge. The whole table is below.](results/scores.svg)
+
+| What Rookie knew | Hidden test calls it got right | Of the 6 that need something the handbook doesn't say |
+|---|---|---|
+| the handbook only | 14 of 22 | 1 |
+| + the 60 recorded calls | 16 of 22 | 3 |
+| + the trainer's answers | 18 of 22 | 5 |
+
+The whole rise comes from the calls that need teaching. In the recordings Rookie found all six planted habits and copied neither of the two bad ones. It asked its trainer about the three that go against the handbook or cost money.
+
+Four calls still go wrong. In one, Rookie had learned the wrong number: "six or more years" instead of five. In one it sold a travel bundle to someone who had not travelled, and in one it never filed the reason for the call. In the last, the caller turned down a payment link it was told to accept: the same small model plays the callers.
+
+Read the numbers with care. 22 calls are few, and this is the second version. The first got 10, 11 and 12 on other hidden calls. Reading those showed what to fix, so these 22 were new and nobody had read them. The callers had also become a little clearer. More in the [build diary](docs/diary.md) and under [what is weak](DESIGN.md#what-is-weak).
+
+To measure another model: `python3 -m rookie learn`, then `python3 -m rookie drill --compare`.
 
 ## Your turn: train it
 

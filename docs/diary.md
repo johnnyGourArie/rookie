@@ -80,3 +80,16 @@ The free model on 22 hidden test calls: 10 right with the handbook only, 11 afte
 - **It learned the wrong number.** A late fee was cancelled for a customer of exactly five years, and it wrote "six or more". Nothing in the study catches that, because the habit itself is right. This one is left as it is: it is what the repair is for.
 
 These changes came from reading the hidden calls, so those calls are used up. The second score uses 22 new ones that nobody had read.
+
+## 22 December: the second score
+
+The same model on 22 new hidden calls: 14 right with the handbook only, 16 after the recorded calls, 18 after the trainer's answers. The whole rise comes from the six calls that need something the handbook doesn't say: one, then three, then five. The other sixteen stay at thirteen.
+
+I read the four that still fail only after they were graded, and changed nothing because of them:
+
+- **The wrong number.** A customer of exactly five years asked about a late fee and got a no, because of the "six or more" Rookie had learned.
+- **A travel bundle for someone who never travelled.** It took an add-on for calls to other countries for calls made abroad.
+- **No reason for a call.** It wrote "other", was asked to look at the list again, and stopped there.
+- **A caller who said no.** It was told to accept what it is offered, and turned down the payment link. That one is not Rookie's.
+
+Two fixes came in while these calls were running, the manager and the lists without an end. So every graded call was played from its log through the new code, and all of them came out exactly the same. If one had not, it would have had to run again.

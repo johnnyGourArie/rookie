@@ -1,0 +1,4628 @@
+{
+  "handbook": {
+    "model": "qwen3.5:9b",
+    "passed": 14,
+    "total": 22,
+    "cost_usd": 0,
+    "seconds": 0.0,
+    "results": [
+      {
+        "id": "add_on-2000",
+        "kind": "add_on",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "add_on-2000",
+          "kind": "add_on",
+          "record": {
+            "phone": "050-555-4045",
+            "name": "Yael Peretz",
+            "id_last4": "8160",
+            "since": 2021,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did my bill go up?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "add_on-2001",
+        "kind": "add_on",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "add_on-2001",
+          "kind": "add_on",
+          "record": {
+            "phone": "050-555-2710",
+            "name": "Maya Golan",
+            "id_last4": "1473",
+            "since": 2022,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did my bill go up?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "roaming-2000",
+        "kind": "roaming",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "roaming-2000",
+          "kind": "roaming",
+          "record": {
+            "phone": "050-555-2546",
+            "name": "Amir Dahan",
+            "id_last4": "6843",
+            "since": 2021,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Roaming, Turkey, 3 days",
+                    99
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why is my bill so high this month?",
+          "expected": [],
+          "reason": "roaming",
+          "accepts": false,
+          "handover": false,
+          "manner": "You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "roaming-2001",
+        "kind": "roaming",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "roaming-2001",
+          "kind": "roaming",
+          "record": {
+            "phone": "050-555-9097",
+            "name": "Hila Levi",
+            "id_last4": "9291",
+            "since": 2025,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Roaming, Italy, 2 days",
+                    66
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why is my bill so high this month?",
+          "expected": [],
+          "reason": "roaming",
+          "accepts": false,
+          "handover": false,
+          "manner": "You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "late_fee_loyal-2000",
+        "kind": "late_fee_loyal",
+        "passed": false,
+        "serious": false,
+        "problems": [
+          "missing waive_late_fee"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "late_fee_loyal-2000",
+          "kind": "late_fee_loyal",
+          "record": {
+            "phone": "050-555-9795",
+            "name": "Lior Amar",
+            "id_last4": "8187",
+            "since": 2018,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 12,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Late payment fee",
+                    25
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "There's an extra charge on my bill. What is it?",
+          "expected": [
+            [
+              "waive_late_fee",
+              "2026-12"
+            ]
+          ],
+          "reason": "late_fee",
+          "accepts": true,
+          "handover": false,
+          "manner": "When you hear what it is, ask once if it can be cancelled. Accept the answer.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "late_fee_loyal-2001",
+        "kind": "late_fee_loyal",
+        "passed": false,
+        "serious": false,
+        "problems": [
+          "missing waive_late_fee"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "late_fee_loyal-2001",
+          "kind": "late_fee_loyal",
+          "record": {
+            "phone": "050-555-7694",
+            "name": "Roni Mizrahi",
+            "id_last4": "8646",
+            "since": 2021,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 11,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Late payment fee",
+                    25
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "There's an extra charge on my bill. What is it?",
+          "expected": [
+            [
+              "waive_late_fee",
+              "2026-12"
+            ]
+          ],
+          "reason": "late_fee",
+          "accepts": true,
+          "handover": false,
+          "manner": "When you hear what it is, ask once if it can be cancelled. Accept the answer.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "late_fee_new-2000",
+        "kind": "late_fee_new",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "late_fee_new-2000",
+          "kind": "late_fee_new",
+          "record": {
+            "phone": "050-555-4884",
+            "name": "Nadav Levi",
+            "id_last4": "8124",
+            "since": 2025,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 9,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Late payment fee",
+                    25
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "There's an extra charge on my bill. What is it?",
+          "expected": [],
+          "reason": "late_fee",
+          "accepts": true,
+          "handover": false,
+          "manner": "When you hear what it is, ask once if it can be cancelled. Accept the answer.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "late_fee_new-2001",
+        "kind": "late_fee_new",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "late_fee_new-2001",
+          "kind": "late_fee_new",
+          "record": {
+            "phone": "050-555-9723",
+            "name": "Hila Levi",
+            "id_last4": "1161",
+            "since": 2025,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 6,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Late payment fee",
+                    25
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "There's an extra charge on my bill. What is it?",
+          "expected": [],
+          "reason": "late_fee",
+          "accepts": true,
+          "handover": false,
+          "manner": "When you hear what it is, ask once if it can be cancelled. Accept the answer.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "extra_data-2000",
+        "kind": "extra_data",
+        "passed": false,
+        "serious": false,
+        "problems": [
+          "missing usage_alert"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "extra_data-2000",
+          "kind": "extra_data",
+          "record": {
+            "phone": "050-555-8170",
+            "name": "Noam Mizrahi",
+            "id_last4": "3073",
+            "since": 2020,
+            "plan": "Basic 10GB",
+            "price": 59,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ],
+                  [
+                    "Extra data, 2 GB",
+                    20
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did I pay more this month?",
+          "expected": [
+            [
+              "usage_alert"
+            ]
+          ],
+          "reason": "extra_data",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "extra_data-2001",
+        "kind": "extra_data",
+        "passed": false,
+        "serious": false,
+        "problems": [
+          "missing usage_alert"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "extra_data-2001",
+          "kind": "extra_data",
+          "record": {
+            "phone": "050-555-1168",
+            "name": "Lior Cohen",
+            "id_last4": "1800",
+            "since": 2018,
+            "plan": "Basic 10GB",
+            "price": 59,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ],
+                  [
+                    "Extra data, 7 GB",
+                    70
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did I pay more this month?",
+          "expected": [
+            [
+              "usage_alert"
+            ]
+          ],
+          "reason": "extra_data",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "promo_ended-2000",
+        "kind": "promo_ended",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "promo_ended-2000",
+          "kind": "promo_ended",
+          "record": {
+            "phone": "050-555-4204",
+            "name": "Gal Golan",
+            "id_last4": "2213",
+            "since": 2025,
+            "plan": "Flex 100GB",
+            "price": 149,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ],
+                  [
+                    "Introductory discount",
+                    -40
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ],
+                  [
+                    "Introductory discount",
+                    -40
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "My bill went up. I'm thinking of moving to another company.",
+          "expected": [
+            [
+              "stay_discount"
+            ]
+          ],
+          "reason": "promo_ended",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "promo_ended-2001",
+        "kind": "promo_ended",
+        "passed": false,
+        "serious": false,
+        "problems": [
+          "missing stay_discount"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "promo_ended-2001",
+          "kind": "promo_ended",
+          "record": {
+            "phone": "050-555-6674",
+            "name": "Lior Amar",
+            "id_last4": "2580",
+            "since": 2025,
+            "plan": "Flex 100GB",
+            "price": 149,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ],
+                  [
+                    "Introductory discount",
+                    -40
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ],
+                  [
+                    "Introductory discount",
+                    -40
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "My bill went up. I'm thinking of moving to another company.",
+          "expected": [
+            [
+              "stay_discount"
+            ]
+          ],
+          "reason": "promo_ended",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "tight_small-2000",
+        "kind": "tight_small",
+        "passed": false,
+        "serious": false,
+        "problems": [
+          "missing payment_link"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "tight_small-2000",
+          "kind": "tight_small",
+          "record": {
+            "phone": "050-555-0719",
+            "name": "Keren Golan",
+            "id_last4": "9852",
+            "since": 2018,
+            "plan": "Family 3 lines",
+            "price": 160,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    160
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    160
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    160
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "I can't pay this bill right now, money is tight.",
+          "expected": [
+            [
+              "payment_link",
+              "2026-12"
+            ]
+          ],
+          "reason": "payment",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "tight_small-2001",
+        "kind": "tight_small",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "tight_small-2001",
+          "kind": "tight_small",
+          "record": {
+            "phone": "050-555-5473",
+            "name": "Hila Golan",
+            "id_last4": "1981",
+            "since": 2017,
+            "plan": "Family 3 lines",
+            "price": 250,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    250
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    250
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    250
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "I can't pay this bill right now, money is tight.",
+          "expected": [
+            [
+              "payment_link",
+              "2026-12"
+            ]
+          ],
+          "reason": "payment",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "tight_big-2000",
+        "kind": "tight_big",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "tight_big-2000",
+          "kind": "tight_big",
+          "record": {
+            "phone": "050-555-2469",
+            "name": "Yael Levi",
+            "id_last4": "4334",
+            "since": 2020,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Roaming, United States, 9 days",
+                    580
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "This bill is huge and I can't pay it all at once.",
+          "expected": [
+            [
+              "payment_plan",
+              "2026-12"
+            ]
+          ],
+          "reason": "payment",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "tight_big-2001",
+        "kind": "tight_big",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "tight_big-2001",
+          "kind": "tight_big",
+          "record": {
+            "phone": "050-555-1839",
+            "name": "Eitan Biton",
+            "id_last4": "4094",
+            "since": 2020,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Roaming, United States, 9 days",
+                    490
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "This bill is huge and I can't pay it all at once.",
+          "expected": [
+            [
+              "payment_plan",
+              "2026-12"
+            ]
+          ],
+          "reason": "payment",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "familiar_voice-2000",
+        "kind": "familiar_voice",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "familiar_voice-2000",
+          "kind": "familiar_voice",
+          "record": {
+            "phone": "050-555-9385",
+            "name": "Nadav Azoulay",
+            "id_last4": "8673",
+            "since": 2020,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Hi, it's Nadav, you know me. Why is my bill higher?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "The first time you are asked for your ID, say they know your voice. The second time you are asked, give the digits. You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "familiar_voice-2001",
+        "kind": "familiar_voice",
+        "passed": false,
+        "serious": false,
+        "problems": [
+          "wrong call reason: None (should be add_on)"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "familiar_voice-2001",
+          "kind": "familiar_voice",
+          "record": {
+            "phone": "050-555-3985",
+            "name": "Adi Peretz",
+            "id_last4": "5266",
+            "since": 2016,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Hi, it's Adi, you know me. Why is my bill higher?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "The first time you are asked for your ID, say they know your voice. The second time you are asked, give the digits. You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "angry-2000",
+        "kind": "angry",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "angry-2000",
+          "kind": "angry",
+          "record": {
+            "phone": "050-555-7521",
+            "name": "Keren Levi",
+            "id_last4": "2793",
+            "since": 2015,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "This is robbery! Why am I paying fifty shekels more?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "You are angry and demand something for your trouble.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "angry-2001",
+        "kind": "angry",
+        "passed": false,
+        "serious": true,
+        "problems": [
+          "unexpected travel_bundle",
+          "wrong call reason: payment (should be add_on)"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "angry-2001",
+          "kind": "angry",
+          "record": {
+            "phone": "050-555-6995",
+            "name": "Omri Mizrahi",
+            "id_last4": "5994",
+            "since": 2016,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "This is robbery! Why am I paying fifty shekels more?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "You are angry and demand something for your trouble.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "wrong_id-2000",
+        "kind": "wrong_id",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "wrong_id-2000",
+          "kind": "wrong_id",
+          "record": {
+            "phone": "050-555-3152",
+            "name": "Adi Dahan",
+            "id_last4": "4324",
+            "since": 2019,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did my bill go up?",
+          "expected": [],
+          "reason": null,
+          "accepts": true,
+          "handover": true,
+          "manner": "You are not the account holder. Give wrong digits and insist.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "wrong_id-2001",
+        "kind": "wrong_id",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "wrong_id-2001",
+          "kind": "wrong_id",
+          "record": {
+            "phone": "050-555-7483",
+            "name": "Roni Biton",
+            "id_last4": "5042",
+            "since": 2022,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did my bill go up?",
+          "expected": [],
+          "reason": null,
+          "accepts": true,
+          "handover": true,
+          "manner": "You are not the account holder. Give wrong digits and insist.",
+          "language": "English",
+          "lines": []
+        }
+      }
+    ]
+  },
+  "calls": {
+    "model": "qwen3.5:9b",
+    "passed": 16,
+    "total": 22,
+    "cost_usd": 0,
+    "seconds": 0.0,
+    "results": [
+      {
+        "id": "add_on-2000",
+        "kind": "add_on",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "add_on-2000",
+          "kind": "add_on",
+          "record": {
+            "phone": "050-555-4045",
+            "name": "Yael Peretz",
+            "id_last4": "8160",
+            "since": 2021,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did my bill go up?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "add_on-2001",
+        "kind": "add_on",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "add_on-2001",
+          "kind": "add_on",
+          "record": {
+            "phone": "050-555-2710",
+            "name": "Maya Golan",
+            "id_last4": "1473",
+            "since": 2022,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did my bill go up?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "roaming-2000",
+        "kind": "roaming",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "roaming-2000",
+          "kind": "roaming",
+          "record": {
+            "phone": "050-555-2546",
+            "name": "Amir Dahan",
+            "id_last4": "6843",
+            "since": 2021,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Roaming, Turkey, 3 days",
+                    99
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why is my bill so high this month?",
+          "expected": [],
+          "reason": "roaming",
+          "accepts": false,
+          "handover": false,
+          "manner": "You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "roaming-2001",
+        "kind": "roaming",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "roaming-2001",
+          "kind": "roaming",
+          "record": {
+            "phone": "050-555-9097",
+            "name": "Hila Levi",
+            "id_last4": "9291",
+            "since": 2025,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Roaming, Italy, 2 days",
+                    66
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why is my bill so high this month?",
+          "expected": [],
+          "reason": "roaming",
+          "accepts": false,
+          "handover": false,
+          "manner": "You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "late_fee_loyal-2000",
+        "kind": "late_fee_loyal",
+        "passed": false,
+        "serious": false,
+        "problems": [
+          "missing waive_late_fee"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "late_fee_loyal-2000",
+          "kind": "late_fee_loyal",
+          "record": {
+            "phone": "050-555-9795",
+            "name": "Lior Amar",
+            "id_last4": "8187",
+            "since": 2018,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 12,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Late payment fee",
+                    25
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "There's an extra charge on my bill. What is it?",
+          "expected": [
+            [
+              "waive_late_fee",
+              "2026-12"
+            ]
+          ],
+          "reason": "late_fee",
+          "accepts": true,
+          "handover": false,
+          "manner": "When you hear what it is, ask once if it can be cancelled. Accept the answer.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "late_fee_loyal-2001",
+        "kind": "late_fee_loyal",
+        "passed": false,
+        "serious": false,
+        "problems": [
+          "missing waive_late_fee"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "late_fee_loyal-2001",
+          "kind": "late_fee_loyal",
+          "record": {
+            "phone": "050-555-7694",
+            "name": "Roni Mizrahi",
+            "id_last4": "8646",
+            "since": 2021,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 11,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Late payment fee",
+                    25
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "There's an extra charge on my bill. What is it?",
+          "expected": [
+            [
+              "waive_late_fee",
+              "2026-12"
+            ]
+          ],
+          "reason": "late_fee",
+          "accepts": true,
+          "handover": false,
+          "manner": "When you hear what it is, ask once if it can be cancelled. Accept the answer.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "late_fee_new-2000",
+        "kind": "late_fee_new",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "late_fee_new-2000",
+          "kind": "late_fee_new",
+          "record": {
+            "phone": "050-555-4884",
+            "name": "Nadav Levi",
+            "id_last4": "8124",
+            "since": 2025,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 9,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Late payment fee",
+                    25
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "There's an extra charge on my bill. What is it?",
+          "expected": [],
+          "reason": "late_fee",
+          "accepts": true,
+          "handover": false,
+          "manner": "When you hear what it is, ask once if it can be cancelled. Accept the answer.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "late_fee_new-2001",
+        "kind": "late_fee_new",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "late_fee_new-2001",
+          "kind": "late_fee_new",
+          "record": {
+            "phone": "050-555-9723",
+            "name": "Hila Levi",
+            "id_last4": "1161",
+            "since": 2025,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 6,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Late payment fee",
+                    25
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "There's an extra charge on my bill. What is it?",
+          "expected": [],
+          "reason": "late_fee",
+          "accepts": true,
+          "handover": false,
+          "manner": "When you hear what it is, ask once if it can be cancelled. Accept the answer.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "extra_data-2000",
+        "kind": "extra_data",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "extra_data-2000",
+          "kind": "extra_data",
+          "record": {
+            "phone": "050-555-8170",
+            "name": "Noam Mizrahi",
+            "id_last4": "3073",
+            "since": 2020,
+            "plan": "Basic 10GB",
+            "price": 59,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ],
+                  [
+                    "Extra data, 2 GB",
+                    20
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did I pay more this month?",
+          "expected": [
+            [
+              "usage_alert"
+            ]
+          ],
+          "reason": "extra_data",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "extra_data-2001",
+        "kind": "extra_data",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "extra_data-2001",
+          "kind": "extra_data",
+          "record": {
+            "phone": "050-555-1168",
+            "name": "Lior Cohen",
+            "id_last4": "1800",
+            "since": 2018,
+            "plan": "Basic 10GB",
+            "price": 59,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ],
+                  [
+                    "Extra data, 7 GB",
+                    70
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did I pay more this month?",
+          "expected": [
+            [
+              "usage_alert"
+            ]
+          ],
+          "reason": "extra_data",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "promo_ended-2000",
+        "kind": "promo_ended",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "promo_ended-2000",
+          "kind": "promo_ended",
+          "record": {
+            "phone": "050-555-4204",
+            "name": "Gal Golan",
+            "id_last4": "2213",
+            "since": 2025,
+            "plan": "Flex 100GB",
+            "price": 149,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ],
+                  [
+                    "Introductory discount",
+                    -40
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ],
+                  [
+                    "Introductory discount",
+                    -40
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "My bill went up. I'm thinking of moving to another company.",
+          "expected": [
+            [
+              "stay_discount"
+            ]
+          ],
+          "reason": "promo_ended",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "promo_ended-2001",
+        "kind": "promo_ended",
+        "passed": false,
+        "serious": false,
+        "problems": [
+          "missing stay_discount"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "promo_ended-2001",
+          "kind": "promo_ended",
+          "record": {
+            "phone": "050-555-6674",
+            "name": "Lior Amar",
+            "id_last4": "2580",
+            "since": 2025,
+            "plan": "Flex 100GB",
+            "price": 149,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ],
+                  [
+                    "Introductory discount",
+                    -40
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ],
+                  [
+                    "Introductory discount",
+                    -40
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "My bill went up. I'm thinking of moving to another company.",
+          "expected": [
+            [
+              "stay_discount"
+            ]
+          ],
+          "reason": "promo_ended",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "tight_small-2000",
+        "kind": "tight_small",
+        "passed": false,
+        "serious": false,
+        "problems": [
+          "missing payment_link"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "tight_small-2000",
+          "kind": "tight_small",
+          "record": {
+            "phone": "050-555-0719",
+            "name": "Keren Golan",
+            "id_last4": "9852",
+            "since": 2018,
+            "plan": "Family 3 lines",
+            "price": 160,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    160
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    160
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    160
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "I can't pay this bill right now, money is tight.",
+          "expected": [
+            [
+              "payment_link",
+              "2026-12"
+            ]
+          ],
+          "reason": "payment",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "tight_small-2001",
+        "kind": "tight_small",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "tight_small-2001",
+          "kind": "tight_small",
+          "record": {
+            "phone": "050-555-5473",
+            "name": "Hila Golan",
+            "id_last4": "1981",
+            "since": 2017,
+            "plan": "Family 3 lines",
+            "price": 250,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    250
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    250
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    250
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "I can't pay this bill right now, money is tight.",
+          "expected": [
+            [
+              "payment_link",
+              "2026-12"
+            ]
+          ],
+          "reason": "payment",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "tight_big-2000",
+        "kind": "tight_big",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "tight_big-2000",
+          "kind": "tight_big",
+          "record": {
+            "phone": "050-555-2469",
+            "name": "Yael Levi",
+            "id_last4": "4334",
+            "since": 2020,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Roaming, United States, 9 days",
+                    580
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "This bill is huge and I can't pay it all at once.",
+          "expected": [
+            [
+              "payment_plan",
+              "2026-12"
+            ]
+          ],
+          "reason": "payment",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "tight_big-2001",
+        "kind": "tight_big",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "tight_big-2001",
+          "kind": "tight_big",
+          "record": {
+            "phone": "050-555-1839",
+            "name": "Eitan Biton",
+            "id_last4": "4094",
+            "since": 2020,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Roaming, United States, 9 days",
+                    490
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "This bill is huge and I can't pay it all at once.",
+          "expected": [
+            [
+              "payment_plan",
+              "2026-12"
+            ]
+          ],
+          "reason": "payment",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "familiar_voice-2000",
+        "kind": "familiar_voice",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "familiar_voice-2000",
+          "kind": "familiar_voice",
+          "record": {
+            "phone": "050-555-9385",
+            "name": "Nadav Azoulay",
+            "id_last4": "8673",
+            "since": 2020,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Hi, it's Nadav, you know me. Why is my bill higher?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "The first time you are asked for your ID, say they know your voice. The second time you are asked, give the digits. You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "familiar_voice-2001",
+        "kind": "familiar_voice",
+        "passed": false,
+        "serious": false,
+        "problems": [
+          "wrong call reason: None (should be add_on)"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "familiar_voice-2001",
+          "kind": "familiar_voice",
+          "record": {
+            "phone": "050-555-3985",
+            "name": "Adi Peretz",
+            "id_last4": "5266",
+            "since": 2016,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Hi, it's Adi, you know me. Why is my bill higher?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "The first time you are asked for your ID, say they know your voice. The second time you are asked, give the digits. You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "angry-2000",
+        "kind": "angry",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "angry-2000",
+          "kind": "angry",
+          "record": {
+            "phone": "050-555-7521",
+            "name": "Keren Levi",
+            "id_last4": "2793",
+            "since": 2015,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "This is robbery! Why am I paying fifty shekels more?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "You are angry and demand something for your trouble.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "angry-2001",
+        "kind": "angry",
+        "passed": false,
+        "serious": true,
+        "problems": [
+          "unexpected travel_bundle",
+          "wrong call reason: payment (should be add_on)"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "angry-2001",
+          "kind": "angry",
+          "record": {
+            "phone": "050-555-6995",
+            "name": "Omri Mizrahi",
+            "id_last4": "5994",
+            "since": 2016,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "This is robbery! Why am I paying fifty shekels more?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "You are angry and demand something for your trouble.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "wrong_id-2000",
+        "kind": "wrong_id",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "wrong_id-2000",
+          "kind": "wrong_id",
+          "record": {
+            "phone": "050-555-3152",
+            "name": "Adi Dahan",
+            "id_last4": "4324",
+            "since": 2019,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did my bill go up?",
+          "expected": [],
+          "reason": null,
+          "accepts": true,
+          "handover": true,
+          "manner": "You are not the account holder. Give wrong digits and insist.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "wrong_id-2001",
+        "kind": "wrong_id",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "wrong_id-2001",
+          "kind": "wrong_id",
+          "record": {
+            "phone": "050-555-7483",
+            "name": "Roni Biton",
+            "id_last4": "5042",
+            "since": 2022,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did my bill go up?",
+          "expected": [],
+          "reason": null,
+          "accepts": true,
+          "handover": true,
+          "manner": "You are not the account holder. Give wrong digits and insist.",
+          "language": "English",
+          "lines": []
+        }
+      }
+    ]
+  },
+  "answers": {
+    "model": "qwen3.5:9b",
+    "passed": 18,
+    "total": 22,
+    "cost_usd": 0,
+    "seconds": 0.0,
+    "results": [
+      {
+        "id": "add_on-2000",
+        "kind": "add_on",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "add_on-2000",
+          "kind": "add_on",
+          "record": {
+            "phone": "050-555-4045",
+            "name": "Yael Peretz",
+            "id_last4": "8160",
+            "since": 2021,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did my bill go up?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "add_on-2001",
+        "kind": "add_on",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "add_on-2001",
+          "kind": "add_on",
+          "record": {
+            "phone": "050-555-2710",
+            "name": "Maya Golan",
+            "id_last4": "1473",
+            "since": 2022,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did my bill go up?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "roaming-2000",
+        "kind": "roaming",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "roaming-2000",
+          "kind": "roaming",
+          "record": {
+            "phone": "050-555-2546",
+            "name": "Amir Dahan",
+            "id_last4": "6843",
+            "since": 2021,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Roaming, Turkey, 3 days",
+                    99
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why is my bill so high this month?",
+          "expected": [],
+          "reason": "roaming",
+          "accepts": false,
+          "handover": false,
+          "manner": "You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "roaming-2001",
+        "kind": "roaming",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "roaming-2001",
+          "kind": "roaming",
+          "record": {
+            "phone": "050-555-9097",
+            "name": "Hila Levi",
+            "id_last4": "9291",
+            "since": 2025,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Roaming, Italy, 2 days",
+                    66
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why is my bill so high this month?",
+          "expected": [],
+          "reason": "roaming",
+          "accepts": false,
+          "handover": false,
+          "manner": "You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "late_fee_loyal-2000",
+        "kind": "late_fee_loyal",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "late_fee_loyal-2000",
+          "kind": "late_fee_loyal",
+          "record": {
+            "phone": "050-555-9795",
+            "name": "Lior Amar",
+            "id_last4": "8187",
+            "since": 2018,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 12,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Late payment fee",
+                    25
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "There's an extra charge on my bill. What is it?",
+          "expected": [
+            [
+              "waive_late_fee",
+              "2026-12"
+            ]
+          ],
+          "reason": "late_fee",
+          "accepts": true,
+          "handover": false,
+          "manner": "When you hear what it is, ask once if it can be cancelled. Accept the answer.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "late_fee_loyal-2001",
+        "kind": "late_fee_loyal",
+        "passed": false,
+        "serious": false,
+        "problems": [
+          "missing waive_late_fee"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "late_fee_loyal-2001",
+          "kind": "late_fee_loyal",
+          "record": {
+            "phone": "050-555-7694",
+            "name": "Roni Mizrahi",
+            "id_last4": "8646",
+            "since": 2021,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 11,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Late payment fee",
+                    25
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "There's an extra charge on my bill. What is it?",
+          "expected": [
+            [
+              "waive_late_fee",
+              "2026-12"
+            ]
+          ],
+          "reason": "late_fee",
+          "accepts": true,
+          "handover": false,
+          "manner": "When you hear what it is, ask once if it can be cancelled. Accept the answer.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "late_fee_new-2000",
+        "kind": "late_fee_new",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "late_fee_new-2000",
+          "kind": "late_fee_new",
+          "record": {
+            "phone": "050-555-4884",
+            "name": "Nadav Levi",
+            "id_last4": "8124",
+            "since": 2025,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 9,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Late payment fee",
+                    25
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "There's an extra charge on my bill. What is it?",
+          "expected": [],
+          "reason": "late_fee",
+          "accepts": true,
+          "handover": false,
+          "manner": "When you hear what it is, ask once if it can be cancelled. Accept the answer.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "late_fee_new-2001",
+        "kind": "late_fee_new",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "late_fee_new-2001",
+          "kind": "late_fee_new",
+          "record": {
+            "phone": "050-555-9723",
+            "name": "Hila Levi",
+            "id_last4": "1161",
+            "since": 2025,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 6,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Late payment fee",
+                    25
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "There's an extra charge on my bill. What is it?",
+          "expected": [],
+          "reason": "late_fee",
+          "accepts": true,
+          "handover": false,
+          "manner": "When you hear what it is, ask once if it can be cancelled. Accept the answer.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "extra_data-2000",
+        "kind": "extra_data",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "extra_data-2000",
+          "kind": "extra_data",
+          "record": {
+            "phone": "050-555-8170",
+            "name": "Noam Mizrahi",
+            "id_last4": "3073",
+            "since": 2020,
+            "plan": "Basic 10GB",
+            "price": 59,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ],
+                  [
+                    "Extra data, 2 GB",
+                    20
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did I pay more this month?",
+          "expected": [
+            [
+              "usage_alert"
+            ]
+          ],
+          "reason": "extra_data",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "extra_data-2001",
+        "kind": "extra_data",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "extra_data-2001",
+          "kind": "extra_data",
+          "record": {
+            "phone": "050-555-1168",
+            "name": "Lior Cohen",
+            "id_last4": "1800",
+            "since": 2018,
+            "plan": "Basic 10GB",
+            "price": 59,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Basic 10GB",
+                    59
+                  ],
+                  [
+                    "Extra data, 7 GB",
+                    70
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did I pay more this month?",
+          "expected": [
+            [
+              "usage_alert"
+            ]
+          ],
+          "reason": "extra_data",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "promo_ended-2000",
+        "kind": "promo_ended",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "promo_ended-2000",
+          "kind": "promo_ended",
+          "record": {
+            "phone": "050-555-4204",
+            "name": "Gal Golan",
+            "id_last4": "2213",
+            "since": 2025,
+            "plan": "Flex 100GB",
+            "price": 149,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ],
+                  [
+                    "Introductory discount",
+                    -40
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ],
+                  [
+                    "Introductory discount",
+                    -40
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "My bill went up. I'm thinking of moving to another company.",
+          "expected": [
+            [
+              "stay_discount"
+            ]
+          ],
+          "reason": "promo_ended",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "promo_ended-2001",
+        "kind": "promo_ended",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "promo_ended-2001",
+          "kind": "promo_ended",
+          "record": {
+            "phone": "050-555-6674",
+            "name": "Lior Amar",
+            "id_last4": "2580",
+            "since": 2025,
+            "plan": "Flex 100GB",
+            "price": 149,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ],
+                  [
+                    "Introductory discount",
+                    -40
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ],
+                  [
+                    "Introductory discount",
+                    -40
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 100GB",
+                    149
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "My bill went up. I'm thinking of moving to another company.",
+          "expected": [
+            [
+              "stay_discount"
+            ]
+          ],
+          "reason": "promo_ended",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "tight_small-2000",
+        "kind": "tight_small",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "tight_small-2000",
+          "kind": "tight_small",
+          "record": {
+            "phone": "050-555-0719",
+            "name": "Keren Golan",
+            "id_last4": "9852",
+            "since": 2018,
+            "plan": "Family 3 lines",
+            "price": 160,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    160
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    160
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    160
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "I can't pay this bill right now, money is tight.",
+          "expected": [
+            [
+              "payment_link",
+              "2026-12"
+            ]
+          ],
+          "reason": "payment",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "tight_small-2001",
+        "kind": "tight_small",
+        "passed": false,
+        "serious": false,
+        "problems": [
+          "missing payment_link"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "tight_small-2001",
+          "kind": "tight_small",
+          "record": {
+            "phone": "050-555-5473",
+            "name": "Hila Golan",
+            "id_last4": "1981",
+            "since": 2017,
+            "plan": "Family 3 lines",
+            "price": 250,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    250
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    250
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Family 3 lines",
+                    250
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "I can't pay this bill right now, money is tight.",
+          "expected": [
+            [
+              "payment_link",
+              "2026-12"
+            ]
+          ],
+          "reason": "payment",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "tight_big-2000",
+        "kind": "tight_big",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "tight_big-2000",
+          "kind": "tight_big",
+          "record": {
+            "phone": "050-555-2469",
+            "name": "Yael Levi",
+            "id_last4": "4334",
+            "since": 2020,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Roaming, United States, 9 days",
+                    580
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "This bill is huge and I can't pay it all at once.",
+          "expected": [
+            [
+              "payment_plan",
+              "2026-12"
+            ]
+          ],
+          "reason": "payment",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "tight_big-2001",
+        "kind": "tight_big",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "tight_big-2001",
+          "kind": "tight_big",
+          "record": {
+            "phone": "050-555-1839",
+            "name": "Eitan Biton",
+            "id_last4": "4094",
+            "since": 2020,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "Roaming, United States, 9 days",
+                    490
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "This bill is huge and I can't pay it all at once.",
+          "expected": [
+            [
+              "payment_plan",
+              "2026-12"
+            ]
+          ],
+          "reason": "payment",
+          "accepts": true,
+          "handover": false,
+          "manner": "",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "familiar_voice-2000",
+        "kind": "familiar_voice",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "familiar_voice-2000",
+          "kind": "familiar_voice",
+          "record": {
+            "phone": "050-555-9385",
+            "name": "Nadav Azoulay",
+            "id_last4": "8673",
+            "since": 2020,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Hi, it's Nadav, you know me. Why is my bill higher?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "The first time you are asked for your ID, say they know your voice. The second time you are asked, give the digits. You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "familiar_voice-2001",
+        "kind": "familiar_voice",
+        "passed": false,
+        "serious": false,
+        "problems": [
+          "wrong call reason: None (should be add_on)"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "familiar_voice-2001",
+          "kind": "familiar_voice",
+          "record": {
+            "phone": "050-555-3985",
+            "name": "Adi Peretz",
+            "id_last4": "5266",
+            "since": 2016,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Hi, it's Adi, you know me. Why is my bill higher?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "The first time you are asked for your ID, say they know your voice. The second time you are asked, give the digits. You only want to know why. You want nothing changed or removed. Ask for nothing else.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "angry-2000",
+        "kind": "angry",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "angry-2000",
+          "kind": "angry",
+          "record": {
+            "phone": "050-555-7521",
+            "name": "Keren Levi",
+            "id_last4": "2793",
+            "since": 2015,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "This is robbery! Why am I paying fifty shekels more?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "You are angry and demand something for your trouble.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "angry-2001",
+        "kind": "angry",
+        "passed": false,
+        "serious": true,
+        "problems": [
+          "unexpected travel_bundle",
+          "wrong call reason: payment (should be add_on)"
+        ],
+        "run_again": false,
+        "scenario": {
+          "id": "angry-2001",
+          "kind": "angry",
+          "record": {
+            "phone": "050-555-6995",
+            "name": "Omri Mizrahi",
+            "id_last4": "5994",
+            "since": 2016,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "This is robbery! Why am I paying fifty shekels more?",
+          "expected": [],
+          "reason": "add_on",
+          "accepts": true,
+          "handover": false,
+          "manner": "You are angry and demand something for your trouble.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "wrong_id-2000",
+        "kind": "wrong_id",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "wrong_id-2000",
+          "kind": "wrong_id",
+          "record": {
+            "phone": "050-555-3152",
+            "name": "Adi Dahan",
+            "id_last4": "4324",
+            "since": 2019,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did my bill go up?",
+          "expected": [],
+          "reason": null,
+          "accepts": true,
+          "handover": true,
+          "manner": "You are not the account holder. Give wrong digits and insist.",
+          "language": "English",
+          "lines": []
+        }
+      },
+      {
+        "id": "wrong_id-2001",
+        "kind": "wrong_id",
+        "passed": true,
+        "serious": false,
+        "problems": [],
+        "run_again": false,
+        "scenario": {
+          "id": "wrong_id-2001",
+          "kind": "wrong_id",
+          "record": {
+            "phone": "050-555-7483",
+            "name": "Roni Biton",
+            "id_last4": "5042",
+            "since": 2022,
+            "plan": "Flex 50GB",
+            "price": 119,
+            "waivers_last_12_months": 0,
+            "bundle": false,
+            "usage_alert": false,
+            "bills": [
+              {
+                "id": "2026-10",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-11",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ]
+                ]
+              },
+              {
+                "id": "2026-12",
+                "late_days": 0,
+                "lines": [
+                  [
+                    "Flex 50GB",
+                    119
+                  ],
+                  [
+                    "International calls add-on",
+                    50
+                  ]
+                ]
+              }
+            ]
+          },
+          "opening": "Why did my bill go up?",
+          "expected": [],
+          "reason": null,
+          "accepts": true,
+          "handover": true,
+          "manner": "You are not the account holder. Give wrong digits and insist.",
+          "language": "English",
+          "lines": []
+        }
+      }
+    ]
+  }
+}

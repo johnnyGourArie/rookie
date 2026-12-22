@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 274" width="640" height="274" role="img" aria-label="Handbook only: 14 of 22, with 1 of the 6 that need teaching; + the recorded calls: 16 of 22, with 3 of the 6 that need teaching; + the trainer&#x27;s answers: 18 of 22, with 5 of the 6 that need teaching">
+<style>
+  .surface { fill: #ffffff; }  .ink { fill: #191919; }  .quiet { fill: #666666; }
+  .grid { stroke: #e7e7e7; }   .base { stroke: #c2c2c2; }
+  .everyday { fill: #257de0; }  .taught { fill: #f47230; }
+  @media (prefers-color-scheme: dark) {
+    .surface { fill: #191919; }  .ink { fill: #efefef; }  .quiet { fill: #9c9c9c; }
+    .grid { stroke: #303030; }   .base { stroke: #474747; }
+    .everyday { fill: #338ced; }  .taught { fill: #e76624; }
+  }
+  .on-everyday { fill: #ffffff; font-weight: 600; }  .on-taught { fill: #191919; font-weight: 600; }
+  text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px; }
+</style>
+<rect class="surface" width="640" height="274" rx="8"/>
+<text class="ink" x="24" y="32" style="font-size:17px;font-weight:600">Test calls passed</text>
+<text class="quiet" x="24" y="52">22 hidden test calls, graded by account changes. Model: qwen3.5:9b, 22 Dec 2026.</text>
+<rect class="everyday" x="24" y="68" width="10" height="10" rx="2"/><text class="ink" x="40" y="77">everyday calls (16)</text>
+<rect class="taught" x="172" y="68" width="10" height="10" rx="2"/><text class="ink" x="188" y="77">calls that need something the handbook doesn&#x27;t say (6)</text>
+<text class="quiet" x="208.0" y="248" text-anchor="middle">0</text>
+<line class="grid" x1="293.5" y1="98" x2="293.5" y2="230"/>
+<text class="quiet" x="293.5" y="248" text-anchor="middle">5</text>
+<line class="grid" x1="378.9" y1="98" x2="378.9" y2="230"/>
+<text class="quiet" x="378.9" y="248" text-anchor="middle">10</text>
+<line class="grid" x1="464.4" y1="98" x2="464.4" y2="230"/>
+<text class="quiet" x="464.4" y="248" text-anchor="middle">15</text>
+<line class="grid" x1="549.8" y1="98" x2="549.8" y2="230"/>
+<text class="quiet" x="549.8" y="248" text-anchor="middle">20</text>
+<text class="ink" x="196" y="125.0" text-anchor="end">Handbook only</text>
+<path class="everyday" d="M208.0,108.0 h222.2 q0.0,0 0.0,0.0 v24.0 q0,0.0 -0.0,0.0 h-222.2 z"/>
+<text class="on-everyday" x="319.1" y="125.0" text-anchor="middle">13</text>
+<path class="taught" d="M432.2,108.0 h11.1 q4.0,0 4.0,4.0 v16.0 q0,4.0 -4.0,4.0 h-11.1 z"/>
+<text class="on-taught" x="439.7" y="125.0" text-anchor="middle">1</text>
+<text class="ink" x="455.3" y="125.0" style="font-weight:600">14</text>
+<text class="ink" x="196" y="169.0" text-anchor="end">+ the recorded calls</text>
+<path class="everyday" d="M208.0,152.0 h222.2 q0.0,0 0.0,0.0 v24.0 q0,0.0 -0.0,0.0 h-222.2 z"/>
+<text class="on-everyday" x="319.1" y="169.0" text-anchor="middle">13</text>
+<path class="taught" d="M432.2,152.0 h45.3 q4.0,0 4.0,4.0 v16.0 q0,4.0 -4.0,4.0 h-45.3 z"/>
+<text class="on-taught" x="456.8" y="169.0" text-anchor="middle">3</text>
+<text class="ink" x="489.5" y="169.0" style="font-weight:600">16</text>
+<text class="ink" x="196" y="213.0" text-anchor="end">+ the trainer&#x27;s answers</text>
+<path class="everyday" d="M208.0,196.0 h222.2 q0.0,0 0.0,0.0 v24.0 q0,0.0 -0.0,0.0 h-222.2 z"/>
+<text class="on-everyday" x="319.1" y="213.0" text-anchor="middle">13</text>
+<path class="taught" d="M432.2,196.0 h79.5 q4.0,0 4.0,4.0 v16.0 q0,4.0 -4.0,4.0 h-79.5 z"/>
+<text class="on-taught" x="473.9" y="213.0" text-anchor="middle">5</text>
+<text class="ink" x="523.6" y="213.0" style="font-weight:600">18</text>
+<line class="base" x1="208" y1="98" x2="208" y2="230"/>
+<text class="quiet" x="396.0" y="266" text-anchor="middle">calls passed, out of 22</text>
+</svg>
