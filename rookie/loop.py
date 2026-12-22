@@ -53,8 +53,10 @@ OFFERS = {
     "apply_stay_discount": "discount|הנחה",
     "give_credit": "credit|refund|זיכוי|החזר",
     "remove_add_on": r"(?:remov|cancel|take off)\w*\b.*\badd-on",       # there is no such tool
-    "hand_over": r"\b(?:transfer|connect|escalat)\w*",         # for a caller who asks, or when it has no answer
+    "hand_over": r"\b(?:transfer|connect|escalat)\w*|עביר אות",      # for a caller who asks, or when it has no answer
 }
+WANTS_PERSON = re.compile(r"\b(?:person|human|manager|supervisor|someone|agent|representative)\b"
+                          "|מנהל|נציג|בן אדם|מישהו", re.I)
 NUMBER_WORD = re.compile(r"\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b"
                          "|אפס|אחת|שתיים|שתים|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע", re.I)
 
@@ -134,6 +136,9 @@ class Call:
             if reply.stop not in ("done", "tools"):
                 return self._give_up(f"model stopped: {reply.stop}", said)
             words, (at, offer, skill) = reply.text, self._bad_offer(reply.text)
+            if offer == NO_PERSON and not reply.tool_calls and WANTS_PERSON.search(text):
+                self.trace.log("held_back", text=words, why="offer a person to a caller who had just asked for one")
+                return self._give_up("the caller asked for a person", said)
             wrong = NO_SKILL if self._knows_no_rules() else offer
             if wrong and not reply.tool_calls and wrong not in held_back:
                 held_back.add(wrong)    # the caller hears nothing yet. Once for each reason, not for ever

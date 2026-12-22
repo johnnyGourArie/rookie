@@ -125,6 +125,17 @@ class OneCall(unittest.TestCase):
         call, _ = call_with(Script(use(("verify_identity", {"id_last4": "3815"})), spoken, Reply("No.", model="stand-in")))
         self.assertEqual(call.hear("It's 3815."), "It's an add-on. No.")
 
+    def test_a_caller_who_asks_for_a_person_gets_one(self):
+        verified = use(("verify_identity", {"id_last4": "3815"}))
+        english = Reply("I can't refund that. Would you like me to connect you to a manager?", model="stand-in")
+        hebrew = Reply("אני לא יכול. רוצה שאעביר אותך למנהל?", model="stand-in")
+        for line, answer, passed_on in (("Let me speak to your manager!", english, True), ("תנו לי לדבר עם מנהל!", hebrew, True),
+                                        ("I want my money back!", english, False)):
+            with self.subTest(line):
+                call, account = call_with(Script(verified, answer, answer, answer))
+                heard = call.hear(f"It's 3815. {line}")
+                self.assertEqual((account.handed_over, heard == HANDOVER[call.language]), (passed_on, passed_on))
+
     def reminders(self, *steps):
         call, _ = call_with(Script(*steps))
         call.hear("It's 3815. Why is my bill higher?")
