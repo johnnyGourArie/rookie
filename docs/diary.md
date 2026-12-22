@@ -33,6 +33,7 @@ Claude wrote the code and this diary through Claude Code, working from a written
 
 ## 22 December: other computers, other models
 
-- **The replay crashed at the first ₪** with the text encoding of a Western Windows computer. Rookie now prints UTF-8 everywhere, and GitHub runs it on fresh Windows, Mac and Linux machines.
+- **The replay crashed at the first ₪** with the text encoding of a Western Windows computer. Rookie now prints UTF-8 everywhere, and GitHub runs it on fresh Windows and Linux machines after every change to the code.
+- **A red cross that meant nothing.** GitHub ran out of Mac machines twice in a row, and a check that never started looks the same as one that failed. The Mac check had passed four times before that. It now runs only when someone asks for it.
 - **Comparing two models needs the same callers.** If each model also played its own customers, the score would measure both. `swap` keeps one small model as the caller for both sides.
 - **A small lead is not a win.** On 44 calls, beating another model by 3 to 1 on the calls they disagree on happens 62% of the time by chance. `swap` prints that number next to the score.
