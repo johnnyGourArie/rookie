@@ -14,7 +14,7 @@ from . import (ask, chart, config, console, drill, fix, gate, models, replay, sc
                skills, voice)
 from .loop import GREETING, Call
 from .tools import REASONS, Account, total
-from .trace import Trace
+from .trace import BUDGET, Trace
 
 
 def customers() -> list[dict]:
@@ -536,6 +536,10 @@ def main(argv=None) -> None:
         raise SystemExit("\nStopped.")
     except BrokenPipeError:                      # piped into head, or a pager that was closed
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    finally:
+        if BUDGET.spent:
+            print(console.dim(f"This run cost ${BUDGET.spent:.2f} in all "
+                              f"(it stops at ${BUDGET.limit:.2f})."), file=sys.stderr)
 
 
 if __name__ == "__main__":

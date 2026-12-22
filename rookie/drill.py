@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .config import DAY_ONE_DIR, state_dir
@@ -126,11 +126,13 @@ class Result:
 
 def run_call(scenario, model, skills_dir, settings, caller_model=None,
              trace_path: Path | None = None) -> Result:
+    """One graded call. If the service fails, not Rookie, it raises and nothing is graded."""
     if trace_path:
         Path(trace_path).unlink(missing_ok=True)
     account = Account(scenario.record)
     trace = Trace(trace_path, call_id=scenario.id)
-    call = Call(model, account, Gate(Policy(), exam=True), trace, skills_dir, settings)
+    patient = replace(settings, max_seconds=1800)     # a slow service is not Rookie's mistake
+    call = Call(model, account, Gate(Policy(), exam=True), trace, skills_dir, patient)
     caller = ModelCaller(caller_model, scenario) if caller_model else ScriptedCaller(scenario)
     line = scenario.opening
     try:
@@ -143,6 +145,10 @@ def run_call(scenario, model, skills_dir, settings, caller_model=None,
                 break
     except ModelError as error:          # the caller model failed, not Rookie
         trace.log("error", error=str(error))
+    failed = [e["error"] for e in trace.events if e["kind"] == "error"]
+    if failed:
+        raise ModelError(f"Test call {scenario.id} could not finish, so nothing was graded. "
+                         f"{failed[0]}")
     return Result(scenario, grade(scenario, account), trace, account.actions)
 
 
@@ -201,12 +207,9 @@ def run(scenarios: list, model, skills_dir, settings, caller_model=None,
         return run_call(scenario, model, skills_dir, settings, caller_model,
                         folder / f"{scenario.id}.jsonl")
 
-    first = one(scenarios[0])            # fail fast on a bad key, before 40 calls
-    broken = [e for e in first.trace.events if e["kind"] == "error"]
-    if broken:
-        raise ModelError(broken[0]["error"])
+    first = one(scenarios[0])            # alone, so a bad key fails once and not 22 times
     with ThreadPoolExecutor(max_workers=settings.workers) as pool:
-        rest = list(pool.map(one, scenarios[1:]))
+        rest = list(pool.map(one, scenarios[1:]))       # an error here cancels what has not started
     return Report([first] + rest, model.model, time.monotonic() - started)
 
 

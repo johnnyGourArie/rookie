@@ -50,8 +50,9 @@ class Settings:
     customer_model: str
     effort: str              # how hard the model thinks on a call
     max_steps: int = 8       # model calls in one turn
-    max_seconds: float = 600 # one call
+    max_seconds: float = 120 # one turn: how long the caller may be kept waiting
     max_cost: float = 0.50   # USD, one call
+    max_run_cost: float = 10 # USD, everything one command does
     workers: int = 8         # fake customers in parallel
 
 
@@ -69,5 +70,6 @@ def load(provider: str | None = None, model: str | None = None) -> Settings:
         customer_model=customer,
         effort=os.environ.get("ROOKIE_EFFORT") or "medium",
         max_cost=float(os.environ.get("ROOKIE_MAX_COST") or 0.50),
+        max_run_cost=float(os.environ.get("ROOKIE_MAX_RUN_COST") or 10),
         workers=int(os.environ.get("ROOKIE_WORKERS") or 8),
     )

@@ -30,6 +30,31 @@ def cost_of(model: str, usage) -> float | None:
     return total / 1_000_000
 
 
+class Budget:
+    """What this run has cost so far, everything included, and where it stops.
+
+    Rookie, the fake customers, the study and the repairs all spend from it.
+    """
+
+    def __init__(self):
+        self.spent, self.limit = 0.0, float("inf")
+        self._lock = threading.Lock()
+
+    @property
+    def used_up(self) -> bool:
+        return self.spent >= self.limit
+
+    def add(self, reply) -> None:
+        cost = cost_of(reply.model, reply.usage)
+        if cost is None:                 # no price known: count it as the dearest model we know
+            cost = max(cost_of(name, reply.usage) for name in PRICES)
+        with self._lock:
+            self.spent += cost
+
+
+BUDGET = Budget()
+
+
 class Trace:
     def __init__(self, path: Path | None = None, listener=None, call_id: str | None = None):
         self.id = call_id or time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]

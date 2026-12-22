@@ -20,12 +20,24 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .config import ROOT
+from .trace import BUDGET
 
+RETRIES = 8         # a new account's rate limit is low, and test calls run side by side
 SAVED_ANSWERS = ROOT / "tests" / "saved_answers.jsonl"
 
 
 class ModelError(Exception):
     """The model could not be reached, or gave nothing usable."""
+
+
+class BrokenOff(ModelError):
+    """A streamed answer stopped halfway. The SDK retries everything except this."""
+
+
+def check_budget() -> None:
+    if BUDGET.used_up:
+        raise ModelError(f"Stopped: this run has cost ${BUDGET.spent:.2f} and its limit is "
+                         f"${BUDGET.limit:.2f}. To allow more, set ROOKIE_MAX_RUN_COST in .env.")
 
 
 @dataclass
@@ -69,7 +81,7 @@ class AnthropicModel:
         except ImportError:
             raise SystemExit("Install the SDK first:  pip install -r requirements.txt")
         self.sdk = anthropic
-        self.client = anthropic.Anthropic()
+        self.client = anthropic.Anthropic(max_retries=RETRIES)
         self.model = model
         self.effort = effort
 
@@ -81,6 +93,7 @@ class AnthropicModel:
 
     def _call(self, request):
         sdk = self.sdk
+        check_budget()
         try:
             return request()
         except sdk.AuthenticationError:
@@ -99,7 +112,7 @@ class AnthropicModel:
         return _AnthropicChat(self, system, tools)
 
     def structured(self, system: str, prompt: str, schema: dict, effort: str = "high"):
-        for _ in range(2):
+        for tries_left in (2, 1, 0):
             started = time.monotonic()
 
             def request():
@@ -110,9 +123,17 @@ class AnthropicModel:
                         output_config={"effort": effort,
                                        "format": {"type": "json_schema", "schema": schema}},
                         **self._safety()) as stream:
-                    return stream.get_final_message()
+                    try:
+                        return stream.get_final_message()
+                    except self.sdk.APIError as error:
+                        raise BrokenOff(f"The answer broke off: {error}")
 
-            response = self._call(request)
+            try:
+                response = self._call(request)
+            except BrokenOff:
+                if not tries_left:
+                    raise
+                continue
             reply, _ = _read_anthropic(response)
             reply.seconds = time.monotonic() - started
             if reply.stop == "done":
@@ -170,6 +191,7 @@ def _read_anthropic(response):
         stop=stop, model=response.model,
         usage=Usage(usage.input_tokens, usage.output_tokens,
                     usage.cache_read_input_tokens or 0, usage.cache_creation_input_tokens or 0))
+    BUDGET.add(reply)
     return reply, content if stop in ("done", "tools") else None
 
 
@@ -183,13 +205,14 @@ class OpenAIModel:
             raise SystemExit("Install the SDK first:  pip install openai")
         self.sdk = openai
         try:
-            self.client = openai.OpenAI()
+            self.client = openai.OpenAI(max_retries=RETRIES)
         except openai.OpenAIError as error:
             raise SystemExit(f"OpenAI is not set up: {error}")
         self.model = model
         self.effort = effort
 
     def _call(self, request):
+        check_budget()
         try:
             return request()
         except self.sdk.OpenAIError as error:
@@ -262,9 +285,11 @@ def _read_openai(response) -> Reply:
             stop = "bad_schema"
     usage = response.usage
     cached = usage.input_tokens_details.cached_tokens if usage.input_tokens_details else 0
-    return Reply(text=response.output_text.strip(), tool_calls=tool_calls, stop=stop,
-                 model=response.model,
-                 usage=Usage(usage.input_tokens - cached, usage.output_tokens, cached, 0))
+    reply = Reply(text=response.output_text.strip(), tool_calls=tool_calls, stop=stop,
+                  model=response.model,
+                  usage=Usage(usage.input_tokens - cached, usage.output_tokens, cached, 0))
+    BUDGET.add(reply)
+    return reply
 
 
 # ---------------------------------------------------------------- saved answers
@@ -366,6 +391,7 @@ def load(settings, model: str | None = None, answers: str | None = None,
         saved = SavedModel(SAVED_ANSWERS)
         saved.model = model or settings.model
         return saved
+    BUDGET.limit = settings.max_run_cost
     name = model or settings.model
     effort = effort or settings.effort
     if settings.provider == "standin":

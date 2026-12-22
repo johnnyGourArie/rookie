@@ -56,8 +56,9 @@ class Call:
         self.chat.say(text)
         said: list[str] = []
         retried = False
+        started = self.trace.elapsed
         for _ in range(self.settings.max_steps):
-            if self.trace.elapsed > self.settings.max_seconds:
+            if self.trace.elapsed - started > self.settings.max_seconds:
                 return self._give_up("time limit", said)
             if self.trace.cost > self.settings.max_cost:
                 return self._give_up("cost limit", said)

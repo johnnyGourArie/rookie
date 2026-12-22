@@ -22,7 +22,7 @@ from . import drill, guard
 from . import skills as skill_files
 from .config import ROOT, WORLD_DIR, state_dir
 from .gate import Ledger, Policy
-from .models import SavedModel
+from .models import ModelError, SavedModel
 from .scenarios import Scenario, regressions, suite
 from .tools import REASONS
 
@@ -259,11 +259,15 @@ class _Bench:
         results: dict = {}
         with ThreadPoolExecutor(max_workers=self.settings.workers) as pool:
             running = {pool.submit(one, job): job[0] for job in jobs}
-            for done, future in enumerate(as_completed(running), 1):
-                name = running[future]
-                results[name] = future.result()
-                self.progress("testing", done=done, total=len(jobs), side=name[0],
-                              id=results[name].scenario.id, passed=results[name].passed)
+            try:
+                for done, future in enumerate(as_completed(running), 1):
+                    name = running[future]
+                    results[name] = future.result()
+                    self.progress("testing", done=done, total=len(jobs), side=name[0],
+                                  id=results[name].scenario.id, passed=results[name].passed)
+            except ModelError:           # the service failed: do not pay for the rest
+                pool.shutdown(cancel_futures=True)
+                raise
         return results
 
 
