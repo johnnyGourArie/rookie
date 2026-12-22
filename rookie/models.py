@@ -23,6 +23,8 @@ from .config import ROOT
 from .trace import BUDGET
 
 RETRIES = 8         # a new account's rate limit is low, and test calls run side by side
+TOO_FAST = ("This account may not send so many requests at once. Put ROOKIE_WORKERS=2 in .env, "
+            "wait a minute and try again.")
 SAVED_ANSWERS = ROOT / "tests" / "saved_answers.jsonl"
 
 
@@ -98,6 +100,10 @@ class AnthropicModel:
             return request()
         except sdk.AuthenticationError:
             raise ModelError("The API key was rejected. Check ANTHROPIC_API_KEY.")
+        except sdk.RateLimitError as error:
+            spent = error.error_code == "enforced_spend_limit_reached"
+            raise ModelError("This account has reached its spending limit for the month. Raise it in the "
+                             "Claude Console." if spent else f"{TOO_FAST} ({error.message})")
         except sdk.APIStatusError as error:
             raise ModelError(f"API error {error.status_code}: {error.message}")
         except sdk.APIConnectionError as error:
@@ -116,8 +122,9 @@ class AnthropicModel:
             started = time.monotonic()
 
             def request():
+                # Thinking counts as well, and an answer that is cut off is paid for and lost.
                 with self.client.beta.messages.stream(
-                        model=self.model, max_tokens=32000, system=system,
+                        model=self.model, max_tokens=64000, system=system,
                         messages=[{"role": "user", "content": prompt}],
                         thinking={"type": "adaptive"},
                         output_config={"effort": effort,
@@ -216,7 +223,8 @@ class OpenAIModel:
         try:
             return request()
         except self.sdk.OpenAIError as error:
-            raise ModelError(f"OpenAI error: {error}")
+            limited = isinstance(error, self.sdk.RateLimitError) and error.code != "insufficient_quota"
+            raise ModelError(f"{TOO_FAST} ({error})" if limited else f"OpenAI error: {error}")
 
     def chat(self, system: str, tools: list):
         return _OpenAIChat(self, system, tools)

@@ -81,9 +81,10 @@ def function(number, name, /, **args):
 class Failure:
     """An answer that goes wrong: an HTTP error, or a stream that stops halfway."""
 
-    def __init__(self, status=200, kind="", halfway=""):
+    def __init__(self, status=200, kind="", halfway="", code=None):
         self.status, self.halfway = status, halfway
-        self.error = {"type": "error", "error": {"type": kind, "message": "made up"}}
+        self.error = {"type": "error", "error": {"type": kind, "message": "made up", "code": code,
+                                                 "details": {"error_code": code}}}
 
 
 LIMITED, BUSY = Failure(429, "rate_limit_error"), Failure(529, "overloaded_error")
@@ -254,6 +255,13 @@ class Claude(ServiceTest):
             self.assertEqual(ask.interpret(self.model, FINDINGS[2], "yes"), ("calls", ""))
             self.assertEqual(len(self.service.asked), 2)
 
+    def test_a_limit_that_waiting_does_not_solve_says_what_to_do(self):
+        for code, advice in ((None, "ROOKIE_WORKERS=2"), ("enforced_spend_limit_reached", "Claude Console")):
+            self.answer(*[Failure(429, "rate_limit_error", code=code)] * (models.RETRIES + 1))
+            call, _ = self.phone("Hi")
+            self.assertIn(advice, next(e["error"] for e in call.trace.events if e["kind"] == "error"))
+            self.assertEqual(self.service.answers, [])
+
     def test_nothing_is_sent_once_the_money_is_gone(self):
         self.answer()
         self.phone("Hi")
@@ -294,6 +302,12 @@ class OpenAI(ServiceTest):
         self.assertTrue(all(t["type"] == "function" and t["strict"] for t in first["tools"]))
         self.assertEqual((second["previous_response_id"], second["input"][0]["type"]),
                          ("resp_1", "function_call_output"))
+
+    def test_a_limit_that_waiting_does_not_solve_says_what_to_do(self):
+        for code, advice in (("rate_limit_exceeded", "ROOKIE_WORKERS=2"), ("insufficient_quota", "OpenAI error")):
+            self.answer(*[Failure(429, "requests", code=code)] * (models.RETRIES + 1))
+            call, _ = self.phone("Hi")
+            self.assertIn(advice, next(e["error"] for e in call.trace.events if e["kind"] == "error"))
 
     def test_the_long_read(self):
         self.answer(gpt(says(json.dumps({"findings": FINDINGS}))))
