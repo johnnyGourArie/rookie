@@ -13,7 +13,7 @@ python3 -m rookie replay
 ```
 
 That plays a saved session: a call on day one, the reading, three questions to the trainer and the same call again.
-It needs Python 3.10 or newer, no packages and no API key.
+It needs Python 3.10 or newer, no packages and no API key. On Windows, type `py` instead of `python3`.
 The saved session was recorded with a scripted stand-in, not a real model, so it shows how Rookie works, not how well a model does.
 
 ## Results
@@ -25,12 +25,14 @@ Not measured yet. `python3 -m rookie learn` followed by `python3 -m rookie drill
 You are the trainer. Rookie asks you its three questions, then you call it and try to break it.
 
 ```
+python3 -m venv .venv && source .venv/bin/activate   # Windows: py -m venv .venv, then .venv\Scripts\activate
 pip install -r requirements.txt
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-python3 -m rookie train
+python3 -m rookie train            # typed; add --screen to do it in the browser
 ```
 
 `train` works on a private copy under `state/train`, so nothing in the repo changes.
+To talk instead of typing, use `train --screen` with a speech key: see [the screen and voice](#the-screen-and-voice).
 The default model is `claude-opus-5-6`, which needs 30-day data retention on your account.
 Every call prints what it cost. Set a spending limit on the key before you start.
 

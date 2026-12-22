@@ -287,17 +287,28 @@ function toast(text) {
   toast.timer = setTimeout(() => { $("toast").hidden = true; }, 8000);
 }
 
+const finish = {};                                  // long jobs: what to do when they end
 async function send(path, body, type) {
+  const ended = new Promise((resolve) => { finish[path] = resolve; });
   try {
     const response = await fetch(path, {method: "POST", headers: {"Content-Type": type || "application/json"},
                                         body: type ? body : JSON.stringify(body || {})});
     const data = await response.json();
+    if (data.started) return await ended;
     if (data.error) toast(data.error);
+    delete finish[path];
     return data;
   } catch (error) {
     toast(String(error));
+    delete finish[path];
     return {error: String(error)};
   }
+}
+function jobEnded(path, answer) {
+  if (answer.error) toast(answer.error);
+  const next = finish[path] || refresh;
+  delete finish[path];
+  next(answer);
 }
 
 function show(tab) {
@@ -604,7 +615,7 @@ function report(text) {
   return out;
 }
 function showWaiting(record) {
-  $("approve").disabled = $("reject").disabled = !record;
+  $("approve").disabled = $("reject").disabled = !record || !!S.busy;
   $("pr-body").replaceChildren(...(record ? report(record.text) : [el("p", "quiet", "Nothing is waiting.")]));
   $("pr-link").textContent = record ? (record.url || (record.branch ? "branch " + record.branch : "")) : "";
   $("pr-link").removeAttribute("href");
@@ -673,7 +684,13 @@ async function refresh() {
     approvedAt = null;
     $("problems").replaceChildren(...S.mistake.problems.map((p) => el("li", "", p)));
   }
-  $("run-fix").disabled = !S.mistake || !!S.waiting;
+  $("run-fix").disabled = S.busy || !S.mistake || !!S.waiting;
+  $("run-study").disabled = S.busy;
+  if (!S.busy) Object.keys(finish).forEach((path) => jobEnded(path, {}));     // an ending was missed
+  if (!S.busy && studyStarted) {                                             // the study failed
+    studyStarted = null;
+    showFindings(S.findings, S.score, S.chosen, false);
+  }
   showWaiting(S.waiting);
   $("commit").disabled = !S.uncommitted;
   showChart();
@@ -714,10 +731,7 @@ $("mistake-form").onsubmit = async (e) => {
   await refresh();
   show("repair");
 };
-$("run-study").onclick = () => send("/study").then((result) => {
-  if (result.error) { studyStarted = null; $("score").textContent = ""; }
-  refresh();
-});
+$("run-study").onclick = () => { $("run-study").disabled = true; send("/study").then(refresh); };
 $("call-me").onclick = ring;
 $("pick-up").onclick = () => { clearInterval(ringer); $("ringing").hidden = true; send("/ring"); };
 $("commit").onclick = () => send("/commit").then(refresh);
@@ -755,8 +769,11 @@ document.addEventListener("keydown", (e) => {
 });
 
 const events = new EventSource("/events");
+let connected = false;
+events.onopen = () => { if (connected) refresh(); connected = true; };      // the laptop slept
 events.onmessage = (message) => {
   const e = JSON.parse(message.data);
+  if (e.kind === "done") jobEnded(e.path, e.answer);
   if (e.kind === "trace") onTrace(e.event);
   if (e.kind === "sound") play(e.url);
   if (e.kind === "approval") {

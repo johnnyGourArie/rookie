@@ -27,6 +27,7 @@ GREETINGS = {"en": GREETING, "he": "שלום, כאן רוקי מ-Hoopoe Telecom.
 OPENING = "Hi, it's Rookie. My first shift starts in an hour and something doesn't add up. "
 THANKS = "Thank you. I wrote that down."
 MAX_BODY = 15_000_000
+SLOW = {"/study", "/fix", "/approve"}         # can take minutes, so the page hears the end as an event
 
 
 class Refused(Exception):
@@ -106,7 +107,7 @@ class Screen:
         ledger = gate.Ledger(policy, self.settings.model)
         findings, mistake = saved("findings.json", []), saved("mistake.json")
         return {
-            "private": self.private,
+            "private": self.private, "busy": self.busy.locked(),
             "model": self.settings.model, "stand_in": self.settings.provider == "standin",
             "ears": voice.ears(), "voices": voice.voices(),
             "customers": customers(), "calls": recorded_calls(),
@@ -286,6 +287,21 @@ class Screen:
 
     # ------------------------------------------------------------ requests
 
+    def work(self, path: str, kind: str, body: bytes, query: dict) -> tuple[dict, int]:
+        """Does one thing and is free again. Problems are shown on the page."""
+        try:
+            answer, status = self.handle(path, kind, body, query), 200
+        except (Refused, models.ModelError, fix.FixError, voice.VoiceError, SystemExit) as error:
+            answer, status = {"error": str(error)}, 400
+        except Exception as error:
+            traceback.print_exc()
+            answer, status = {"error": f"{type(error).__name__}: {error}"}, 500
+        finally:
+            self.busy.release()               # before answering, so a quick next click is not refused
+        if path in SLOW:
+            self.publish("done", path=path, answer=answer)
+        return answer, status
+
     def handle(self, path: str, kind: str, body: bytes, query: dict) -> dict:
         data = json.loads(body or b"{}") if kind == "application/json" else {}
         if path == "/call":
@@ -406,15 +422,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({})
         if not self.screen.busy.acquire(blocking=False):
             return self._json({"error": "Rookie is still busy with the last thing."}, 409)
-        try:
-            self._json(self.screen.handle(url.path, kind, body, parse_qs(url.query)))
-        except (Refused, models.ModelError, fix.FixError, voice.VoiceError, SystemExit) as error:
-            self._json({"error": str(error)}, 400)
-        except Exception as error:            # show it on the page rather than hang it
-            traceback.print_exc()
-            self._json({"error": f"{type(error).__name__}: {error}"}, 500)
-        finally:
-            self.screen.busy.release()
+        job = (url.path, kind, body, parse_qs(url.query))
+        if url.path in SLOW:
+            threading.Thread(target=self.screen.work, args=job, daemon=True).start()
+            return self._json({"started": True})
+        self._json(*self.screen.work(*job))
 
 
 def make_server(provider: str | None, model: str | None, port: int,

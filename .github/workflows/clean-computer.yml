@@ -1,0 +1,39 @@
+name: clean computer
+
+# A reviewer's first minutes, on a machine that has never seen this repo.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["skills/**", "tests/regressions/**", "results/**", "**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  first-minutes:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, python: "3.x"}
+          - {os: macos-latest, python: "3.x"}
+          - {os: ubuntu-latest, python: "3.10"}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: The replay, with nothing installed
+        run: python -m rookie replay --fast
+
+      - name: Tests
+        run: python -m unittest
+
+      - name: The packages install, and a call works after that
+        run: |
+          python -m pip install --quiet -r requirements.txt -r requirements-voice.txt
+          python -c "import anthropic, openai, elevenlabs"
+          python -m rookie drill --provider standin --per-kind 1

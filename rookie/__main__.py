@@ -561,6 +561,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> None:
+    for stream in (sys.stdout, sys.stderr):      # Windows may default to an alphabet without ₪ or Hebrew
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     args = build_parser().parse_args(argv)
     try:
         args.run(args)

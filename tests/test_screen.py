@@ -35,9 +35,16 @@ class Client:
         return response.status, response.read()
 
     def post(self, path, **body):
+        """Presses a button and waits for the end of it, as the page does."""
+        self.seen.clear()
         status, answer = self.request("POST", path, body)
         self.assertEqual(status, 200, answer)
-        return json.loads(answer)
+        answer = json.loads(answer)
+        limit = time.monotonic() + 60
+        while answer == {"started": True} and time.monotonic() < limit:
+            answer = next((e["answer"] for e in self.seen if e["kind"] == "done"), answer)
+            time.sleep(0.01)
+        return answer
 
 
 class ScreenServer(Client, unittest.TestCase):
@@ -118,5 +125,5 @@ class TrainingACopy(Client, RepoTest):
         self.assertIn("mistake R001]", (self.copy / "skills" / "data-usage.md").read_text("utf-8"))
         self.assertTrue((self.copy / "tests" / "regressions" / "R001.json").exists())
         self.assertIsNone(self.screen.state()["mistake"])
-        self.assertEqual(self.request("POST", "/approve", {})[0], 400)
+        self.assertIn("No fix is waiting", self.post("/approve")["error"])
         self.assertEqual({p: p.read_bytes() for p in config.SKILLS_DIR.glob("*.md")}, self.before)

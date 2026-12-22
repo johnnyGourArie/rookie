@@ -6,6 +6,8 @@ import os
 import sys
 
 _ON = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+if _ON and os.name == "nt":
+    os.system("")                                # switches on colours in an older Windows console
 
 
 def paint(code: str, text: str) -> str:
