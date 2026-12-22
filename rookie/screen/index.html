@@ -621,6 +621,10 @@ function onFix(e) {
                               ...e.added.map((l) => el("div", "plus", "+" + l.slice(1))));
   }
   if (e.step === "testing" && e.side === "after") square(e.id).className = e.passed ? "ok" : "wait";
+  if (e.step === "testing" && e.side === "before" && e.total > 1) {      // calls no drill has run yet
+    if (!$("as-it-was")) { step(""); $("steps").lastChild.id = "as-it-was"; }
+    $("as-it-was").textContent = `The test calls as things are now: ${e.done} of ${e.total}`;
+  }
   if (e.step === "verified") {
     for (const row of e.rows) {
       square(row.id).className = row.after ? (row.before ? "ok" : "fixed") : (row.before ? "no" : "same");

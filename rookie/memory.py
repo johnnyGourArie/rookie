@@ -15,7 +15,7 @@ from .config import state_dir
 
 # Rookie's instructions and tools, the callers and the grading. After a change there, no old result counts.
 CODE = [Path(__file__).with_name(name) for name in ("loop.py", "tools.py", "drill.py")]
-_writing = threading.Lock()
+_one_at_a_time = threading.Lock()      # test calls run side by side and share the file
 
 
 def _mark(*parts) -> str:
@@ -33,7 +33,10 @@ class Memory:
         self.code = [path.read_text(encoding="utf-8") for path in CODE]
 
     def _load(self) -> dict:
-        return json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+        try:
+            return json.loads(self.path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):      # lost or cut off: the calls just run again
+            return {}
 
     def _place(self, scenario, skills: dict) -> str:
         listing = [[s.name, s.description] for s in skills.values()]      # every call starts with it
@@ -42,20 +45,20 @@ class Memory:
     def known(self, scenario, skills_dir) -> list | None:
         """What went wrong in that call with these skills. None means it has to run."""
         skills = skill_files.load_all(skills_dir)
-        for old in self._load().get(self._place(scenario, skills), []):
+        with _one_at_a_time:
+            saved = self._load()
+        for old in saved.get(self._place(scenario, skills), []):
             if all(_rules(skills[name]) == rules for name, rules in old["opened"].items()):
                 return old["problems"]
         return None
 
     def remember(self, results: list, skills_dir) -> None:
         skills = skill_files.load_all(skills_dir)
-        with _writing:
+        with _one_at_a_time:
             saved = self._load()
             for r in results:
                 opened = {e["name"]: _rules(skills[e["name"]]) for e in r.trace.events if e["kind"] == "skill"}
                 place = self._place(r.scenario, skills)
                 others = [old for old in saved.get(place, []) if old["opened"] != opened]
                 saved[place] = [{"opened": opened, "problems": r.problems}, *others]       # newest first
-            new = self.path.with_suffix(".new")
-            new.write_text(json.dumps(saved), encoding="utf-8")
-            new.replace(self.path)
+            self.path.write_text(json.dumps(saved), encoding="utf-8")
