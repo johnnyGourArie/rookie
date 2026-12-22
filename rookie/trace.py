@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 import uuid
@@ -17,6 +18,7 @@ PRICES = {
     "claude-sonnet-5": (2.00, 10.00, 0.20),
     "claude-haiku-5-5": (0.10, 0.50, 0.01),
     "gpt-6.3-astra": (8.00, 40.00, 0.40),
+    "gpt-6.2-sol": (2.00, 10.00, 0.10),
     "gpt-6-luna": (0.10, 0.50, 0.01),
     "stand-in": (0.0, 0.0, 0.0),
 }
@@ -24,6 +26,7 @@ PRICES = {
 
 def cost_of(model: str, usage) -> float | None:
     """None means we have no price for this model, so no cost is claimed."""
+    model = re.sub(r"-\d{4}-?\d\d-?\d\d$", "", model)      # a service may add the date of the version
     if model not in PRICES:
         return None
     inp, out, read = PRICES[model]

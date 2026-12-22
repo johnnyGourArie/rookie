@@ -1,6 +1,7 @@
 """The set-up check: one line for each part, and what to do about it."""
 import contextlib
 import io
+import re
 from unittest import mock
 
 from rookie import check, config, voice
@@ -35,3 +36,13 @@ class SetUp(GitHubTest):
         self.assertRegex(pull_requests, "not yet .*https://cli.github.com")
         self.assertRegex(talking, "not yet .*Set ELEVENLABS_API_KEY or GEMINI_API_KEY in .env")
         self.assertIn("Only calls are needed", needed)
+
+    def test_every_example_setting_can_be_switched_on(self):
+        example = (config.ROOT / ".env.example").read_text(encoding="utf-8")
+        path = self.folder() / ".env"
+        path.write_text(re.sub("^# (?=[A-Z_]+=)", "", example, flags=re.M), encoding="utf-8")
+        with mock.patch.dict("os.environ", {}, clear=True):
+            config.load_dotenv(path)
+            found = config.load()
+        self.assertEqual((found.provider, found.max_run_cost, found.max_cost, found.workers),
+                         ("openai", 10, 0.5, 2))

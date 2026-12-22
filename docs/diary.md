@@ -15,6 +15,8 @@ Claude wrote the code and this diary through Claude Code, working from a written
 - **The time limit counted the caller's typing.** A person who typed slowly could end their own call. The limit is now per answer.
 - **An answer that broke off was not asked for again.** The SDK retries a refused or overloaded request, but not one that stops halfway. Rookie now tries three times before it gives up.
 - **Nothing capped the whole bill.** Each call had a limit, but a repair runs more than 40 calls. One budget per command now covers Rookie, the fake customers, the study and the repairs.
+- **Switching on the spending limit crashed Rookie.** In `.env.example` the explanation stood right behind the number, so taking away the `#` set the limit to "10 everything one command does". A test now switches on every example setting.
+- **A date in a model's name hid its price.** A service may answer as `gpt-6.2-sol-2026-11-04` when asked for `gpt-6.2-sol`. With no price for that name, the limit per call would never have stopped anything.
 
 ## 22 December: pull requests
 
@@ -22,7 +24,6 @@ Claude wrote the code and this diary through Claude Code, working from a written
 - **A yes did not wait for GitHub.** It merged before the tests there had finished. It now checks the exact commit with the guard, waits for the tests, and refuses if either fails.
 - **The second repair picked the call the first one had fixed.** `fix` read the last drill and did not check what had changed since. With a real model that is three paid attempts at nothing. Rehearsing five repairs in a row found it; every test until then had done one.
 - **A hidden call could reach a repair.** Running the hidden calls overwrote the report that `fix` chooses from, which breaks the one rule that makes the hidden score worth anything. The hidden report is no longer kept there.
-
 - **The form remembered the last mistake.** After one mistake was recorded, the next call started with the same boxes ticked and the same note. The second test would have asked for the wrong thing. A browser test now reports two calls in a row.
 
 ## 22 December: a Hebrew call through a real browser

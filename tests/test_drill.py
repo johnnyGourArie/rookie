@@ -85,3 +85,7 @@ class Money(unittest.TestCase):
     def test_a_model_with_no_known_price_still_counts(self):
         self.budget.add(Reply(model="something-new", usage=Usage(input=1_000_000)))
         self.assertEqual(self.budget.spent, max(price[0] for price in trace.PRICES.values()))
+
+    def test_the_date_of_a_version_does_not_hide_its_price(self):
+        for name, price in (("gpt-6.2-sol-2026-11-04", 2.0), ("claude-haiku-5-5-20261104", 0.1)):
+            self.assertAlmostEqual(trace.cost_of(name, Usage(input=1_000_000)), price)
