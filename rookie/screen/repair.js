@@ -137,6 +137,7 @@ export function onFix(e) {
   }
 }
 function finish(cls, result, words, ...more) {
+  attempt.classList.remove("yes", "no");              // it can pass the tests and still be turned down
   attempt.classList.add(cls);
   attempt.removeAttribute("aria-busy");
   part("result").replaceChildren(icon(cls === "yes" ? "check" : "cross"), result);

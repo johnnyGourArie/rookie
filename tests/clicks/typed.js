@@ -33,6 +33,7 @@ require('./open')(async ({ page, tab, press, job, say, sayAndAllow, lastWords, s
   await shot('a-repair-to-judge');
   await page.fill('#why-not', 'Only once every 12 months.');
   await job('#reject');
+  seen.refused = await page.$eval('.attempt', (one) => [one.className, one.querySelector('.end').textContent]);
   await job('#run-fix');
   seen.secondFix = await page.textContent('#pr-body');
   await job('#approve');

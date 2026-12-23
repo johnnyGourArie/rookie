@@ -1,64 +1,115 @@
-# Rookie
+<p align="center">
+  <img src="docs/pictures/banner.svg" width="100%" alt="Hi, I'm Rookie. An AI phone agent, built from scratch. I read the handbook and 60 recorded calls, answer the phone, get one wrong, and repair my own rules.">
+</p>
+
+<p align="center">
+  <a href="https://github.com/johnnygourarie/rookie/actions/workflows/test.yml"><img src="https://github.com/johnnygourarie/rookie/actions/workflows/test.yml/badge.svg?branch=main" alt="test"></a>
+  <a href="https://github.com/johnnygourarie/rookie/actions/workflows/clean-computer.yml"><img src="https://github.com/johnnygourarie/rookie/actions/workflows/clean-computer.yml/badge.svg?branch=main" alt="clean computer"></a>
+</p>
 
 Two candidates are applying. One of them is written in Python.
 
-**Video:** not recorded yet.
+**Rookie is an AI phone agent on its first day at work.** It reads the company's handbook and 60 recorded calls, then calls its trainer about what doesn't add up. After that it answers the phone. When it gets a call wrong, it turns that call into a test, changes its own rules and asks a person to approve.
 
-Rookie is an AI agent on its first day at Hoopoe Telecom, a made-up phone company.
-It reads the handbook and 60 recorded calls, then calls its trainer about what doesn't add up.
-When it gets a call wrong, it turns that call into a test, edits its own instructions and asks a person to approve.
+There is no agent framework in here. The loop, the permissions, the learning and the repairs are plain Python, short enough to read.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/first-day-still.webp">
+  <img src="docs/pictures/first-day.webp" width="100%" alt="Rookie's first day in 23 seconds. It reads the calls and refuses to copy a dangerous habit. It asks its trainer which rule to follow. On a call in Hebrew it asks before it cancels a late fee. It repairs a mistake in three attempts. Then 14, 16 and 18 of 22 test calls.">
+</picture>
+
+## See it yourself
 
 ```
-python3 -m rookie replay
+git clone https://github.com/johnnygourarie/rookie
+cd rookie
+python3 -m rookie tour
 ```
 
-That plays a saved session: a call on day one, the reading, three questions to the trainer and the same call again.
-It needs Python 3.9 or newer, which a Mac may already have, and no packages or API key. On Windows, type `py` instead of `python3`.
-The answers are real. They come from the small free model in the results below, and only the waiting is left out.
+That plays its first day in your browser, with sound, in under six minutes. It needs Python 3.9 or newer, which a Mac may already have. No packages, no key. On Windows, type `py` instead of `python3`.
 
-## Results
+- `python3 -m rookie replay` is the short version, to read in the terminal.
+- `python3 -m rookie train` makes **you** its trainer: answer its questions, then call it and try to break it. [It needs a model](#train-it-yourself), and that can be a free one.
 
-Measured on 22 December 2026 with a free open model, Qwen3.5-9B, on a small computer with no graphics card. It is far smaller than the default model, which has not been measured. Every call was real: nothing here comes from the scripted stand-in.
+The day is real: the calls, the decisions, the mistake and the numbers are from 22 December 2026, with a small free model as Rookie. Claude played the callers and the trainer. For the tour the long waits were shortened, and the voices and what Rookie says between the calls were added. One call is in Hebrew: you hear it in English and can read both.
 
-![The same 22 test calls, graded with three amounts of knowledge. The whole table is below.](results/scores.svg)
+## Its first day
 
-| What Rookie knew | Hidden test calls it got right | Of the 6 that need something the handbook doesn't say |
-|---|---|---|
-| the handbook only | 14 of 22 | 1 |
-| + the 60 recorded calls | 16 of 22 | 3 |
-| + the trainer's answers | 18 of 22 | 5 |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/1-it-reads-dark.webp"><img src="docs/pictures/1-it-reads.webp" alt="6 of 6 hidden habits found, 0 of 2 bad habits copied, 3 questions for its trainer. It refuses to skip the ID check, a habit from five of the 60 calls."></picture>
+      <br><b>1. It reads.</b> The handbook says how the job should be done, the calls how it is really done. Six habits in the calls are written down nowhere. Rookie found all six, and refused to copy the two bad ones.
+    </td>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/2-it-asks-dark.webp"><img src="docs/pictures/2-it-asks.webp" alt="Question 1 of 3: the handbook and the calls don't agree. The handbook says late fees are never cancelled. In the calls they are, for customers of six or more years. Which one do I follow?"></picture>
+      <br><b>2. It asks.</b> Some habits break the handbook or cost money. That is not for a model to decide, so Rookie calls its trainer, with three questions at most.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/3-it-takes-calls-dark.webp"><img src="docs/pictures/3-it-takes-calls.webp" alt="A call in Hebrew, with English under each line. Rookie asks its trainer: May I cancel the late fee on the December bill?"></picture>
+      <br><b>3. It takes calls.</b> In English or Hebrew, spoken or typed. You see which rules it opened and where each one comes from. Before it changes an account, it asks.
+    </td>
+    <td valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/4-it-repairs-itself-dark.webp"><img src="docs/pictures/4-it-repairs-itself.webp" alt="Attempt 1 was thrown out: it broke another test call. Attempt 2: its trainer said no. The last line is not from me, leave that one out. Attempt 3 was approved."></picture>
+      <br><b>4. It repairs itself.</b> A wrong call becomes a test. The first repair looked right, and the tests caught it. The second broke nothing, and its trainer caught it. The third was right.
+    </td>
+  </tr>
+</table>
 
-The whole rise comes from the calls that need teaching. In the recordings Rookie found all six planted habits and copied neither of the two bad ones. A later study found only four. After I fixed what that one showed, [eight out of eight](docs/diary.md#22-december-the-same-calls-another-answer) found all six. It asked its trainer about the three that go against the handbook or cost money. What it knows after that is in [`skills/`](skills), each rule with its source.
+## Does it get better?
 
-Four calls still go wrong. In one, Rookie had learned the wrong number: "six or more years" instead of five. In one it sold a travel bundle to someone who had not travelled, and in one it never filed the reason for the call. In the last, the caller turned down a payment link it was told to accept: the same small model plays the callers.
+<img src="results/scores.svg" width="100%" alt="Test calls it got right, of 22. With the handbook only: 14, one of the six that need something the handbook doesn't say. With the recorded calls: 16, three of the six. With the trainer's answers: 18, five of the six.">
 
-Rookie has repaired the first of these, for real. The tests threw out its first try, the trainer turned down the second, and the third was approved: [how that went](docs/diary.md#22-december-the-first-real-repair). [`skills/`](skills) still shows the rules as they were when these calls were graded.
+These are 22 calls that Rookie had never seen, graded by what happened to the account and not by how the answer sounded. The whole rise comes from the six calls that need something the handbook doesn't say. It got one of those right at first, then three, then five.
 
-Read the numbers with care. 22 calls are few, and this is the second version. The first got 10, 11 and 12 on other hidden calls. Reading those showed what to fix, so these 22 were new and nobody had read them. The callers had also become a little clearer. More in the [build diary](docs/diary.md) and under [what is weak](DESIGN.md#what-is-weak).
+Read the numbers with care:
+
+- **The model is small.** Qwen3.5-9B is free and ran on a small computer without a graphics card. The default model is far bigger and has not been measured.
+- **22 calls are few**, and the callers are played by the same small model.
+- **This is the second version.** The first got 10, 11 and 12 on other hidden calls. Reading those showed what to fix, so the second was measured on 22 new ones. The callers had also become a little clearer.
+- **Four calls still go wrong.** In one, Rookie had learned "six or more years" instead of five. In one it sold a travel bundle to someone who had not travelled, and in one it never filed the reason for the call. In the last, the caller turned down a payment link it was told to accept.
+- **Reading is partly luck.** A later study found only four of the six habits. After I fixed what that one showed, [eight out of eight](docs/diary.md#22-december-the-same-calls-another-answer) found all six.
+
+Rookie has since repaired the first of those four mistakes, for real: [how that went](docs/diary.md#22-december-the-first-real-repair). [`skills/`](skills) still shows its rules as they were when these calls were graded.
 
 To measure another model: `python3 -m rookie learn`, then `python3 -m rookie drill --compare`.
 
-## Your turn: train it
+## How it works
 
-You are the trainer. Rookie asks you up to three questions, then you call it and try to break it.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/how-it-works-dark.webp">
+  <img src="docs/pictures/how-it-works.webp" width="100%" alt="It learns once: from the handbook and 60 recorded calls it copies harmless habits, refuses dangerous ones, and asks if something costs money or breaks a rule. What it knows is eight skills, short files in which every rule names its source. It answers every call: the loop asks the model and runs its tools, a permission check decides, and the account is changed and logged. It repairs after a mistake: the wrong call becomes a test, the model changes a rule, the tests run, and its trainer says yes or no. A yes goes back into the skills.">
+</picture>
+
+- **No agent framework.** The loop is [`rookie/loop.py`](rookie/loop.py), 270 lines: ask the model, run its tool, repeat, and give up safely.
+- **Skills are short files, opened when needed.** Every rule names its source: a handbook line, the calls, the trainer or a repaired mistake. If Rookie talks about an account before it has read one, or offers something it has no rules for, the caller does not hear it, and Rookie has to answer again.
+- **Permissions are plain code, not prompting.** An ID counts only if the caller said it, and an action only after its rules were read. Each skill is at *watch*, *suggest*, *ask first* or *alone*. *Alone* takes 35 clean test calls in a row, and one serious mistake takes a level away.
+- **Calls are graded by what happened to the account**, so a friendly answer with a wrong refund is a mistake.
+- **Rookie can't mark its own exam.** A repair may change the rules of one skill, add a test and save the model's answers, and nothing else. [`rookie/guard.py`](rookie/guard.py) refuses any other change, and GitHub runs the guard from the main branch, where a repair can't reach it.
+
+Why it is built this way, what is weak about it, and [what it would take on a real phone line](DESIGN.md#from-here-to-a-real-phone-line): [DESIGN.md](DESIGN.md). What went wrong on the way: the [build diary](docs/diary.md).
+
+## Train it yourself
+
+You are the trainer. Rookie asks you up to three questions, then you call it and try to break it. It works on a copy of its own under `state/train`, so nothing in the repo changes.
+
 This part needs [Python 3.10 or newer](https://www.python.org/downloads/), because Claude's package does. Check with `python3 --version`.
 
 ```
 python3 -m venv .venv && source .venv/bin/activate   # Windows: py -m venv .venv, then .venv\Scripts\activate
 pip install -r requirements.txt
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-python3 -m rookie check            # one small question, to see that the key works
+python3 -m rookie check            # one small question, to see that everything works
 python3 -m rookie train            # opens your browser; --typed keeps it in the terminal
 ```
 
-`train` works on a private copy under `state/train`, so nothing in the repo changes.
-You can talk to it or type: see [the screen and voice](#the-screen-and-voice).
-The default model is `claude-opus-5-6`, which needs 30-day data retention on your account.
-Every call prints what it cost. Set a spending limit on the key before you start.
+The default model is `claude-opus-5-6`, which needs 30-day data retention on your account. Every call shows what it cost. Set a spending limit on the key before you start.
 
-To use OpenAI instead, `pip install openai`, put `ROOKIE_PROVIDER=openai` and `OPENAI_API_KEY` in `.env`, and run the same commands.
-
-### With no key: a free model on your own computer
+<details>
+<summary><b>With no key: a free model on your own computer</b></summary>
+<br>
 
 [Ollama](https://ollama.com) runs open models at home. It costs nothing and no call leaves your computer, but a small model is slower and makes more mistakes. It needs about 8 GB of free memory and a download of about 8 GB.
 
@@ -72,61 +123,60 @@ python3 -m rookie train --provider local
 
 LM Studio and llama.cpp work too: put their address in `ROOKIE_LOCAL_URL` and the model's name in `ROOKIE_LOCAL_MODEL`.
 
-## The screen and voice
+</details>
 
-```
-python3 -m rookie screen
-```
+<details>
+<summary><b>With OpenAI</b></summary>
+<br>
 
-The page shows each call as it happens: the skill Rookie opened, where every rule in it came from, what the permission check allowed, the repair and the chart.
+Run `pip install openai`, put `ROOKIE_PROVIDER=openai` and `OPENAI_API_KEY` in a file named `.env`, and use the same commands. [`.env.example`](.env.example) shows every setting.
 
-![A call in Hebrew with English under each line. Beside it, the rules Rookie opened with the source of each, and what it did on the account.](docs/screen.png)
+</details>
 
-*A real call from 22 December, with the free model from the results. The clock is real too: without a graphics card it takes its time.*
+<details>
+<summary><b>Its voice, and your microphone</b></summary>
+<br>
 
-When Rookie has read the calls and something doesn't add up, it calls you. R makes it call again; M starts and stops the microphone.
-Lines in Hebrew get English under them, written by the small model.
+You can talk to Rookie or type. Press M to start and stop the microphone, and R to make it call you again.
 
-With no speech keys, the page uses your browser's own voice and ears. Chrome, Edge and Safari have them, and may send what you say to their maker to write it down. Hebrew needs a Hebrew voice on your computer; a Mac has one.
-For a more natural voice, free and without a key, run `python3 -m rookie voice`. It gets [Kokoro](https://github.com/hexgrad/kokoro), an open model that speaks English on your own computer (350 MB, once).
-Services with a key work too: ElevenLabs or OpenAI to listen, ElevenLabs or Google Gemini to speak, also in Hebrew. See `requirements-voice.txt` and `.env.example`.
+- **Out of the box** the page uses your browser's own voice and ears. Chrome, Edge and Safari have them, and may send what you say to their maker to write it down. Hebrew needs a Hebrew voice on your computer; a Mac has one.
+- **For a natural voice, free and without a key,** run `python3 -m rookie voice`. It gets [Kokoro](https://github.com/hexgrad/kokoro), an open model that speaks English on your own computer (350 MB, once). It is the voice you hear in the tour.
+- **Services with a key** work too: ElevenLabs or OpenAI to listen, ElevenLabs or Google Gemini to speak, also in Hebrew. See [`requirements-voice.txt`](requirements-voice.txt) and [`.env.example`](.env.example).
 
-## The choices that matter
+</details>
 
-- **No agent framework.** The loop is [`rookie/loop.py`](rookie/loop.py), about 270 lines.
-- **Skills are short files, opened when needed.** Every rule names its source: a handbook line, the calls, the trainer or a fixed mistake. If Rookie answers about an account before it has read one, or offers something it has no rules for, the caller does not hear it, and Rookie has to answer again.
-- **Permissions are plain code, not prompting.** An ID counts only if the caller said it, and an action only after its rules were read. Each skill is at *watch*, *suggest*, *ask first* or *alone*. *Alone* takes 35 clean test calls in a row, and one serious mistake takes a level away.
-- **Calls are graded by what happened to the account**, not by how the answer sounded.
-- **Rookie can't mark its own exam.** A fix changes the rules of one skill, adds a test and saves the model's answers. [`rookie/guard.py`](rookie/guard.py) refuses any change outside skill rules, new tests and saved answers, and CI runs the guard from the base branch.
+<details>
+<summary><b>With nothing at all: a scripted stand-in</b></summary>
+<br>
 
-Why, and what is weak about it: [DESIGN.md](DESIGN.md). What went wrong on the way: the [build diary](docs/diary.md).
+Add `--provider standin` to `train`, `screen`, `chat`, `learn`, `drill`, `exam` or `fix`. That is a script and not a model: it shows how each step works and measures nothing.
 
-## Rookie's pull requests
-
-None yet. `python3 -m rookie fix --pr` opens one for a failed call: the call, the change to one skill and the test scores before and after. `approve` waits for the tests on GitHub and merges it. `reject --why "..."` closes it: on the next `fix`, Rookie takes out the lines you mean and proves the rest again. Pull requests need the [GitHub CLI](https://cli.github.com).
+</details>
 
 ## Commands
 
-| `python3 -m rookie …` | |
+| `python3 -m rookie …` | What it does |
 |---|---|
 | `tour` | its recorded first day, in the browser, with sound |
 | `replay` | the short version, in the terminal |
-| `check` | are the keys, GitHub and the voices ready? |
+| `check` | what is ready, and what is still missing |
 | `train` | your turn, on a private copy, in the browser; `--typed` for the terminal |
-| `screen` | calls, questions, repair and chart in the browser |
+| `voice` | a natural voice for live calls, free and on this computer |
+| `screen` | the same page on the repo itself: calls, questions, repairs and results |
 | `chat` | call Rookie by typing |
 | `learn` | read the calls and ask up to three questions |
+| `fix`, `approve`, `reject` | repair a mistake, then say yes or no; `fix --pr` as a pull request |
 | `drill` | run test calls; `--compare` draws the chart |
-| `swap openai` | every test again on another model, side by side |
 | `exam SKILL` | 35 test calls on one skill, to earn *alone* |
-| `fix`, `approve`, `reject` | repair a mistake, then say yes or no |
 | `levels` | see or set what each skill may do |
-| `voice` | a natural voice for live calls, free and on this computer |
+| `swap openai` | every test again on another model, side by side |
 | `reset` | forget everything learned |
 
-To try `train`, `screen`, `chat`, `learn`, `drill`, `exam` or `fix` with no key, add `--provider standin`. That is a scripted model: it shows how each step works and measures nothing.
+`fix --pr` puts the wrong call, the change and the test scores before and after into a pull request. `approve` waits for the tests on GitHub and merges it. `reject --why "..."` closes it, and on the next `fix` Rookie takes out the lines you mean and proves the rest again. This needs the [GitHub CLI](https://cli.github.com).
 
-## The files
+<details>
+<summary><b>The files</b></summary>
+<br>
 
 | File | What it does |
 |---|---|
@@ -142,14 +192,28 @@ To try `train`, `screen`, `chat`, `learn`, `drill`, `exam` or `fix` with no key,
 | `rookie/memory.py` | which test calls a change can affect; the others are not run again |
 | `rookie/pulls.py` | the branch, the pull request and the trainer's yes or no |
 | `rookie/swap.py`, `chart.py` | two models side by side; the chart of the three scores |
-| `rookie/voice.py`, `screen/` | speech and the browser page |
-| `rookie/trace.py`, `console.py`, `replay.py` | the log of every step and how it is shown |
+| `rookie/screen/` | the page and the tour: one small server, and plain JavaScript without a build step |
+| `rookie/voice.py`, `home_voice.py` | speech, with a service or on this computer |
+| `rookie/terminal.py`, `console.py`, `words.py` | how all of it reads in the terminal |
+| `rookie/trace.py`, `replay.py` | the log of every step, and the recorded session |
 | `rookie/check.py`, `config.py` | is everything set up, and the settings |
 | `rookie/standin.py` | a scripted model for tests |
 | `skills/` | what Rookie knows now |
 | `world/` | the made-up company: handbook, calls, customers, answer key |
+| `recordings/` | the day you see in the tour and the replay |
 
-Tests: `python3 -m unittest` (no key, no packages).
-Two more sets need packages, so they are separate: `python3 -m unittest tests.services` runs the real AI and speech packages against a fake server, and `python3 -m unittest tests.browser` clicks and talks through the page in a real browser. GitHub runs both after every change to the code.
+</details>
 
-Hoopoe Telecom, its customers and its calls are all made up.
+## Tests
+
+```
+python3 -m unittest                    # everything that needs no package and no key
+python3 -m unittest tests.services     # the real AI and speech packages against a fake server
+python3 -m unittest tests.browser      # clicks and talks through the page in a real browser
+```
+
+GitHub runs all three after every change to the code, and the first one on fresh Windows and Linux computers too.
+
+---
+
+Hoopoe Telecom, its customers and its calls are all made up. Claude wrote the code and the documents through Claude Code, from a written plan; the [design note](DESIGN.md#who-wrote-it) says more. The letters are [Rubik](https://github.com/googlefonts/rubik), the voices [Kokoro](https://github.com/hexgrad/kokoro).

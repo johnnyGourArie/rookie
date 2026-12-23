@@ -177,7 +177,7 @@
 {"t": 5412.5, "answer": "/fix", "data": {}},
 {"t": 5412.5, "post": "/reject", "body": {"why": "The last line is not from me. Leave that one out."}},
 {"t": 5412.5, "state": {"waiting": null}},
-{"t": 5412.5, "event": {"kind": "fix", "step": "turned_down"}},
+{"t": 5412.5, "event": {"kind": "fix", "step": "turned_down", "why": "The last line is not from me. Leave that one out."}},
 {"t": 5412.5, "answer": "/reject", "data": {}},
 {"t": 5412.5, "post": "/fix", "body": {}},
 {"t": 5412.5, "event": {"kind": "fix", "step": "thinking", "attempt": 3}},

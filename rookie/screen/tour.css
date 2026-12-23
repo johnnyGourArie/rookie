@@ -49,7 +49,7 @@
 [data-mode="tour"] #call .columns { height: calc(100dvh - var(--top) - var(--bar) - 56px); min-height: 520px; }
 [data-mode="tour"] #call .columns:has(#review:not([hidden]) #mistake-form:not([hidden])) { height: auto; min-height: max(520px, calc(100dvh - var(--top) - var(--bar) - 56px)); }
 [data-mode="tour"] .stay { max-height: calc(100dvh - var(--top) - var(--bar) - 48px); }
-/* What covers the page leaves Rookie in sight: he is the one who talks. */
+/* What covers the page leaves Rookie in sight: it is the one who talks. */
 [data-mode="tour"] .overlay:not(#ending) { inset: var(--stage-area); }
 [data-mode="tour"] #ending { bottom: var(--bar); }
 [data-mode="tour"] #sound { display: none; }

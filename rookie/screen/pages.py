@@ -92,7 +92,7 @@ def save(folder: Path, address: str = "") -> int:
     if folder.exists() and any(folder.iterdir()):
         raise config.Trouble(f"{folder} is not empty. Name a new folder.")
     files = {path: file for path, (file, _) in page_files().items() if path != "/"}
-    files["/social.png"] = config.ROOT / "docs" / "social.png"
+    files["/social.png"] = config.ROOT / "docs" / "pictures" / "social.png"
     for path, file in files.items():
         if file.exists():
             target = folder / path[1:]

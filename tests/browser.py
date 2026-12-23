@@ -79,6 +79,7 @@ class Typed(Story, RepoTest):
         self.assertIn("Late payment fee", seen["fee"])
         self.assertIn("Only once every 12 months.", seen["secondFix"])
         self.assertEqual(seen["attempts"], ["Its trainer said no", "Approved"])
+        self.assertEqual(seen["refused"], ["card attempt no", "“Only once every 12 months.”"])
         self.assertRegex(seen["verdict"], r"^Approved, .*seconds? after the mistake\.$")
         self.assertEqual(seen["question"], "May I cancel the late fee on the December bill?")
         self.assertIn("I've taken care of it", seen["lastWords"])

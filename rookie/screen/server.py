@@ -352,7 +352,7 @@ class Screen:
         elif self.proposal:
             fix.not_this(self.proposal.case.failed_at, self.proposal.change(), "trainer", why)
             self.proposal = None
-        self.publish("fix", step="turned_down")
+        self.publish("fix", step="turned_down", why=why)
 
     # ------------------------------------------------------------ requests
 

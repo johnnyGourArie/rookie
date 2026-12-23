@@ -1,5 +1,12 @@
 # Design
 
+Why Rookie is built the way it is, what is weak about it, and what it would take on a real phone line. What it does is in the [README](README.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/how-it-works-dark.webp">
+  <img src="docs/pictures/how-it-works.webp" width="100%" alt="It learns once, from the handbook and 60 recorded calls: it copies harmless habits, refuses dangerous ones, and asks if something costs money or breaks a rule. What it knows is eight skills. It answers every call: the loop, a permission check, the account. It repairs after a mistake: a test, a changed rule, the tests, and its trainer's yes or no.">
+</picture>
+
 ## No agent framework
 
 The task was an agent from scratch. Much of an agent is the program around the model: the loop, what the model may see, what it may do and how you know it did it right. Those are the parts worth reading here, and a framework would hide them. The provider SDKs already handle streaming and most retries.
@@ -49,7 +56,13 @@ The provider and the model are settings, and one file knows how to talk to each 
 
 ## Voice
 
-Speech to text and text to speech are separate services around the same loop as typed words. With no keys, the browser's own speech does both jobs. A single speech-to-speech model would answer faster, but the skill it used, the permission check and the log would be harder to see and test.
+Speech to text and text to speech are separate services around the same loop as typed words. With no keys, the browser's own speech does both jobs, or Kokoro does the speaking, an open model that runs on your own computer. A single speech-to-speech model would answer faster, but the skill it used, the permission check and the log would be harder to see and test.
+
+## The page and the tour
+
+The page is plain JavaScript, served by one small file that uses only Python's own library. Nothing has to be installed or built, so one command is enough to see it. What a model or a caller says is only ever put there as text, so it can't become part of the page.
+
+The tour is not a film. It is the same page, fed with the real day: every answer of the model, every click and every test result of 22 December, in the same order and with the real times. The tour presses the buttons, and you can stop it anywhere, read, and look around. Long waits are shortened, and the page says so each time. What was added afterwards are the voices and what Rookie says between the calls. Its voice has no Hebrew, so you hear that call in English while the screen shows both. The tests compare what Rookie says about its day with what the recording holds.
 
 ## Fallbacks
 
@@ -70,10 +83,34 @@ What stays however good the model gets: the identity lock, the permission check,
 - Test callers are scripts or a small model, not people. The graded calls are all in English. Calls in Hebrew were only tried by hand, and there the small model still gets a word or a number wrong now and then.
 - There are two calls of each kind, so the scores are coarse and one unlucky answer shows. The comparison behind the chart runs a call again only if a rule it read has changed, so luck adds little to the *difference* between the bars.
 - Hidden test calls come from the same generator as visible ones. They catch a fix that memorizes a call, not kinds of calls nobody thought of.
+- It is slow. On the recorded day half of the answers took more than 35 seconds, on a small computer without a graphics card. How fast the default model answers has not been measured. And Rookie checks an answer before the caller hears any of it, which costs a moment every time.
 - Grading looks at account changes and the logged reason. A rude or wrong sentence passes.
-- Tests only see what the test callers do. In the first real repair, a change passed all of them and still held a rule nobody had given. The person who reads it has to catch that.
+- Tests only see what the test callers do. In the first real repair, a change broke none of them and still held a rule nobody had given. The person who reads it has to catch that.
 - The tests take the trainer's answers as the truth. The third bar of the chart shows whether Rookie applies what it was told, not whether the trainer was right.
 - Studying again, or `reset`, throws away the saved answers of past mistakes, because they were given with other skills. CI has nothing to replay until the next repair saves new ones.
+
+## From here to a real phone line
+
+None of this is built. It is what would change at a real company, and in which order.
+
+| In this repo | At a real company |
+|---|---|
+| A made-up account system, in memory | Its billing and customer systems, behind the same few tools. The identity lock and the permission check stay in front |
+| 60 written calls | Its recordings as text, with names and numbers taken out first. They don't fit into one read, so they go in batches, and the findings are merged |
+| A handbook of 13 rules | A longer and older one that contradicts itself. That means more questions, so the ones about money and safety come first |
+| One trainer | For each topic the person who may decide it. Rookie asks that person and waits for the answer |
+| A browser and a microphone | A phone line, with noise, silence and people who talk over each other. The loop stays, what listens and speaks around it is exchanged |
+| 44 made-up test calls | Its own calls, graded the same way, by what happened to the account. Every complaint becomes a test |
+| Any model | One that its data rules allow. An open model on its own computers already works, and then no call leaves the building |
+
+1. **Listen.** Rookie takes no calls yet. It goes through yesterday's and writes down what it would have done. Where that differs from what the person did, somebody looks who was right. Some of those are Rookie's mistakes. Others are rules that nobody had written down.
+2. **One kind of call,** common and harmless, such as "why is my bill higher?". Rookie explains, and a person makes every change.
+3. **Ask first.** Rookie prepares the change and a person presses yes. Every no becomes a test.
+4. **Alone, one skill at a time.** 35 clean calls in a row only speak for 90%. For 99% it takes 368, so whatever moves money stays at *ask first* for a long time.
+
+Four numbers would show if it works: how many calls end without a person, and how many of those callers ring again within a week; how many changes to an account should not have happened; how long a caller waits for the first word; and how long it takes from a mistake to its approved repair. On the recorded day that last one was 79 minutes, nearly all of it test calls.
+
+And five questions to ask before any of it. Which calls come most often, and which ones hurt? What must never happen? Who may change a rule? What do good representatives do that is written down nowhere? What may be recorded, and where may it be kept?
 
 ## Who wrote it
 

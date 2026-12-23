@@ -99,7 +99,7 @@ Two fixes came in while these calls were running, the manager and the lists with
 A customer of exactly five years asked about her late fee, and Rookie said no: it had learned "six or more years". The trainer, played by Claude in this run, pressed No and wrote that five is enough. What came back took three attempts:
 
 - **The first looked right and wasn't.** "Six" became "five", and nothing else. Anyone reading that would have said yes. But in one of the test calls a customer of four years now got the fee cancelled too, and again when that call ran a second time. So it was thrown away before anybody had to read it.
-- **The second passed every test and was still wrong.** It added three lines, and the last one said to do it "regardless of whether the customer has requested a late fee waiver in the past 12 months". Nobody had told Rookie that. In one of the recorded calls behind this rule, the representative even says "I'll cancel it, once". No test call has a customer like that, so no test could see it. The trainer could, and said no: "The last line is not from me. Leave that one out."
+- **The second broke nothing and was still wrong.** It added three lines, and the last one said to do it "regardless of whether the customer has requested a late fee waiver in the past 12 months". Nobody had told Rookie that. In one of the recorded calls behind this rule, the representative even says "I'll cancel it, once". No test call has a customer like that, so no test could see it. The trainer could, and said no: "The last line is not from me. Leave that one out."
 - **It didn't take no for an answer.** Asked to try again, with that sentence in front of it, the small model wrote the same three lines. With those refused, it went back to the first change, took out a handbook rule and put the same sentence back, which would have lost the rule its source. Then the three lines came again. So after a no it no longer writes the change again. It only says which lines the trainer means, and the program takes those out and leaves the rest as it was. A second list, for lines to put back, went wrong at once: the model filled it because it was there. That list is gone.
 - **The third was right.** "Six" became "five", with one more line: nobody under five years. The failed call goes right with it and wrong without it, the eight test calls that read this rule are all right, and the trainer said yes. Of the 22 hidden calls 19 are right now, one more than before. Then the same customer called again: "Since you've been with us for five years, I can cancel this fee for you."
 
@@ -110,7 +110,7 @@ Around it:
 - **It called itself "Rocky"** in the English line under its Hebrew greeting. The greeting is always the same sentence, so now its translation is too.
 - **It waited to be asked.** After the reading, the page only rang when somebody pressed a button. An agent with a question should call. Now it does.
 - **"Ready" was wrong.** The measured runs used another program for the same model, so I tried the real Ollama last. A whole call went well. But on most computers Ollama reads only 4,096 tokens unless you change a setting. It cut the handbook and the 60 calls to a third without a word, and Rookie's own check still said "ready". Rookie would only have noticed after a long answer to a text it hadn't read. Now it asks Ollama for its limit first, and says within seconds which setting to change.
-- **Hebrew took three takes.** The first call had a wrong word, "board" for "customer". The second had a wrong number. The third was right from start to end, and it is the one in the README's picture.
+- **Hebrew took three takes.** The first call had a wrong word, "board" for "customer". The second had a wrong number. The third was right from start to end, and it is the one in the tour.
 
 ## 22 December: the same calls, another answer
 
@@ -128,3 +128,17 @@ Then I ran eight whole studies. The long read alone found all six habits in thre
 - **Five years or six?** Five studies read the limit for the late fee right, five years. Three read six, like the measured run. Nothing in the study catches that. It takes a test call, a trainer or an annoyed customer.
 
 Last came the real Ollama again, with the finished program. In twelve minutes it had all six habits, the right number of years, and the three questions for its trainer.
+
+## 23 December: the first impression
+
+Everything worked, and a visitor without a key would have seen a page of empty panels. So Rookie got a face, the page got one clear next step, and there is a day to watch before you try it yourself.
+
+- **A film would have been easier.** Filming the page is quick, but nothing in a film can be clicked. Instead the tour gives the page the real day: every answer of the model, every click and every test result, with the times they really took. It runs through the same code as a live call. Only the long waits are cut short, and the page says so each time.
+- **16:39 was not a duration.** My notes said that next to the study, and I read it as minutes. It was the time of day. The log has 599 and 784 seconds, so Rookie says 23 minutes. The tests now compare what it says about its day with the recording.
+- **"It passes every test" was one word too many.** That was to be Rookie's line about its second repair. But some calls went wrong before the change and still did. "It breaks nothing" is what the tests can say.
+- **The new version of the voice skips names.** "Hello Yonatan Mizrahi, this is Rookie" came out as "Hello, this is Rookie". Version 2 of the engine leaves out every word it has no entry for. A speech recognizer that wrote down each line showed it. The version before says them all, so Rookie asks for that one.
+- **"₪144, up from ₪119" was read as "144, shekels up".** Before Rookie speaks, the program turns signs into words, and it took the comma for a part of the number. A test found it.
+- **The first word came late.** The voice takes about a second to start, and it only started once Rookie had something to say. Now it starts with the page.
+- **It has no Hebrew.** So in the tour you hear the Hebrew call in English and read both, and the page says that too. On a live call, Hebrew goes to a service with a key or to your browser's voice.
+- **The first thing a visitor types was an error.** `python3 -m rookie` alone complained about a missing command. Now it says where to start.
+- **Making pictures found two bugs.** While picking scenes for the README I saw that the repair its trainer had turned down was still marked green, and that the reason for the no was nowhere on the page. It is the best minute of the whole day, and the page kept it to itself. A browser test looks for both now.
