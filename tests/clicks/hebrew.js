@@ -1,12 +1,12 @@
 // By voice, on a private copy: the study, one spoken answer, then a whole call in Hebrew.
 // The browser's pretend microphone beeps, and tests/browser.py decides what was "heard".
-const pretend = () => {                           // remember every sound the page plays, and whether it ended
+const pretend = () => {                           // remember every line the page plays, and whether it ended
   window.played = [];
   const Real = window.Audio;
   window.Audio = function () {
     const audio = new Real(), start = audio.play.bind(audio);
-    audio.play = () => { window.played.push({ url: new URL(audio.src).pathname, ended: false }); return start(); };
-    audio.addEventListener('ended', () => { window.played.at(-1).ended = true; });
+    audio.play = () => { if (window.rookie.sound.line) window.played.push({ ended: false }); return start(); };
+    audio.addEventListener('ended', () => { if (window.played.length) window.played.at(-1).ended = true; });
     return audio;
   };
 };
@@ -82,7 +82,9 @@ require('./open')(async ({ page, tab, press, job, bubbles, shot }) => {
   // Two quick presses are one, and a voice that arrives late does not talk over the caller.
   await page.evaluate(() => { for (let i = 0; i < 2; i++) rookie.toggleMic(document.getElementById('mic'), false, 'he'); });
   await page.waitForFunction(() => rookie.sound.recorder?.state === 'recording');
-  seen.talkedOver = await page.evaluate((before) => { rookie.play({ url: '/sound/0' }); return window.played.length > before; }, sounds);
+  await page.evaluate(() => rookie.play({ url: '/sound/0' }));
+  await page.waitForTimeout(400);
+  seen.talkedOver = await page.evaluate((before) => window.played.length > before, sounds);
   await page.evaluate(() => { const { sound } = rookie; sound.recorder.onstop = null; sound.recorder.stop(); sound.recorder = null; });
   seen.sounds = await page.evaluate(() => window.played);
   return seen;

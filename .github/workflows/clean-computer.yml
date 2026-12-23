@@ -31,8 +31,10 @@ jobs:
           # The oldest version Claude's package runs on, and the newest there is.
           python-version: ${{ matrix.os == 'ubuntu-latest' && '3.10' || '3.x' }}
 
-      - name: The replay, with nothing installed
-        run: python -m rookie replay --fast
+      - name: The recorded day, with nothing installed
+        run: |
+          python -m rookie replay --fast
+          python -m rookie tour --save first-day
 
       - name: The same with the Mac's own, older Python
         if: runner.os == 'macOS'

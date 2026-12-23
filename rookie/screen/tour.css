@@ -17,7 +17,7 @@
 #cover .row { margin-top: 34px; gap: 14px; }
 #cover button { min-height: 62px; padding: 12px 30px; font-size: 19px; }
 #cover button:disabled { opacity: .7; }
-#begin .icon { font-size: 24px; margin-left: -8px; fill: currentColor; }
+#begin .icon { font-size: 26px; margin: 0 2px 0 -8px; fill: currentColor; }
 #begin-quietly { border-color: rgb(255 255 255 / .55); background: none; }
 #begin-quietly:hover:not(:disabled) { border-color: #fff; background: rgb(255 255 255 / .12); }
 #cover .small { max-width: 44em; margin-top: 34px; color: #dbe4ff; }
@@ -67,6 +67,7 @@
 .hand.on { opacity: 1; }
 .hand .icon { display: block; width: 34px; height: 34px; margin: -5px 0 0 -6px; fill: #12141c; stroke: #fff; stroke-width: 1.7; transition: transform .1s; }
 .hand b { position: absolute; left: 20px; top: 26px; padding: 4px 12px; border-radius: 5px 14px 14px; background: var(--yellow); color: #12141c; font-size: 14px; }
+.hand.flip b { left: auto; right: 30px; border-radius: 14px 5px 14px 14px; }
 .hand[data-who="Caller"] b { background: #2457f5; color: #fff; }
 .hand.down .icon { transform: scale(.82); }
 .hand.down::before { content: ""; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--yellow); animation: pressed .3s ease-out; }
@@ -77,7 +78,7 @@
 .dialog.goodbye { width: min(100%, 600px); text-align: center; background: #2457f5; color: #fff; padding: 40px 36px; }
 .goodbye .face { width: 116px; height: 116px; margin: 0 auto 18px; background: rgb(255 255 255 / .16); }
 .goodbye h2 { font-size: 34px; letter-spacing: -0.03em; }
-.goodbye > p { margin-top: 12px; font-size: 18px; }
+.goodbye > p { margin-top: 12px; font-size: 18px; text-wrap: balance; }
 .goodbye .row { justify-content: center; margin-top: 26px; }
 .goodbye .row button { border-color: rgb(255 255 255 / .55); background: none; color: #fff; }
 .press { display: inline-flex; align-items: center; min-height: 44px; padding: 9px 20px; border-radius: 999px; background: var(--yellow); color: #12141c; font-weight: 600; text-decoration: none; }
@@ -105,12 +106,9 @@
   #cover .small { margin-top: 20px; font-size: 13px; }
   #cover .figure { width: min(78vw, 46dvh); }
   /* What Rookie says stays in sight, and the bar takes the place of the four steps. */
-  [data-mode="tour"] body #stage#stage { position: sticky; top: var(--top); z-index: 9; height: var(--says); padding-top: 0; }
-  [data-mode="tour"] body #stage .says { margin: 0; padding: 9px 14px; }
-  [data-mode="tour"] body #stage .says::after { bottom: calc(50% - 8px); top: auto; width: 16px; height: 16px; left: -6px; }
-  [data-mode="tour"] body #stage #hint { font-size: 15px; line-height: 1.32; }
-  [data-mode="tour"] body #stage #next { min-height: 34px; margin-top: 6px; padding: 3px 14px; font-size: 15px; }
-  [data-mode="tour"] body #stage .figure { width: 100px; margin-bottom: -20px; }
+  [data-mode="tour"] #stage { position: sticky; top: var(--top); z-index: 9; }
+  [data-mode="tour"] body { --band: var(--says) !important; }
+  [data-mode="tour"] #stage #next { min-height: 34px; margin-top: 6px; padding: 3px 14px; font-size: 15px; }
   [data-mode="tour"] body[data-call=on] #call .phone { height: calc(100dvh - var(--top) - var(--says) - var(--bar) - 24px); }
   [data-mode="tour"] nav { bottom: var(--bar); padding-bottom: 6px; }
   [data-tour="playing"] nav { display: none; }

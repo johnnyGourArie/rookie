@@ -3,7 +3,7 @@
 // tests/browser.py starts this:   node typed.js PORT [390x844] [FOLDER FOR PICTURES]
 const { chromium } = require('playwright');
 
-module.exports = async (story, { mic = false, pretend = null } = {}) => {
+module.exports = async (story, { mic = false, pretend = null, path = '/', ready = '#levels select' } = {}) => {
   const [port, size = '1280x860', shots] = process.argv.slice(2);
   const [width, height] = size.split('x').map(Number);
   const browser = await chromium.launch({
@@ -55,8 +55,8 @@ module.exports = async (story, { mic = false, pretend = null } = {}) => {
     },
   };
   try {
-    await page.goto(`http://127.0.0.1:${port}/`);
-    await page.waitForSelector('#levels select', { state: 'attached' });
+    await page.goto(`http://127.0.0.1:${port}${path}`);
+    await page.waitForSelector(ready, { state: 'attached' });
     const seen = await story(tools);
     console.log(JSON.stringify({ ...seen, problems }));
   } finally {

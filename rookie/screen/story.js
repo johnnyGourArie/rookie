@@ -8,9 +8,10 @@ import {call, CALLER, follow, notes, offer, press, recorded, say, show, sleep, t
 const AVI = ".customer:has([value='050-000-0001'])", TAMAR = ".customer:has([value='050-000-0008'])";
 const lastAttempt = (part) => `#attempts > :last-child ${part}`;
 
-// `starts` is the moment in the recording: ["/call", 1] is the second call. `seconds` is about how long the chapter takes.
+// `starts` is the moment in the recording: ["/call", 1] is the second call. `seconds` is how long the chapter takes,
+// measured. A smaller `tempo` makes the waits in it shorter still.
 export const CHAPTERS = [
-  {title: "It reads", view: "study", starts: ["/study", 0], seconds: 40, async play() {
+  {title: "It reads", view: "study", starts: ["/study", 0], seconds: 38, async play() {
     await say("Hi, I'm Rookie. This is my first day as a phone agent, at a phone company that doesn't exist.");
     await say("This is my handbook: 13 rules.", "#handbook");
     await say("And these are 60 recorded calls. They show how people really do the job.", ".stay");
@@ -25,7 +26,7 @@ export const CHAPTERS = [
     await say("And some break the handbook, or cost money. That's not mine to decide.", ".found.ask");
   }},
 
-  {title: "It asks", view: "study", starts: ["/ring", 0], seconds: 48, async play() {
+  {title: "It asks", view: "study", starts: ["/ring", 0], seconds: 39, async play() {
     ring();
     await sleep(900);
     await say("So I call my trainer.");
@@ -47,7 +48,7 @@ export const CHAPTERS = [
     await press("#knowledge-close");
   }},
 
-  {title: "A first call", view: "call", starts: ["/call", 0], seconds: 62, async play() {
+  {title: "A first call", view: "call", starts: ["/call", 0], seconds: 71, async play() {
     calls.choose();
     await say("My first call. This customer is angry, and speaks Hebrew.", AVI);
     await press(AVI, CALLER);
@@ -63,7 +64,7 @@ export const CHAPTERS = [
     await press("#right");
   }},
 
-  {title: "One goes wrong", view: "call", starts: ["/call", 1], seconds: 58, async play() {
+  {title: "One goes wrong", view: "call", starts: ["/call", 1], seconds: 57, tempo: 0.7, async play() {
     calls.choose();
     await say("The same question again, from Tamar. A customer for five years.", TAMAR);
     await press(TAMAR, CALLER);
@@ -78,7 +79,7 @@ export const CHAPTERS = [
     await recorded();
   }},
 
-  {title: "It repairs itself", view: "repair", starts: ["/fix", 0], seconds: 75, tempo: 0.45, async play() {
+  {title: "It repairs itself", view: "repair", starts: ["/fix", 0], seconds: 64, tempo: 0.45, async play() {
     await say("That call is now a test, and I have to pass it.", "#mistake");
     notes({
       "proposal": () => say("First try: five years instead of six. It looks right.", lastAttempt(".diff")),
@@ -101,7 +102,7 @@ export const CHAPTERS = [
     await say("Approved, 79 minutes after the mistake. Nearly all of that was test calls.", "#mistake .clock");
   }},
 
-  {title: "Same call again", view: "call", starts: ["/call", 2], seconds: 48, async play() {
+  {title: "Same call again", view: "call", starts: ["/call", 2], seconds: 50, tempo: 0.6, async play() {
     calls.choose();
     await say("Tamar calls again.", TAMAR);
     await press(TAMAR, CALLER);
@@ -114,7 +115,7 @@ export const CHAPTERS = [
     await press("#right");
   }},
 
-  {title: "The proof", view: "proof", starts: [], seconds: 24, async play() {
+  {title: "The proof", view: "proof", starts: [], seconds: 20, async play() {
     await say("Did I really get better? I took 22 calls I had never seen.");
     await say("With only the handbook, I got 14 right.", ".stage-score:nth-child(1)");
     await say("After the recorded calls, 16.", ".stage-score:nth-child(2)");

@@ -1,0 +1,54 @@
+name: website
+
+# Rookie's first day, for anyone with a browser: python3 -m rookie tour, as a website.
+# It is published only after someone turned it on: Settings, Pages, Source: GitHub Actions.
+on:
+  push:
+    branches: [main]
+  public:                         # the moment this repository becomes public
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: website
+
+jobs:
+  turned-on:
+    runs-on: ubuntu-latest
+    outputs:
+      address: ${{ steps.ask.outputs.address }}
+    steps:
+      - name: Is the website turned on?
+        id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          address=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq 'select(.build_type == "workflow").html_url' 2>/dev/null) || address=
+          echo "address=$address" >> "$GITHUB_OUTPUT"
+          echo "${address:-Not yet. To turn it on: Settings, Pages, Source: GitHub Actions.}"
+
+  publish:
+    needs: turned-on
+    if: needs.turned-on.outputs.address
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Save the recorded day as a folder of files
+        env:
+          ADDRESS: ${{ needs.turned-on.outputs.address }}
+        run: python -m rookie tour --save site --address "$ADDRESS"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

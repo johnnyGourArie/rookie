@@ -1,0 +1,58 @@
+// The recorded first day, as a visitor sees it: listen, pause, jump to every chapter, watch it all, look around.
+const pretend = () => {                           // measure every voice that is played to its end
+  window.heard = [];
+  const Real = window.Audio;
+  window.Audio = function () {
+    const audio = new Real();
+    audio.addEventListener('ended', () => { if (window.rookie?.sound.line) window.heard.push([window.rookie.sound.line.seconds, audio.duration]); });
+    return audio;
+  };
+};
+
+require('./open')(async ({ page, shot }) => {
+  const seen = { rules: [], views: [], chapters: await page.$$eval('.parts button', (all) => all.map((one) => one.textContent)) };
+  const is = (what) => page.waitForFunction((what) => document.body.dataset.tour === what, what);
+  const chapter = (n) => page.waitForFunction((n) => location.hash === `#${n}`, n);
+  await shot('cover');
+
+  await page.click('#begin');
+  await is('playing');
+  await page.waitForFunction(() => window.heard.length >= 2, null, { timeout: 30000 });
+  seen.heard = await page.evaluate(() => window.heard);
+
+  await page.keyboard.press(' ');                 // the space bar pauses, and nothing moves on
+  await is('paused');
+  const hint = () => page.textContent('#hint'), before = await hint();
+  await page.waitForTimeout(1500);
+  seen.stoodStill = await hint() === before;
+
+  await page.click('.bar-of-tour [aria-label=Sound]');
+  await page.evaluate(() => window.rookie.setSpeed(16));
+  for (let n = 1; n <= 7; n++) {                  // what the page knows at the start of each chapter
+    await page.click(`.parts button:nth-child(${n})`);
+    await chapter(n);
+    await page.waitForFunction(() => document.querySelector('.view.active'));
+    seen.rules.push(await page.textContent('#rule-count'));
+    seen.views.push(await page.getAttribute('.view.active', 'id'));
+  }
+
+  await page.click('.parts button:nth-child(1)');
+  for (let n = 1; n <= 7; n++) {
+    await chapter(n);
+    await shot(`chapter-${n}`);
+  }
+  await is('over');
+  await page.waitForSelector('#ending', { state: 'visible' });
+  await shot('the-end');
+  seen.took = await page.evaluate(() => window.rookie.took);
+  await page.click('#look-around');
+  seen.numbers = await page.$$eval('.big', (all) => all.map((one) => one.textContent));
+
+  await page.click('nav [data-tab=call]');
+  await page.click('#caller button:has-text("New call")');
+  await page.click('#start');                     // it is a recording, so nobody picks up
+  await page.waitForSelector('#toast', { state: 'visible' });
+  seen.toast = await page.textContent('#toast');
+  await shot('look-around');
+  return seen;
+}, { ready: '#begin:not([disabled])', path: '/rookie/', pretend });

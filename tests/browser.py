@@ -7,9 +7,12 @@ Not part of `python -m unittest`, because it needs Node and a browser:
 
 SHOTS=folder keeps a picture of every step.
 """
+import functools
+import http.server
 import json
 import math
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -20,7 +23,7 @@ from unittest import mock
 
 from rookie import config, gate, models, pulls, skills, voice
 from rookie.loop import GREETING
-from rookie.screen import server
+from rookie.screen import pages, server
 from rookie.standin import StandInModel
 
 from .helpers import PASSED, RUNNING, GitHubTest, RepoTest, git
@@ -33,11 +36,14 @@ class Story:
     """Starts the page's server on a free port and lets one script click through it."""
 
     def play(self, name, root=None, size="1280x860"):
+        """On a live page, with its own copy of everything Rookie knows."""
         for setting, value in (("ROOT", self.root), ("SKILLS_DIR", self.root / "skills")):
             patch = mock.patch.object(config, setting, value)
             patch.start()
             self.addCleanup(patch.stop)
-        page = server.make_server("standin", None, 0, root)
+        return self.click(name, server.make_server("standin", None, 0, root), size)
+
+    def click(self, name, page, size):
         threading.Thread(target=page.serve_forever, daemon=True).start()
         self.addCleanup(page.server_close)
         self.addCleanup(page.shutdown)
@@ -208,6 +214,34 @@ class OwnVoice(Story, RepoTest):
         self.assertEqual([(line["lang"], line["voice"]) for line in seen["spoken"]],
                          [("en-US", "Samantha")] * (len(spoken) - 1) + [("he-IL", "Carmit")])      # not the joke voice
         self.assertEqual((seen["listensInEnglish"], seen["talkedOver"]), ("en-US", [False, "he-IL"]))
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+class Tour(Story, RepoTest):
+    def story(self, size):
+        site = self.folder()                                   # nothing but files, in a subfolder, like GitHub Pages
+        pages.save(site / "rookie")
+        files = functools.partial(Quiet, directory=str(site))
+        seen = self.click("tour.js", http.server.ThreadingHTTPServer(("127.0.0.1", 0), files), size)
+        self.assertEqual(len(seen["chapters"]), 7)
+        self.assertTrue(seen["stoodStill"])
+        for expected, measured in seen["heard"]:
+            self.assertAlmostEqual(expected, measured, delta=0.15)
+        self.assertEqual(seen["views"], ["study", "study", "call", "call", "repair", "call", "proof"])
+        self.assertEqual([re.search(r"\d+", text)[0] for text in seen["rules"]], ["13", "16", "17", "17", "17", "18", "18"])
+        self.assertEqual(sorted(seen["took"]), list("1234567"))
+        self.assertEqual(seen["numbers"], ["14 of 22", "16 of 22", "18 of 22"])
+        self.assertRegex(seen["toast"], "^This is a recording")
+
+    def test_the_recorded_day(self):
+        self.story("1280x720")
+
+    def test_the_recorded_day_on_a_phone(self):
+        self.story("390x844")
 
 
 if __name__ == "__main__":

@@ -61,7 +61,7 @@ const link = {
   post(path, body) {
     const {post, body: then} = next(), same = post === path && Object.entries(then).every(([key, value]) => JSON.stringify(body?.[key]) === JSON.stringify(value));
     if (!same) {
-      const error = post === path ? "That is not what happened on this day, and this is a recording." : "This is a recording. To do that yourself, start your own Rookie:  python3 -m rookie screen";
+      const error = post === path ? "That is not what happened on this day, and this is a recording." : "This is a recording. To do it yourself, start your own Rookie:  python3 -m rookie screen";
       toast(error);
       return Promise.resolve({error});
     }
@@ -167,6 +167,7 @@ export function lookAt(what) {
   if (lit) bring(lit);
 }
 function bring(node) {
+  if (node.closest("#stage")) return;                // Rookie never leaves the screen
   const {top, bottom, height} = node.getBoundingClientRect(), style = getComputedStyle(document.documentElement);
   const from = parseFloat(style.scrollPaddingTop) || 0, to = innerHeight - (parseFloat(style.scrollPaddingBottom) || 0);
   if (top < from || bottom > to || node.closest("#talk, #timeline, #customers, .stay")) node.scrollIntoView({block: height > to - from ? "start" : "center", behavior: "smooth"});
@@ -201,6 +202,7 @@ async function reach(node, who) {
     const eased = 1 - (1 - far) ** 3;
     place = target().map((to, i) => from[i] + (to - from[i]) * eased);
     hand.style.transform = `translate(${place[0]}px, ${place[1]}px)`;
+    hand.classList.toggle("flip", place[0] > innerWidth - 110);      // the name stays on the screen
   });
   hides = setTimeout(() => hand.classList.remove("on"), 1600);
 }
@@ -331,6 +333,7 @@ function begin(on) {
 }
 function finish() {
   document.body.dataset.tour = "over";
+  document.querySelector("nav [data-tab=proof]").classList.add("done");
   $("hint").textContent = "Look around. Everything is as it was at the end of that day.";
   showBar();
   progress();
@@ -378,6 +381,7 @@ export async function openTour() {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { asleep = document.body.dataset.tour === "playing"; if (asleep) pause(true); } else if (asleep) pause(false);
   });
+  $("begin").prepend(icon("play"));
   $("begin").onclick = () => begin(true);
   $("begin-quietly").onclick = () => begin(false);
   app.ready = () => { $("begin").disabled = $("begin-quietly").disabled = false; };

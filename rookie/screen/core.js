@@ -83,8 +83,9 @@ export const minutes = (ms) => {
 
 export const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-export function toast(text) {
-  $("toast").textContent = text;
+export function toast(text) {                         // two spaces, and what follows is a command to type
+  const [words, command] = text.split("  ");
+  $("toast").replaceChildren(words.trim(), command ? el("code", "", command) : "");
   $("toast").hidden = false;
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => { $("toast").hidden = true; }, 8000);
