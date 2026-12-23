@@ -13,6 +13,9 @@ export function el(tag, cls, ...inside) {
   return node;
 }
 
+// Between a rule and its source: a wide space, which is gone when the source starts a new line.
+export const GAP = "\u2002";
+
 export function button(label, cls, press) {
   const node = el("button", cls, label);
   node.type = "button";

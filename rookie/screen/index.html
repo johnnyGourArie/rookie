@@ -121,7 +121,7 @@
             <div class="caller" id="caller"></div>
             <div id="talk" aria-live="polite"></div>
             <div id="approval" class="decide" role="alertdialog" aria-labelledby="approval-text" hidden>
-              <span class="tag">Rookie asks its trainer. The caller can't hear this.</span>
+              <span class="tag">You are the trainer</span>
               <p id="approval-text"></p>
               <p class="quiet small" id="approval-skill"></p>
               <div class="row"><button class="green" id="allow">Yes, do it</button><button id="deny">No</button></div>
@@ -148,7 +148,7 @@
                   <label>The call was about <select id="reason"></select></label>
                   <label class="tick"><input type="checkbox" id="handover"> It needed a person</label>
                 </div>
-                <label class="wide">Tell Rookie why<input id="note" dir="auto" placeholder="In your own words" autocomplete="off"></label>
+                <label class="wide">Tell Rookie why<textarea id="note" rows="2" dir="auto" placeholder="In your own words" enterkeyhint="done"></textarea></label>
                 <div class="row"><button class="yellow">Turn it into a test</button><button type="button" id="never-mind">Never mind</button></div>
               </form>
             </div>
@@ -199,7 +199,7 @@
             <div class="row">
               <button type="button" class="green" id="approve">Approve</button>
               <button id="reject">Say no</button>
-              <input id="why-not" dir="auto" aria-label="What is wrong with it" placeholder="If no: what is wrong with it?" autocomplete="off">
+              <textarea id="why-not" rows="1" dir="auto" aria-label="What is wrong with it" placeholder="If no: what is wrong with it?" enterkeyhint="done"></textarea>
             </div>
           </form>
         </div>

@@ -1,5 +1,5 @@
 // The Calls view: who is calling, the conversation, and everything behind it.
-import {$, all, app, button, el, focus, icon, minutes, toast} from "./core.js";
+import {$, GAP, all, app, button, el, focus, icon, minutes, toast} from "./core.js";
 import {bills, done, does, initials, month, origin, plural, reasonName, skillName, years} from "./words.js";
 
 let current = null;         // the call on the line: {phone, language, since, verified, said, model calls, seconds, cost}
@@ -180,7 +180,7 @@ function skillOpens(skill) {
   for (const rule of skill.rules) {
     const [from, words] = origin(rule.source), chip = el("span", "chip " + from, words);
     chip.title = rule.source;
-    rules.append(el("p", "rule " + from, rule.text + " ", chip));
+    rules.append(el("p", "rule " + from, rule.text, GAP, chip));
   }
   item.lastChild.append(rules);
   toTheEnd();
@@ -258,7 +258,7 @@ export function tick() {
 
 export function askTrainer(text, skill) {
   $("approval-text").textContent = `May I ${bills(text)}?`;
-  $("approval-skill").textContent = `It has not earned the right to do this alone yet (${skillName(skill).toLowerCase()}).`;
+  $("approval-skill").textContent = `The caller can't hear this. “${skillName(skill)}” is at “ask first”, so Rookie needs a yes.`;
   $("approval").hidden = false;
   $("speak").hidden = true;                          // the caller waits
   $("approval").scrollIntoView({block: "nearest"});

@@ -1,5 +1,5 @@
 // The Learn view: the handbook, the recorded calls, what Rookie found in them, and the questions it asks.
-import {$, all, app, button, close, el, icon, minutes, open, wait} from "./core.js";
+import {$, GAP, all, app, button, close, el, icon, minutes, open, wait} from "./core.js";
 import {call, origin, plural, reasonName, skillName} from "./words.js";
 
 /* ---------- the handbook and the calls ---------- */
@@ -178,7 +178,7 @@ export function showKnowledge() {
   $("source-key").replaceChildren(...known.map((from) => el("span", from, `${counts[from]} ${SOURCES[from]}`)));
   $("knowledge-title").textContent = `${plural(rules.length, "rule")} in ${plural(app.state.skills.length, "short file")}`;
   $("files").replaceChildren(...app.state.skills.map((skill) => el("section", "file", el("h3", "", skillName(skill.name)), el("p", "quiet small", skill.description),
-    ...skill.rules.map((rule) => { const [from, words] = origin(rule.source); return el("p", "rule " + from, rule.text + " ", el("span", "chip " + from, words)); }))));
+    ...skill.rules.map((rule) => { const [from, words] = origin(rule.source); return el("p", "rule " + from, rule.text, GAP, el("span", "chip " + from, words)); }))));
 }
 $("knows").onclick = () => open("knowledge");
 $("knowledge-close").onclick = () => close("knowledge");

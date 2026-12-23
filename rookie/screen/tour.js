@@ -272,7 +272,7 @@ async function jump(n) {
   asides = {}; counts = {}; waiting = {}; talk = clock = at = 0;
   lookAt(null);
   offer(null);
-  Object.assign(app, {called: false, approved: false, callAgain: false, failed: false, repairing: false, state: {}});
+  Object.assign(app, {called: false, approved: false, proved: false, callAgain: false, failed: false, repairing: false, state: {}});
   state = structuredClone(day.start);
   learn.reading(false);
   learn.between(false);
@@ -333,7 +333,8 @@ function begin(on) {
 }
 function finish() {
   document.body.dataset.tour = "over";
-  document.querySelector("nav [data-tab=proof]").classList.add("done");
+  app.proved = true;
+  app.feel(null);
   $("hint").textContent = "Look around. Everything is as it was at the end of that day.";
   showBar();
   progress();
@@ -372,7 +373,7 @@ export async function openTour() {
   for (const tab of all("nav button")) tab.addEventListener("click", () => pause(true));
   $("knows").addEventListener("click", (e) => { if (e.isTrusted) pause(true); });
   document.addEventListener("keydown", (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches("input, select, button, summary, a")) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches("input, select, textarea, button, summary, a")) return;
     if (e.key === " ") { e.preventDefault(); toggle.click(); }
     if (e.key === "ArrowRight" && chapter < CHAPTERS.length - 1) start(chapter + 1);
     if (e.key === "ArrowLeft") start(Math.max(0, chapter - (elapsed < 4 ? 1 : 0)));

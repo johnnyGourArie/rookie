@@ -45,7 +45,7 @@ function nextStep() {
 export function coach() {
   const [face, words, label, press] = nextStep(), busy = calls.onTheLine() || Boolean(S().busy);
   $("stage").dataset.mood = figure.mood = mood || face;
-  const done = {study: S().findings.length && S().answers.length >= S().chosen.length, call: app.called, repair: app.approved};
+  const done = {study: S().findings.length && S().answers.length >= S().chosen.length, call: app.called, repair: app.approved, proof: app.proved};
   for (const b of all("nav button")) b.classList.toggle("done", Boolean(done[b.dataset.tab]));
   if (app.touring) return;                           // there, the tour does the talking
   $("status").textContent = calls.onTheLine() ? "On the phone" : S().private ? "In training, on your own copy" : "In training";
@@ -102,6 +102,12 @@ $("mic").onclick = () => toggleMic($("mic"), false, calls.chosenLanguage());
 $("right").onclick = () => { $("review").hidden = true; feel(null); };
 $("wrong").onclick = calls.openMistakeForm;
 $("never-mind").onclick = () => { $("mistake-form").hidden = true; $("review-ask").hidden = false; };
+// Enter sends what the trainer wrote. For a new line there is Shift and Enter.
+for (const id of ["note", "why-not"]) $(id).addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  $(id).form.requestSubmit();
+});
 $("mistake-form").onsubmit = async (e) => {
   e.preventDefault();
   if (!await calls.report()) return;
@@ -158,7 +164,7 @@ $("theme").onclick = () => {
 // Escape closes what lies over the page. R makes Rookie call, M starts and stops the microphone.
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") document.querySelector(".overlay:not([hidden]) :is(#not-now, #q-close, #knowledge-close, #lacks-close)")?.click();
-  if (app.touring || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.("input, select")) return;
+  if (app.touring || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.("input, select, textarea")) return;
   // On a Hebrew keyboard the M key types another letter, so look at the key itself too.
   const pressed = (letter) => e.code === "Key" + letter || e.key.toUpperCase() === letter;
   if (pressed("R")) ring();

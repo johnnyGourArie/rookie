@@ -1,5 +1,5 @@
 // The Repair view: the mistake, every attempt to fix it with its tests, and the trainer's yes or no.
-import {$, app, button, el, icon, minutes} from "./core.js";
+import {$, GAP, app, button, el, icon, minutes} from "./core.js";
 import {sign} from "./sound.js";
 import {duration, origin, plainly, plural, problem, skillName, testName} from "./words.js";
 
@@ -44,7 +44,7 @@ export function forget() {
 function rule(line, kind) {
   const [, text, source] = line.match(/^- (.*?)(?: \[([^\]]*)\])?$/) || [null, line, ""];
   const [from, words] = origin(source || "");
-  return el("p", kind, el("span", "", text), source ? el("span", "chip " + from, words) : null);
+  return el("p", kind, el("span", "", text), ...(source ? [GAP, el("span", "chip " + from, words)] : []));
 }
 function started(number) {
   attempt?.removeAttribute("aria-busy");
@@ -184,7 +184,7 @@ function markdown(text) {
       block = el("div", line.includes("diff") ? "diff" : "transcript");
       if (last === "The call") {
         const heading = out.pop();
-        out.push(el("details", "", el("summary", "", heading.textContent), block));
+        out.push(el("details", "", el("summary", "", ...heading.childNodes), block));
       } else out.push(block);
     } else if (block) {
       const [, who, words] = line.match(/^(Caller|Rookie): (.*)$/) || [];
@@ -200,7 +200,7 @@ function markdown(text) {
     else if (line.trim()) {
       table = list = null;
       last = heading ? heading[1] : "";
-      out.push(heading ? el("h3", "", plain(heading[1] + heading[2])) : el("p", "", plain(line)));
+      out.push(heading ? el("h3", "", heading[1], heading[2] ? el("small", "", plain(heading[2])) : null) : el("p", "", plain(line)));
     }
   }
   for (const node of out) node.dir = "auto";
@@ -217,12 +217,12 @@ export function showWaiting(record, ending) {
       $("pr-body").replaceChildren(el("h2", "", "The change"), el("p", "quiet", "When a repair passes its tests, it waits here: what went wrong, which rules change, and the tests before and after. Nothing gets in without a yes."));
     return;
   }
-  const where = el("span", "where", record.branch ? `Branch ${record.branch}` : "In a private copy, without GitHub");
+  const where = el("span", "where", record.branch ? `Branch ${record.branch}` : "In your private copy");
   if (/^https:\/\/github\.com\//.test(record.url || "")) {
     const link = el("a", "", "Open it on GitHub");
     Object.assign(link, {id: "pr-link", href: record.url, target: "_blank", rel: "noopener"});
     where.replaceChildren(link);
   }
-  $("pr-head").replaceChildren(icon("branch"), el("div", "", el("h2", "", "A change to its own rules"), where), el("span", "state", "Waiting for a yes"));
+  $("pr-head").replaceChildren(icon("branch"), el("div", "", el("h2", "", "The change"), where), el("span", "state", "Waiting for a yes"));
   $("pr-body").replaceChildren(...markdown(record.text));
 }

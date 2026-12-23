@@ -1,5 +1,5 @@
 // Opens Rookie's page, lets a story click through it, and prints what the story saw as JSON.
-// `problems` lists what the browser complained about, and any step that was wider than the screen.
+// `problems` lists what the browser complained about, and any step wider than the screen or longer than the page.
 // tests/browser.py starts this:   node typed.js PORT [390x844] [FOLDER FOR PICTURES]
 const { chromium } = require('playwright');
 
@@ -47,8 +47,12 @@ module.exports = async (story, { mic = false, pretend = null, path = '/', ready 
     count: 0,
     async shot(name) {
       tools.count += 1;
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      const [wide, deep] = await page.evaluate(() => {
+        const page = document.documentElement, end = document.querySelector('.shell').getBoundingClientRect().bottom + scrollY;
+        return [page.scrollWidth - innerWidth, Math.floor(page.scrollHeight - Math.max(end, innerHeight))];
+      });
       if (wide > 0) problems.push(`${name}: ${wide} pixels wider than the screen`);
+      if (deep > 1) problems.push(`${name}: ${deep} empty pixels under the page`);
       if (!shots) return;
       await page.waitForTimeout(700);                           // things have moved into place
       await page.screenshot({ path: `${shots}/${String(tools.count).padStart(2, '0')}-${name}.png` });
