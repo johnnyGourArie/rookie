@@ -15,7 +15,7 @@ from .config import DAY_ONE_DIR, state_dir
 from .gate import Gate, Policy
 from .loop import GREETING, Call
 from .models import ModelError
-from .scenarios import SKILL_OF
+from .scenarios import SKILL_OF, Scenario, needs_teaching
 from .tools import Account
 from .trace import Trace
 
@@ -243,6 +243,19 @@ def update_levels(report: Report, ledger) -> list[str]:
 
 KNOWLEDGE = [("handbook", "Handbook only"), ("calls", "+ the recorded calls"),
              ("answers", "+ the trainer's answers")]
+
+
+def by_step(runs: dict) -> dict:
+    """The comparison in numbers, for the chart and the page. runs: {step: a report's to_dict()}."""
+    first = next(iter(runs.values()))
+    taught = {r["id"] for r in first["results"] if needs_teaching(Scenario(**r["scenario"]))}
+    stages = []
+    for name, label in KNOWLEDGE:
+        calls = [{"id": r["id"], "kind": r["kind"], "passed": r["passed"], "problems": r["problems"],
+                  "taught": r["id"] in taught} for r in runs[name]["results"]]
+        stages.append({"name": name, "label": label, "calls": calls, "passed": sum(c["passed"] for c in calls),
+                       "taught": sum(c["passed"] for c in calls if c["taught"])})
+    return {"model": first["model"], "total": len(first["results"]), "taught": len(taught), "stages": stages}
 
 
 def build_versions(folder: Path, findings: list, answers: list) -> dict:

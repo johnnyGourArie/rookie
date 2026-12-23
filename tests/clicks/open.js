@@ -1,12 +1,14 @@
 // Opens Rookie's page, lets a story click through it, and prints what the story saw as JSON.
-// Whatever the browser complained about is in `problems`. tests/browser.py starts this.
+// `problems` lists what the browser complained about, and any step that was wider than the screen.
+// tests/browser.py starts this:   node typed.js PORT [390x844] [FOLDER FOR PICTURES]
 const { chromium } = require('playwright');
 
 module.exports = async (story, { mic = false, pretend = null } = {}) => {
-  const [port, shots] = process.argv.slice(2);
+  const [port, size = '1280x860', shots] = process.argv.slice(2);
+  const [width, height] = size.split('x').map(Number);
   const browser = await chromium.launch({
     args: mic ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] : [] });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: shots ? 2 : 1 });
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: shots ? 2 : 1, hasTouch: width < 800 });
   page.setDefaultTimeout(20000);
   if (pretend) await page.addInitScript(pretend);               // runs in the page before its own code
   const problems = [];
@@ -22,6 +24,7 @@ module.exports = async (story, { mic = false, pretend = null } = {}) => {
     // The same for a long job. When it has ended, the page asks for the state again.
     async job(selector) { const done = answered('/state'); await page.click(selector); await done; },
     async say(line) {
+      await page.waitForSelector('#speak:not(.waiting)');       // Rookie has finished its answer
       await page.fill('#words', line);
       const done = answered('/say');
       await page.press('#words', 'Enter');
@@ -37,10 +40,18 @@ module.exports = async (story, { mic = false, pretend = null } = {}) => {
       await done;
       return question;
     },
+    lastWords: () => page.locator('.bubble.rookie:not(.thinking)').last().textContent(),
+    bubbles: () => page.$$eval('.bubble', (all) => all.map((b) => ({
+      who: b.classList[1], text: b.querySelector('p').textContent, english: b.querySelector('.english')?.textContent,
+      direction: getComputedStyle(b).direction }))),
     count: 0,
     async shot(name) {
       tools.count += 1;
-      if (shots) await page.screenshot({ path: `${shots}/${String(tools.count).padStart(2, '0')}-${name}.png` });
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (wide > 0) problems.push(`${name}: ${wide} pixels wider than the screen`);
+      if (!shots) return;
+      await page.waitForTimeout(700);                           // things have moved into place
+      await page.screenshot({ path: `${shots}/${String(tools.count).padStart(2, '0')}-${name}.png` });
     },
   };
   try {

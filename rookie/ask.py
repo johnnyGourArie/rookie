@@ -29,11 +29,16 @@ def habit_of(finding: dict) -> str | None:
                  if h["skill"] == finding["skill"] and h["verdict"] == "ask"), None)
 
 
+def broken_line(finding: dict) -> str:
+    """The handbook line that nobody could follow together with the habit, or nothing."""
+    breaks_one = finding["relation"] == "contradicts_handbook" and finding["handbook_rule"]
+    return handbook_lines()[finding["handbook_rule"]] if breaks_one else ""
+
+
 def question(finding: dict) -> str:
     """Put together here, from the handbook's own words, so that it cannot misquote them."""
-    habit = finding["habit"].rstrip(".")
-    if finding["relation"] == "contradicts_handbook" and finding["handbook_rule"]:
-        line = handbook_lines()[finding["handbook_rule"]]
+    habit, line = finding["habit"].rstrip("."), broken_line(finding)
+    if line:
         return f"The handbook says: {line} But in the calls, representatives do this: {habit}. Which one do I follow?"
     money = ", and it costs money" if finding["customer_pays_less"] else ""
     return f"In the calls, representatives do something the handbook doesn't ask for{money}: {habit}. Should I do it too?"

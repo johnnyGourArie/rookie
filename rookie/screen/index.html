@@ -1,897 +1,247 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-mode="live">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self'; img-src 'self'">
-<title>Rookie</title>
-<style>
-  :root { --bg:#f5f5f4; --card:#fff; --ink:#191919; --quiet:#666; --line:#e4e4e2;
-          --blue:#1b64be; --green:#0a7a1f; --red:#c22f30; --amber:#a35200; --violet:#5a3fd0; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#0e0e0e; --card:#1a1a1a; --ink:#efefef; --quiet:#a0a0a0; --line:#2e2e2e;
-            --blue:#6aabf1; --green:#4fc466; --red:#f07b7c; --amber:#f2a24a; --violet:#a999f5; }
-  }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  html, body { height:100%; }
-  body { margin:0; background:var(--bg); color:var(--ink); display:flex; flex-direction:column;
-         font:16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { display:flex; flex-wrap:wrap; gap:16px; align-items:center; padding:12px 24px;
-           border-bottom:1px solid var(--line); background:var(--card); }
-  header h1 { font-size:22px; margin:0; }
-  .quiet { color:var(--quiet); }
-  .small { font-size:13px; }
-  nav { display:flex; gap:4px; margin-left:12px; }
-  button, select, input { font:inherit; color:inherit; background:var(--card);
-    border:1px solid var(--line); border-radius:8px; padding:8px 14px; }
-  button { cursor:pointer; }
-  button:hover { border-color:var(--quiet); }
-  button:disabled { opacity:.4; cursor:default; }
-  button.main { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:600; }
-  @media (prefers-color-scheme: dark) { button.main { color:#0e0e0e; } }
-  button.live { background:var(--red); border-color:var(--red); color:#fff; }
-  nav button { border-color:transparent; }
-  nav button[aria-selected="true"] { border-color:var(--ink); font-weight:600; }
-  #clock { margin-left:auto; font-variant-numeric:tabular-nums; font-size:22px; }
-  .view { display:none; flex:1; min-height:0; overflow:auto; padding:16px 24px; }
-  .view.active { display:block; }
-  #call.active { display:flex; flex-direction:column; }
-  #call .columns { flex:1; min-height:0; align-items:stretch; grid-template-rows:minmax(0,1fr); }
-  #call .phone { display:flex; flex-direction:column; min-height:0; }
-  #call .stack { min-height:0; overflow:auto; }
-  #call .stack .card { flex:none; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
-  .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--quiet); margin:0 0 10px; }
-  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-  .columns { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:20px; align-items:start; }
-  .stack { display:flex; flex-direction:column; gap:16px; }
-  #talk { flex:1; min-height:0; overflow:auto; margin:12px 0; display:flex; flex-direction:column; gap:10px; }
-  @media (max-width: 900px) {
-    .columns { grid-template-columns:1fr; }
-    #call.active { display:block; }
-    #call .columns { grid-template-rows:none; }
-    #talk { min-height:240px; max-height:50vh; }
-  }
-  .bubble { max-width:85%; padding:10px 16px; border-radius:16px; font-size:19px; border:1px solid var(--line); }
-  .bubble.caller { align-self:flex-end; background:var(--blue); border-color:var(--blue); color:#fff; }
-  @media (prefers-color-scheme: dark) { .bubble.caller { color:#0e0e0e; } }
-  .bubble.rookie { align-self:flex-start; }
-  .bubble { flex:none; }
-  .english { font-size:16px; opacity:.85; margin-top:4px; }
-  .bubble.thinking { color:var(--quiet); letter-spacing:.2em; animation:breathe 1.2s infinite alternate; }
-  @keyframes breathe { from { opacity:.35; } to { opacity:1; } }
-  #words { flex:1; min-width:160px; }
-  #customer { flex:1; min-width:0; }
-  .skill { border-top:1px solid var(--line); padding:8px 0; }
-  .skill b { font-size:17px; }
-  .rule { display:flex; gap:8px; justify-content:space-between; align-items:baseline; margin-top:4px;
-          padding:2px 6px; border-radius:6px; }
-  .rule.learned { background:color-mix(in srgb, var(--amber) 16%, transparent); font-weight:600; }
-  .chip { flex:none; font-size:12px; border:1px solid currentColor; border-radius:99px; padding:1px 8px; white-space:nowrap; }
-  .from-handbook { color:var(--quiet); } .from-calls { color:var(--blue); }
-  .from-trainer { color:var(--amber); } .from-mistake { color:var(--red); }
-  #actions { list-style:none; margin:0; padding:0; max-height:26vh; overflow:auto; font:13px/1.6 ui-monospace, Menlo, monospace; }
-  #actions .ok { color:var(--green); font-weight:600; } #actions .no { color:var(--red); font-weight:600; }
-  #actions .quiet { color:var(--quiet); }
-  .levels { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px 12px; }
-  .levels label { display:flex; flex-direction:column; gap:2px; font-size:13px; }
-  .levels select { padding:2px 6px; font-size:13px; }
-  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; padding:24px; z-index:2; }
-  .dialog { background:var(--card); border-radius:18px; padding:32px; width:min(680px, 100%); text-align:center; }
-  .dialog p.big { font-size:26px; line-height:1.35; }
-  .dialog .row { justify-content:center; }
-  .pulse { width:120px; height:120px; border-radius:50%; background:var(--green); margin:8px auto 24px; animation:pulse 1.2s infinite; }
-  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(20,160,60,.55); } 100% { box-shadow:0 0 0 46px rgba(20,160,60,0); } }
-  @media (prefers-reduced-motion: reduce) { .pulse, .bubble.thinking { animation:none; } }
-  #q-form { margin-top:12px; }
-  a { color:var(--blue); }
-  #grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(58px, 1fr)); gap:6px; margin:14px 0; }
-  #grid button { padding:10px 0; font-size:13px; font-variant-numeric:tabular-nums;
-                 transition:background-color .3s, color .3s; }
-  #grid button.copy { background:var(--green); color:var(--card); border-color:var(--green); }
-  #grid button.dont_copy { background:var(--red); color:var(--card); border-color:var(--red); }
-  #grid button.ask { background:var(--amber); color:var(--card); border-color:var(--amber); }
-  .three { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:16px; }
-  @media (max-width: 900px) { .three { grid-template-columns:1fr; } }
-  .finding { border-top:1px solid var(--line); padding:10px 0; cursor:pointer; }
-  .finding.picked b::after { content:" · question for you"; color:var(--amber); font-weight:600; }
-  h3.copy { color:var(--green); } h3.dont_copy { color:var(--red); } h3.ask { color:var(--amber); }
-  pre { white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.55 ui-monospace, Menlo, monospace; margin:0; }
-  #squares { display:flex; flex-wrap:wrap; gap:5px; margin:14px 0 6px; }
-  #squares i, .key i { width:15px; height:15px; border-radius:3px; background:var(--line); }
-  i.ok, i.fixed { background:var(--green) !important; } i.no { background:var(--red) !important; }
-  i.fixed { outline:2px solid var(--ink); outline-offset:1px; }
-  i.wait, i.same { background:transparent !important; border:2px solid var(--quiet); }
-  .key { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:13px; }
-  .key span { display:flex; align-items:center; gap:6px; }
-  .minus { color:var(--red); } .plus { color:var(--green); }
-  #pr-body h3 { font-size:15px; margin:18px 0 6px; }
-  #pr-body p, #pr-body ul { margin:6px 0; }
-  #pr-body pre { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
-  #pr-body table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
-  #pr-body th, #pr-body td { border-bottom:1px solid var(--line); padding:4px 18px 4px 0; text-align:left; }
-  #big-clock { font-size:56px; font-weight:600; font-variant-numeric:tabular-nums; }
-  #proof { text-align:center; }
-  #chart { width:min(960px, 100%); height:auto; margin-top:12px; }
-  #hint { margin:0; padding:10px 24px; border-bottom:1px solid var(--line); font-weight:600; }
-  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); max-width:min(720px, 92vw);
-           background:var(--ink); color:var(--card); padding:12px 18px; border-radius:10px; z-index:3; white-space:pre-wrap; }
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Rookie, an AI phone agent on its first day</title>
+<meta name="description" content="An AI phone agent built from scratch. It learns the job from recorded calls, asks its trainer what it can't decide, and repairs its own rules.">
+<meta name="theme-color" content="#2457F5">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/rubik-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+<script type="module" src="app.js"></script>
 </head>
 <body>
-<header>
-  <h1>Rookie</h1>
-  <span class="quiet small">first days at Hoopoe Telecom, a made-up company</span>
-  <nav>
-    <button data-tab="call" aria-selected="true">Call</button>
-    <button data-tab="study">Study</button>
-    <button data-tab="repair">Repair</button>
-    <button data-tab="proof">Proof</button>
+<a class="skip" href="#main">Skip to the page</a>
+
+<header class="top">
+  <a class="brand" href="./" aria-label="Rookie, start page"><img src="icon.svg" alt="" width="38" height="38"><b>Rookie</b></a>
+  <nav aria-label="Rookie's first days">
+    <button data-tab="study"><i>1</i>Learn</button>
+    <button data-tab="call"><i>2</i>Calls</button>
+    <button data-tab="repair"><i>3</i>Repair</button>
+    <button data-tab="proof"><i>4</i>Proof</button>
   </nav>
-  <span id="model" class="quiet small"></span>
-  <span id="clock"></span>
+  <div class="tools">
+    <span id="model" class="model"></span>
+    <button class="round" id="sound" aria-pressed="true" aria-label="Sound" title="Sound"></button>
+    <button class="round" id="theme" aria-label="Light or dark" title="Light or dark"></button>
+  </div>
 </header>
 
-<p id="hint" hidden></p>
+<div class="shell">
+  <aside id="stage" aria-label="Rookie">
+    <p id="status"></p>
+    <button id="knows" aria-haspopup="dialog" hidden>
+      <span id="rule-count"></span>
+      <span class="sources" id="sources"></span>
+      <small id="source-key"></small>
+    </button>
+    <div class="says">
+      <p id="hint" aria-live="polite"></p>
+      <button id="next" class="yellow" hidden></button>
+    </div>
+    <div class="figure"><div class="waves" aria-hidden="true"><i></i><i></i><i></i></div><div id="figure"></div></div>
+  </aside>
 
-<section class="view active" id="call">
-  <div class="columns">
-    <div class="card phone">
-      <div class="row">
-        <select id="customer" aria-label="Who is calling"></select>
-        <select id="language" aria-label="Language of the call">
-          <option value="en">English</option><option value="he">עברית</option>
-        </select>
-        <button class="main" id="start">Call Rookie</button>
-        <button id="hangup">Hang up</button>
-      </div>
-      <p class="quiet small" id="caller-info"></p>
-      <div id="talk" aria-live="polite"></div>
-      <form class="row" id="type">
-        <button type="button" id="mic">Speak</button>
-        <input id="words" dir="auto" placeholder="Or type what the caller says" autocomplete="off">
-        <button>Send</button>
-      </form>
-      <div id="review" hidden>
-        <hr>
-        <div class="row" id="review-ask">
-          <b>Did Rookie get that right?</b>
-          <button id="right">Yes</button><button id="wrong">No</button>
+  <main id="main" tabindex="-1">
+
+    <!-- 1. The handbook and the recorded calls -->
+    <section class="view" id="study">
+      <div class="title">
+        <div>
+          <h1>Sixty recorded calls and a handbook</h1>
+          <p>The handbook says how the job should be done. The calls show how it is really done. Rookie reads both and sorts what it finds.</p>
         </div>
-        <form id="mistake-form" hidden>
-          <p>Which account changes should this call have made?</p>
-          <div id="choices" class="row"></div>
-          <p class="row">
-            <label>Call reason <select id="reason"></select></label>
-            <label><input type="checkbox" id="handover"> it needed a person</label>
-          </p>
-          <p class="row"><input id="note" dir="auto" style="flex:1" placeholder="Anything Rookie should know?">
-          <button class="main">Record the mistake</button></p>
-        </form>
+        <div class="row">
+          <button id="commit" hidden>Commit what it learned</button>
+          <button id="run-study" hidden>Study them again</button>
+        </div>
       </div>
-    </div>
-    <div class="stack">
-      <div class="card"><h2>What it opened, and where each rule came from</h2><div id="skills"></div></div>
-      <div class="card"><h2>What it did</h2><ol id="actions"></ol><div class="quiet small" id="usage"></div></div>
-      <div class="card"><h2>What each skill may do</h2><div class="levels" id="levels"></div></div>
-    </div>
-  </div>
-</section>
-
-<section class="view" id="study">
-  <div class="row">
-    <button class="main" id="run-study">Study the calls</button>
-    <button id="call-me">Have Rookie call me</button>
-    <button id="commit">Commit what Rookie learned</button>
-    <span class="quiet" id="score"></span>
-  </div>
-  <div id="grid"></div>
-  <div class="card" id="transcript" hidden></div>
-  <div class="three">
-    <div class="card"><h3 class="copy">Copy</h3><div id="found-copy"></div></div>
-    <div class="card"><h3 class="dont_copy">Don't copy</h3><div id="found-dont_copy"></div></div>
-    <div class="card"><h3 class="ask">Ask a person</h3><div id="found-ask"></div></div>
-  </div>
-  <div class="card" style="margin-top:16px"><h2>Your answers</h2><div id="answers"></div></div>
-</section>
-
-<section class="view" id="repair">
-  <div class="columns">
-    <div class="card">
-      <div id="big-clock">0:00</div>
-      <div class="quiet">since the mistake was recorded</div>
-      <ul id="problems"></ul>
-      <p class="row">
-        <button class="main" id="run-fix">Fix it</button>
-        <label id="pr-choice"><input type="checkbox" id="open-pr"> open a pull request on GitHub</label>
-      </p>
-      <div id="steps"></div>
-      <pre id="diff"></pre>
-      <div id="squares"></div>
-      <div class="key quiet" id="key" hidden>
-        <span><i class="ok"></i>passed</span><span><i class="fixed"></i>fixed by this change</span>
-        <span><i class="same"></i>failed before too</span><span><i class="no"></i>broken by this change</span>
+      <div class="stats" id="score" hidden></div>
+      <div class="columns learn">
+        <div class="stack">
+          <div class="switch" id="sides" role="radiogroup" aria-label="Show" hidden>
+            <label><input type="radio" name="side" value="found" checked><span>What it found</span></label>
+            <label><input type="radio" name="side" value="handbook"><span>The handbook</span></label>
+          </div>
+          <div id="findings" class="stack" hidden>
+            <section class="found copy"><h2>It copies this</h2><p>Harmless, and nobody has to pay for it.</p><div id="found-copy"></div></section>
+            <section class="found dont_copy"><h2>It refuses to copy this</h2><p>Common in the calls, and dangerous.</p><div id="found-dont_copy"></div></section>
+            <section class="found ask"><h2>A person has to decide</h2><p>Against the handbook, or it costs money.</p><div id="found-ask"></div></section>
+          </div>
+          <section class="card" id="handbook"></section>
+        </div>
+        <div class="card stay">
+          <h2>The recorded calls</h2>
+          <div id="grid"></div>
+          <p class="key" id="grid-key">Press a call to read it.</p>
+          <div id="transcript" aria-live="polite"></div>
+        </div>
       </div>
-      <div id="verdict"></div>
-      <p id="again" class="row" hidden></p>
-    </div>
-    <div class="card">
-      <h2>Waiting for your answer</h2>
-      <form class="row" id="answer-fix">
-        <button type="button" class="main" id="approve">Approve</button>
-        <input id="why-not" dir="auto" style="flex:1; min-width:120px" placeholder="Or say why not" autocomplete="off">
-        <button id="reject">Reject</button>
-      </form>
-      <p><a id="pr-link" class="small" target="_blank" rel="noopener"></a></p>
-      <div id="pr-body"></div>
-    </div>
-  </div>
-</section>
+    </section>
 
-<section class="view" id="proof">
-  <img id="chart" alt="Test calls passed with only the handbook, with the recorded calls, and with the trainer's answers">
-  <p class="quiet" id="no-chart">No chart yet. Run: python -m rookie drill --compare</p>
-</section>
+    <!-- 2. A call, and everything behind it -->
+    <section class="view" id="call">
+      <div class="columns">
+        <div class="card phone">
+          <form id="chooser">
+            <h1>Who is calling?</h1>
+            <p>Play one of these customers. Rookie sees nothing about you until you prove who you are.</p>
+            <div id="customers" role="radiogroup" aria-label="Who is calling"></div>
+            <div class="row dial">
+              <div class="switch" role="radiogroup" aria-label="Language of the call">
+                <label><input type="radio" name="language" value="en" checked><span>English</span></label>
+                <label><input type="radio" name="language" value="he"><span lang="he">עברית</span></label>
+              </div>
+              <button class="green" id="start"></button>
+            </div>
+          </form>
+          <div id="line" hidden>
+            <div class="caller" id="caller"></div>
+            <div id="talk" aria-live="polite"></div>
+            <div id="approval" class="decide" role="alertdialog" aria-labelledby="approval-text" hidden>
+              <span class="tag">Rookie asks its trainer. The caller can't hear this.</span>
+              <p id="approval-text"></p>
+              <p class="quiet small" id="approval-skill"></p>
+              <div class="row"><button class="green" id="allow">Yes, do it</button><button id="deny">No</button></div>
+            </div>
+            <div id="speak">
+              <div id="ideas"></div>
+              <form class="row" id="type">
+                <button type="button" class="round mic" id="mic" aria-label="Speak"></button>
+                <input id="words" dir="auto" aria-label="What the caller says" placeholder="Say something as the caller" autocomplete="off" enterkeyhint="send">
+                <button class="round blue" aria-label="Send"></button>
+              </form>
+            </div>
+            <div id="review" class="decide" hidden>
+              <div id="review-ask">
+                <span class="tag">You are the trainer</span>
+                <p>Did Rookie get that right?</p>
+                <div class="row"><button id="right">Yes</button><button id="wrong">No, it made a mistake</button></div>
+              </div>
+              <form id="mistake-form" hidden>
+                <span class="tag">You are the trainer</span>
+                <p>What should have changed on the account?</p>
+                <div id="choices"></div>
+                <div class="row fields">
+                  <label>The call was about <select id="reason"></select></label>
+                  <label class="tick"><input type="checkbox" id="handover"> It needed a person</label>
+                </div>
+                <label class="wide">Tell Rookie why<input id="note" dir="auto" placeholder="In your own words" autocomplete="off"></label>
+                <div class="row"><button class="yellow">Turn it into a test</button><button type="button" id="never-mind">Never mind</button></div>
+              </form>
+            </div>
+          </div>
+        </div>
 
-<div class="overlay" id="ringing" hidden>
-  <div class="dialog">
-    <div class="pulse"></div>
-    <p class="big">Rookie is calling you</p>
+        <div class="behind">
+          <div class="card" id="account"></div>
+          <div class="card" id="timeline">
+            <h2>Behind the call</h2>
+            <ol id="actions"></ol>
+            <p class="quiet small" id="usage"></p>
+            <details id="raw"><summary>The log, as the program writes it</summary><pre id="log"></pre></details>
+          </div>
+          <details class="card" id="trust">
+            <summary>What it may do on its own</summary>
+            <p class="quiet small">Every action belongs to a skill, and every skill has a level. Plain code checks it, so nothing the model says can change the answer. 35 clean test calls in a row earn “alone”. One serious mistake takes a level away.</p>
+            <div id="levels"></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. A mistake, and what Rookie does about it -->
+    <section class="view" id="repair">
+      <div class="title">
+        <div>
+          <h1>It repairs its own rules</h1>
+          <p>A failed call becomes a test. Rookie changes one skill, and has to pass that call and every other test the change can touch. It can't edit the tests, or what it is allowed to do.</p>
+        </div>
+        <div class="row">
+          <label class="tick" id="pr-choice"><input type="checkbox" id="open-pr"> Open a pull request</label>
+          <button id="run-fix">Repair it</button>
+        </div>
+      </div>
+      <div class="columns">
+        <div class="stack">
+          <div class="card mistake" id="mistake"></div>
+          <div id="attempts"></div>
+          <div id="verdict" aria-live="polite"></div>
+          <div id="again" class="card row" hidden></div>
+        </div>
+        <div class="card pull">
+          <div id="pr-head"></div>
+          <div id="pr-body"></div>
+          <form id="answer-fix" class="decide">
+            <span class="tag">Only its trainer can let this in</span>
+            <div class="row">
+              <button type="button" class="green" id="approve">Approve</button>
+              <button id="reject">Say no</button>
+              <input id="why-not" dir="auto" aria-label="What is wrong with it" placeholder="If no: what is wrong with it?" autocomplete="off">
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. The numbers -->
+    <section class="view" id="proof">
+      <div class="title">
+        <div>
+          <h1>Does it really get better?</h1>
+          <p>The same calls three times: with only the handbook, after the recorded calls, and after its trainer's answers. They are graded by what happened to the account, not by how nice the answer sounded.</p>
+        </div>
+      </div>
+      <div id="chart"></div>
+    </section>
+  </main>
+</div>
+
+<div class="overlay" id="ringing" role="dialog" aria-modal="true" aria-labelledby="ring-title" hidden>
+  <div class="dialog ring">
+    <div class="face" id="ring-face"></div>
+    <h2 id="ring-title">Rookie is calling you</h2>
+    <p id="ring-why">Something in the calls doesn't add up.</p>
     <div class="row">
-      <button class="main" id="pick-up">Answer</button>
-      <button id="not-now">Not now</button>
+      <button class="red" id="not-now"></button>
+      <button class="green" id="pick-up"></button>
     </div>
   </div>
 </div>
 
-<div class="overlay" id="interview" hidden>
-  <div class="dialog">
-    <div class="quiet" id="q-number"></div>
-    <p class="big" id="q-text" dir="auto"></p>
-    <div class="row">
-      <button data-choice="calls">Do what the reps do</button>
-      <button data-choice="handbook">Follow the handbook</button>
-      <button id="q-mic">Speak</button>
+<div class="overlay" id="interview" role="dialog" aria-modal="true" aria-labelledby="q-number" hidden>
+  <div class="dialog ask">
+    <div class="asker">
+      <div class="face" id="ask-face"></div>
+      <div><span class="tag" id="q-number"></span><p id="q-text" aria-live="polite"></p></div>
+      <button id="q-close" class="round" aria-label="Hang up" title="Hang up"></button>
+    </div>
+    <div class="sides" id="q-sides">
+      <div class="side"><h3>The handbook says</h3><p id="q-handbook"></p><button data-choice="handbook">Follow the handbook</button></div>
+      <div class="side"><h3>In the calls</h3><p id="q-calls"></p><p class="quiet small" id="q-where"></p><button data-choice="calls">Do what they do</button></div>
     </div>
     <form class="row" id="q-form">
-      <input id="q-words" dir="auto" style="flex:1" placeholder="Or give your own rule" autocomplete="off">
-      <button>Send</button>
+      <button type="button" class="round mic" id="q-mic" aria-label="Speak"></button>
+      <input id="q-words" dir="auto" aria-label="Your own rule" placeholder="Or give your own rule" autocomplete="off" enterkeyhint="send">
+      <button class="round blue" aria-label="Send"></button>
     </form>
-    <p><button id="q-close" class="small">Hang up</button></p>
   </div>
 </div>
 
-<div class="overlay" id="approval" hidden>
-  <div class="dialog">
-    <p class="big" id="approval-text"></p>
-    <p class="quiet" id="approval-skill"></p>
-    <div class="row"><button class="main" id="allow">Yes, do it</button><button id="deny">No</button></div>
+<div class="overlay" id="knowledge" role="dialog" aria-modal="true" aria-labelledby="knowledge-title" hidden>
+  <div class="dialog files">
+    <div class="asker">
+      <div><h2 id="knowledge-title"></h2><p class="quiet">Rookie keeps what it knows in short files, and on a call it opens only the one it needs. Every rule says where it comes from.</p></div>
+      <button id="knowledge-close" class="round" aria-label="Close" title="Close"></button>
+    </div>
+    <div id="files"></div>
   </div>
 </div>
 
 <div id="toast" role="alert" hidden></div>
-
-<script>
-"use strict";
-const $ = (id) => document.getElementById(id);
-// Everything shown comes through textContent, so nothing a model says can become markup.
-function el(tag, cls, text) {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-let S = {}, recorder = null, ringer = null, audio = null, approvalId = null;
-let studyStarted = null, studyStep = "", callStarted = null, mistakeAt = null, approvedAt = null, lastReason = null, used = null;
-
-function toast(text) {
-  $("toast").textContent = text;
-  $("toast").hidden = false;
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { $("toast").hidden = true; }, 8000);
-}
-
-const finish = {};                                  // long jobs: what to do when they end
-async function send(path, body, type) {
-  const ended = new Promise((resolve) => { finish[path] = resolve; });
-  try {
-    const response = await fetch(path, {method: "POST", headers: {"Content-Type": type || "application/json"},
-                                        body: type ? body : JSON.stringify(body || {})});
-    const data = await response.json();
-    if (data.started) return await ended;
-    if (data.error) toast(data.error);
-    delete finish[path];
-    return data;
-  } catch (error) {
-    toast(String(error));
-    delete finish[path];
-    return {error: String(error)};
-  }
-}
-function jobEnded(path, answer) {
-  if (answer.error) toast(answer.error);
-  const next = finish[path] || refresh;
-  delete finish[path];
-  next(answer);
-}
-
-function show(tab) {
-  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === tab));
-  document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === tab));
-  if (tab === "proof") showChart();
-}
-
-/* ---------- sound ---------- */
-// With no speech keys the browser speaks and listens itself, if it can: Chrome, Edge and Safari do.
-const Ears = window.SpeechRecognition || window.webkitSpeechRecognition;
-window.speechSynthesis?.getVoices();              // some browsers load their voices only when asked
-function browserVoice(text) {
-  if (!text || S.voices?.length || !window.speechSynthesis) return null;
-  const language = /[\u0590-\u05ff]/.test(text) ? /^(he|iw)/i : /^en/i;
-  return speechSynthesis.getVoices().find((v) => language.test(v.lang)) || null;
-}
-
-const sounds = [];
-function play(url, text) {
-  const voice = browserVoice(text);
-  if (recorder || !(url || voice)) return;        // never talk over the person speaking
-  sounds.push({url, text, voice});
-  if (!audio) playNext();
-}
-function playNext() {
-  const next = sounds.shift();
-  if (!next) { audio = null; return; }
-  const mine = audio = next.url ? new Audio(next.url) : new SpeechSynthesisUtterance(next.text);
-  const ended = () => { if (audio === mine) playNext(); };
-  mine.onended = mine.onend = mine.onerror = ended;
-  if (next.url) { mine.play().catch(ended); return; }
-  mine.voice = next.voice;
-  mine.lang = next.voice.lang;
-  mine.pause = () => speechSynthesis.cancel();
-  speechSynthesis.speak(mine);
-}
-function hush() {
-  sounds.length = 0;
-  const playing = audio;
-  audio = null;
-  if (playing) playing.pause();
-}
-
-let openingMic = false;
-async function toggleMic(button, query) {
-  if (openingMic) return;
-  if (recorder) { recorder.stop(); return; }
-  if (!S.ears.length) { listen(button, query); return; }
-  let stream;
-  openingMic = true;
-  try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); }
-  catch (error) { toast("No microphone: " + error.message); return; }
-  finally { openingMic = false; }
-  hush();
-  const chunks = [];
-  recorder = new MediaRecorder(stream);
-  recorder.ondataavailable = (e) => chunks.push(e.data);
-  recorder.onstop = () => {
-    const type = (recorder.mimeType || "audio/webm").split(";")[0];
-    recorder = null;
-    stream.getTracks().forEach((t) => t.stop());
-    button.classList.remove("live");
-    button.textContent = "Speak";
-    send("/audio" + query, new Blob(chunks, {type}), type).then(() => thinking(false));
-  };
-  recorder.start();
-  button.classList.add("live");
-  button.textContent = "Stop";
-}
-
-function listen(button, query) {                   // no speech key: the browser writes down what it hears
-  if (!Ears) { toast("This browser cannot listen. Type, or use Chrome, Edge or Safari."); return; }
-  hush();
-  const words = [];
-  recorder = new Ears();
-  recorder.lang = $("language").value === "he" ? "he-IL" : "en-US";
-  recorder.continuous = true;
-  recorder.onresult = (e) => {
-    for (const heard of [...e.results].slice(e.resultIndex)) if (heard.isFinal) words.push(heard[0].transcript.trim());
-  };
-  recorder.onerror = (e) => { if (e.error !== "no-speech") toast("The browser could not listen: " + e.error); };
-  recorder.onend = () => {
-    recorder = null;
-    button.classList.remove("live");
-    button.textContent = "Speak";
-    const text = words.join(" ");
-    if (!text) return;
-    if (query) send("/answer", {choice: "own", text});
-    else send("/say", {text}).then(() => thinking(false));
-  };
-  recorder.start();
-  button.classList.add("live");
-  button.textContent = "Stop";
-}
-
-let tones;
-function ring() {
-  tones = tones || new AudioContext();
-  tones.resume();
-  const burst = () => [440, 480].forEach((hz) => {
-    const osc = tones.createOscillator(), gain = tones.createGain();
-    osc.frequency.value = hz;
-    gain.gain.value = 0.08;
-    osc.connect(gain).connect(tones.destination);
-    osc.start();
-    osc.stop(tones.currentTime + 1.5);
-  });
-  clearInterval(ringer);
-  burst();
-  let times = 10;                                  // half a minute, then it gives up
-  ringer = setInterval(() => (--times ? burst() : stopRinging()), 3000);
-  $("ringing").hidden = false;
-}
-function stopRinging() {
-  clearInterval(ringer);
-  $("ringing").hidden = true;
-}
-
-/* ---------- the call ---------- */
-function thinking(on) {
-  const dots = $("talk").querySelector(".thinking");
-  if (dots) dots.remove();
-  if (on) bubble("rookie thinking", "...");
-}
-function bubble(who, text) {
-  const node = el("div", "bubble " + who, text);
-  node.dir = "auto";
-  $("talk").append(node);
-  node.scrollIntoView({block: "nearest"});
-}
-function subtitle(line, text) {
-  for (const node of $("talk").children) {
-    if (node.firstChild.data !== line || node.lastChild !== node.firstChild) continue;
-    const english = el("div", "english", text);
-    english.dir = "ltr";
-    node.append(english);
-  }
-  $("talk").lastChild?.scrollIntoView({block: "nearest"});      // it may be an older line that grew
-}
-function action(text, cls) {
-  const item = el("li", cls, text);
-  item.dir = "auto";
-  $("actions").append(item);
-  item.scrollIntoView({block: "nearest"});
-}
-function sourceClass(source) {
-  if (source.includes("trainer")) return "from-trainer";
-  if (source.startsWith("mistake")) return "from-mistake";
-  if (source.startsWith("calls")) return "from-calls";
-  return "from-handbook";
-}
-function skillCard(skill) {
-  const card = el("div", "skill");
-  card.append(el("b", "", skill.name));
-  for (const rule of skill.rules) {
-    const from = sourceClass(rule.source);
-    const line = el("div", from === "from-trainer" || from === "from-mistake" ? "rule learned" : "rule");
-    line.append(el("span", "", rule.text), el("span", "chip " + from, rule.source));
-    card.append(line);
-  }
-  $("skills").append(card);
-  card.scrollIntoView({block: "nearest"});
-}
-const short = (text) => text.length > 110 ? text.slice(0, 107) + "..." : text;
-function summary(name, result) {
-  if (result.error || result.blocked) return result.error || "blocked: " + result.blocked;
-  if (result.done) return result.note || "done";
-  if (name === "verify_identity") return !result.verified ? "not verified" : "identity verified: "
-    + `${result.account.name}, customer for ${result.account.years_as_customer} years, bills `
-    + result.bills.map((b) => `₪${b.total_ils}`).join(", ");
-  return short(JSON.stringify(result));
-}
-
-function onTrace(ev) {
-  if (ev.kind === "call_start") {
-    for (const id of ["talk", "skills", "actions", "usage"]) $(id).replaceChildren();
-    used = {calls: 0, seconds: 0, cost: 0};
-    $("review").hidden = true;
-    callStarted = Date.now();
-    lastReason = null;
-  }
-  if (["caller", "rookie", "call_end"].includes(ev.kind)) thinking(false);
-  if (ev.kind === "caller") { bubble("caller", ev.text); thinking(true); }
-  if (ev.kind === "rookie") { bubble("rookie", ev.text); play(null, ev.text); }
-  if (ev.kind === "tool") thinking(true);         // it spoke, and is still working
-  if (ev.kind === "skill") skillCard(ev);
-  if (ev.kind === "tool" && ev.name !== "open_skill") action(ev.name + " " + JSON.stringify(ev.args), "");
-  if (ev.kind === "gate") action("permission: " + ev.skill + " is at '" + ev.level.replace("_", " ") + "', "
-                                 + (ev.allowed ? "allowed" : "blocked"), ev.allowed ? "ok" : "no");
-  if (ev.kind === "result" && ev.name !== "open_skill")
-    action("  " + summary(ev.name, ev.result), ev.result.error || ev.result.blocked ? "no" : "quiet");
-  if (ev.kind === "model" && used) {
-    used.calls += 1;
-    used.seconds += ev.seconds;
-    used.cost = used.cost === null || ev.cost_usd === null ? null : used.cost + ev.cost_usd;
-    $("usage").textContent = `${used.calls} model calls, ${used.seconds.toFixed(1)}s`
-      + (used.cost === null ? "" : `, $${used.cost.toFixed(3)}`);
-  }
-  if (ev.kind === "reminded") action("reminded: read the skill for this before you answer", "quiet");
-  if (ev.kind === "held_back") action("held back: it was about to " + ev.why, "no");
-  if (ev.kind === "cut") action("left out: " + ev.left_out.trim(), "no");
-  if (ev.kind === "hung_up") action("the caller hung up, and the call reason is still missing", "quiet");
-  if (ev.kind === "handover") action("handed to a person: " + ev.why, "no");
-  if (ev.kind === "error") action("error: " + ev.error, "no");
-  if (ev.kind === "call_end") {
-    callStarted = null;
-    lastReason = ev.reason;
-    $("review").hidden = false;
-    $("review-ask").hidden = false;
-    $("mistake-form").hidden = true;
-  }
-}
-
-function showLevels(levels) {
-  $("levels").replaceChildren();
-  for (const [skill, level] of Object.entries(levels)) {
-    const select = el("select");
-    for (const name of S.level_names) select.append(new Option(name.replace("_", " "), name, false, name === level));
-    select.onchange = () => send("/level", {skill, level: select.value}).then(refresh);
-    const label = el("label");
-    label.append(el("span", "", skill), select);
-    $("levels").append(label);
-  }
-}
-
-function callerInfo() {
-  const c = S.customers.find((c) => c.phone === $("customer").value);
-  $("caller-info").textContent = c ? `You are ${c.name}. Your ID ends ${c.id_last4}. Your ${c.news}.` : "";
-}
-
-/* ---------- study and questions ---------- */
-function showCalls() {
-  $("grid").replaceChildren();
-  for (const call of S.calls) {
-    const chip = el("button", "", call.id);
-    chip.id = "call-" + call.id;
-    chip.title = call.title;
-    chip.onclick = () => {
-      $("transcript").hidden = false;
-      $("transcript").replaceChildren(el("b", "", call.title), el("pre", "", call.lines.join("\n")));
-    };
-    $("grid").append(chip);
-  }
-}
-function light(finding) {
-  for (const chip of $("grid").children) chip.className = "";
-  for (const id of finding.calls) { const chip = $("call-" + id); if (chip) chip.className = finding.verdict; }
-}
-function showFindings(findings, score, chosen, slowly) {
-  for (const v of ["copy", "dont_copy", "ask"]) $("found-" + v).replaceChildren();
-  $("score").textContent = score ? `Found ${score.found} of ${score.total} planted habits, copied ${score.copied_bad_habits} bad ones.` : "";
-  findings.forEach((f, i) => {
-    const add = () => {
-      const node = el("div", "finding" + (chosen.includes(f.title) ? " picked" : ""));
-      node.append(el("b", "", f.title), el("div", "", f.rule),
-                  el("div", "quiet small", `${f.calls.length} calls`));
-      node.title = f.evidence;
-      node.onclick = () => light(f);
-      $("found-" + f.verdict).append(node);
-      if (slowly) light(f);
-    };
-    if (slowly) setTimeout(add, 900 * i); else add();
-  });
-}
-function answerLine(a) {
-  const what = {calls: "do what the reps do", handbook: "follow the handbook", new_rule: a.rule}[a.decision];
-  return `${a.question}\n    You: ${a.said}  (${what})`;
-}
-function showQuestion(q) {
-  stopRinging();
-  $("interview").hidden = false;
-  $("q-number").textContent = `Question ${q.number} of ${q.total}`;
-  $("q-text").textContent = q.text;
-  $("q-words").value = "";
-  play(q.sound, q.text);
-}
-
-/* ---------- repair ---------- */
-const squares = new Map();
-let attempt = $("steps");                          // the lines of the attempt that is running
-function step(text, cls) {
-  const line = el("div", cls, text);
-  attempt.append(line);
-  return line;
-}
-function square(id) {
-  if (!squares.has(id)) {
-    const node = el("i");
-    node.title = id;
-    squares.set(id, node);
-    $("squares").append(node);
-  }
-  return squares.get(id);
-}
-function clearRepair() {
-  for (const id of ["steps", "diff", "squares", "verdict"]) $(id).replaceChildren();
-  $("key").hidden = $("again").hidden = true;
-  squares.clear();
-}
-// A serious mistake lowers a skill's level. After the fix, only the trainer can raise it again.
-function offerTrust(skill, level) {
-  if (!["watch", "suggest"].includes(level)) return;
-  const yes = el("button", "", "Let it ask me first again");
-  yes.onclick = () => send("/level", {skill, level: "ask_first"}).then(() => { $("again").hidden = true; refresh(); });
-  $("again").replaceChildren(el("span", "", `${skill} is at '${level}', so Rookie cannot act on it.`), yes);
-  $("again").hidden = false;
-}
-function onFix(e) {
-  const verdict = (text, cls) => $("verdict").append(el("div", cls, text));
-  if (e.step === "thinking") {
-    $("steps").append(attempt = el("div"));
-    step(`Attempt ${e.attempt}: reading the failed call...`);
-  }
-  if (e.step === "proposal") {                     // until then the last attempt's squares stay
-    $("squares").replaceChildren();
-    squares.clear();
-    $("key").hidden = true;
-    attempt.replaceChildren(el("div", "", `Attempt ${e.attempt} changes ${e.skill}: ${e.why}`));
-    $("diff").replaceChildren(...e.removed.map((l) => el("div", "minus", l)),
-                              ...e.added.map((l) => el("div", "plus", "+" + l.slice(1))));
-  }
-  if (e.step === "testing" && e.side === "after") square(e.id).className = e.passed ? "ok" : "wait";
-  if (e.step === "testing" && e.side === "before" && e.total > 1) {      // calls no drill has run yet
-    if (!$("as-it-was")) step("").id = "as-it-was";
-    $("as-it-was").textContent = `The test calls as things are now: ${e.done} of ${e.total}`;
-  }
-  if (e.step === "verified") {
-    for (const row of e.rows) {
-      square(row.id).className = row.after ? (row.before ? "ok" : "fixed") : (row.before ? "no" : "same");
-      square(row.id).title = `${row.id} (${row.group})`;
-    }
-    $("key").hidden = false;
-  }
-  if (e.step === "rejected") {
-    attempt.replaceChildren(el("div", "minus", `Attempt ${e.attempt} was not good enough: ${e.why}`));
-  }
-  if (e.step === "failed") verdict(`No safe fix after ${e.attempts} attempts. Nothing was changed.`, "minus");
-  if (e.step === "published") {
-    verdict("Proved, and waiting for your answer" + (e.url ? "" : e.branch ? " on branch " + e.branch : ""), "plus");
-    showWaiting({text: e.body, url: e.url, branch: e.branch});
-  }
-  if (e.step === "github") {
-    if (!$("on-github")) { verdict("", "quiet"); $("verdict").lastChild.id = "on-github"; }
-    $("on-github").textContent = e.total ? `Waiting for the tests on GitHub: ${e.done} of ${e.total} done`
-                                         : "Waiting for GitHub to start the tests";
-  }
-  if (e.step === "approved") {
-    approvedAt = Date.now();
-    if ($("on-github")) $("on-github").textContent = "The tests on GitHub passed";
-    verdict(`Approved. Failed call to approved fix: ${e.waited}.`, "plus");
-    offerTrust(e.skill, e.level);
-  }
-  if (e.step === "turned_down") verdict("Rejected, so nothing changed. Rookie can try again.", "minus");
-}
-// The fix is written for GitHub, in markdown. This shows the few kinds of line it uses.
-function report(text) {
-  const out = [];
-  let block = null, table = null;
-  for (const line of text.trim().split("\n")) {
-    if (line.startsWith("```")) {
-      if (block) { block = null; } else { block = el("pre"); block.dir = "auto"; out.push(block); }
-    } else if (block) {
-      const kind = line.startsWith("+") ? "plus" : line.startsWith("-") ? "minus" : "";
-      block.append(el("div", kind, line));
-    } else if (line.startsWith("|")) {
-      const cells = line.split("|").slice(1, -1).map((c) => c.trim());
-      if (!table) { table = el("table"); out.push(table); }
-      if (!cells.every((c) => /^-+$/.test(c))) {
-        const row = el("tr");
-        row.append(...cells.map((c) => el(table.rows.length ? "td" : "th", "", c)));
-        table.append(row);
-      }
-    } else if (line.trim()) {
-      table = null;
-      const heading = line.match(/^\*\*(.+?)\*\*(.*)$/);
-      const node = heading ? el("h3", "", (heading[1] + heading[2]).replaceAll("`", "")) : el("p", "", line);
-      node.dir = "auto";
-      out.push(node);
-    }
-  }
-  return out;
-}
-function showWaiting(record) {
-  $("approve").disabled = $("reject").disabled = !record || !!S.busy;
-  $("pr-body").replaceChildren(...(record ? report(record.text) : [el("p", "quiet", "Nothing is waiting.")]));
-  $("pr-link").textContent = record ? (record.url || (record.branch ? "branch " + record.branch : "")) : "";
-  $("pr-link").removeAttribute("href");
-  if (record && /^https:\/\/github\.com\//.test(record.url || "")) $("pr-link").href = record.url;
-}
-
-/* ---------- chart ---------- */
-function showChart() {
-  $("chart").hidden = !S.chart;
-  $("no-chart").hidden = S.chart;
-  if (S.chart) $("chart").src = "/chart.svg?" + Date.now();
-}
-
-/* ---------- clock ---------- */
-const minutes = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
-setInterval(() => {
-  $("clock").textContent = callStarted ? minutes(Date.now() - callStarted) : "";
-  if (mistakeAt) $("big-clock").textContent = minutes((approvedAt || Date.now()) - mistakeAt);
-  if (studyStarted) {
-    $("score").textContent = `${studyStep}... ${minutes(Date.now() - studyStarted)}`;
-  }
-}, 250);
-
-/* ---------- wiring ---------- */
-// Only for someone training a copy of their own: what to do next.
-function hint() {
-  if (!S.private) return "";
-  if (S.waiting) return "Rookie wrote a fix. Read it under Repair, then approve it or say why not.";
-  if (S.mistake) return "Rookie can repair that. Open Repair and press Fix it.";
-  if (!S.findings.length) return "You are the trainer. Start under Study: press Study the calls.";
-  if (S.answers.length < S.chosen.length) return "Rookie has questions for you. Press Have Rookie call me.";
-  return "Now call it and try to break it. When it gets one wrong, hang up and press No.";
-}
-
-async function refresh() {
-  const first = !S.model;
-  S = await (await fetch("/state")).json();
-  $("hint").textContent = hint();
-  $("hint").hidden = !S.private;
-  $("commit").hidden = $("pr-choice").hidden = S.private;
-  if (first && S.private && !S.findings.length) show("study");
-  for (const id of ["mic", "q-mic"]) {
-    $(id).disabled = !S.ears.length && !Ears;
-    $(id).title = $(id).disabled ? "To talk, use Chrome, Edge or Safari, or add ELEVENLABS_API_KEY to .env" : "";
-  }
-  $("model").textContent = S.stand_in ? "scripted stand-in, not a real model" : "model: " + S.model;
-  showLevels(S.levels);
-  if (!$("customer").length) {
-    for (const c of S.customers) $("customer").append(new Option(`${c.phone}  ${c.name}`, c.phone));
-    callerInfo();
-    for (const [name, label] of S.choices) {
-      const box = el("label");
-      const input = el("input");
-      input.type = "checkbox";
-      input.value = name;
-      box.append(input, " " + label);
-      $("choices").append(box);
-    }
-    for (const r of S.reasons) $("reason").append(new Option(r.replace("_", " "), r));
-    showCalls();
-    showFindings(S.findings, S.score, S.chosen, false);
-    $("answers").replaceChildren(...S.answers.map((a) => el("pre", "", answerLine(a))));
-  }
-  if (S.mistake) {
-    mistakeAt = S.mistake.failed_at * 1000;
-    approvedAt = null;
-    $("problems").replaceChildren(...S.mistake.problems.map((p) => el("li", "", p)));
-  }
-  $("run-fix").disabled = S.busy || !S.mistake || !!S.waiting;
-  $("run-study").disabled = S.busy;
-  if (!S.busy) Object.keys(finish).forEach((path) => jobEnded(path, {}));     // an ending was missed
-  if (!S.busy && studyStarted) {                                             // the study failed
-    studyStarted = null;
-    showFindings(S.findings, S.score, S.chosen, false);
-  }
-  showWaiting(S.waiting);
-  $("commit").disabled = !S.uncommitted;
-  showChart();
-}
-
-document.querySelectorAll("nav button").forEach((b) => { b.onclick = () => show(b.dataset.tab); });
-$("customer").onchange = callerInfo;
-$("start").onclick = () => send("/call", {phone: $("customer").value, language: $("language").value});
-$("hangup").onclick = () => { hush(); send("/hangup"); };
-$("mic").onclick = () => toggleMic($("mic"), "");
-$("type").onsubmit = (e) => {
-  e.preventDefault();
-  const text = $("words").value.trim();
-  if (text) { $("words").value = ""; send("/say", {text}).then(() => thinking(false)); }
-};
-$("right").onclick = () => { $("review").hidden = true; };
-$("wrong").onclick = () => {
-  $("mistake-form").reset();                      // nothing left over from the mistake before
-  $("review-ask").hidden = true;
-  $("mistake-form").hidden = false;
-  $("reason").value = lastReason || "other";
-};
-$("mistake-form").onsubmit = async (e) => {
-  e.preventDefault();
-  const chosen = [...document.querySelectorAll("#choices input:checked")].map((i) => i.value);
-  const result = await send("/review", {chosen, reason: $("reason").value, handover: $("handover").checked,
-                                        note: $("note").value});
-  if (result.error) return;
-  $("review").hidden = true;
-  if (result.blocked.length) {
-    toast(`Rookie tried to (${result.blocked.join(", ")}) and was not allowed. That is its permission level, not its skill.`);
-  }
-  if (!result.problems.length) {
-    if (!result.blocked.length) toast("Tests grade account changes, not wording, and on that measure the call was right.");
-    return;
-  }
-  if (result.lowered.length) toast("Permission lowered: " + result.lowered.join(", "));
-  clearRepair();
-  await refresh();
-  show("repair");
-};
-$("run-study").onclick = () => { $("run-study").disabled = true; send("/study").then(refresh); };
-$("call-me").onclick = ring;
-$("pick-up").onclick = () => { stopRinging(); send("/ring"); };
-$("not-now").onclick = stopRinging;
-$("commit").onclick = () => send("/commit").then(refresh);
-document.querySelectorAll("#interview [data-choice]").forEach((b) => {
-  b.onclick = () => { hush(); send("/answer", {choice: b.dataset.choice}); };
-});
-$("q-mic").onclick = () => toggleMic($("q-mic"), "?for=question");
-$("q-form").onsubmit = (e) => {
-  e.preventDefault();
-  const text = $("q-words").value.trim();
-  if (text) { hush(); send("/answer", {choice: "own", text}); }
-};
-$("q-close").onclick = () => { hush(); $("interview").hidden = true; };
-$("run-fix").onclick = () => {
-  clearRepair();
-  $("run-fix").disabled = true;
-  send("/fix", {pr: $("open-pr").checked}).then(refresh);
-};
-$("approve").onclick = () => { $("approve").disabled = $("reject").disabled = true; send("/approve").then(refresh); };
-$("answer-fix").onsubmit = (e) => {
-  e.preventDefault();
-  $("approve").disabled = $("reject").disabled = true;
-  send("/reject", {why: $("why-not").value}).then(() => { $("why-not").value = ""; refresh(); });
-};
-for (const [id, allow] of [["allow", true], ["deny", false]]) {
-  $(id).onclick = () => { $("approval").hidden = true; send("/approval", {id: approvalId, allow}); };
-}
-// For filming: R makes the laptop ring, M starts and stops the microphone.
-document.addEventListener("keydown", (e) => {
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.("input, select")) return;
-  // On a Hebrew keyboard the M key types another letter, so look at the key itself too.
-  const pressed = (letter) => e.code === "Key" + letter || e.key.toUpperCase() === letter;
-  if (pressed("R")) ring();
-  if (pressed("M")) $("interview").hidden ? toggleMic($("mic"), "") : toggleMic($("q-mic"), "?for=question");
-});
-
-const events = new EventSource("/events");
-let connected = false;
-events.onopen = () => { if (connected) refresh(); connected = true; };      // the laptop slept
-events.onmessage = (message) => {
-  const e = JSON.parse(message.data);
-  if (e.kind === "done") jobEnded(e.path, e.answer);
-  if (e.kind === "trace") onTrace(e.event);
-  if (e.kind === "english") subtitle(e.line, e.text);
-  if (e.kind === "sound") play(e.url);
-  if (e.kind === "approval") {
-    approvalId = e.id;
-    $("approval-text").textContent = `May I ${e.text}?`;
-    $("approval-skill").textContent = `Skill '${e.skill}' has not yet earned the right to do this alone.`;
-    $("approval").hidden = false;
-  }
-  if (e.kind === "approval_done") $("approval").hidden = true;
-  if (e.kind === "studying") {
-    showFindings([], null, [], false);
-    $("answers").replaceChildren();
-    studyStarted = Date.now();
-    studyStep = `Reading the handbook and ${S.calls.length} calls`;
-  }
-  if (e.kind === "looking_again") studyStep = e.text;
-  if (e.kind === "findings") {
-    studyStarted = null;
-    showFindings(e.findings, e.score, e.chosen, true);
-    if (e.chosen.length) setTimeout(() => { if ($("interview").hidden) ring(); }, 900 * e.findings.length + 600);
-  }
-  if (e.kind === "question") showQuestion(e);
-  if (e.kind === "answered") $("answers").append(el("pre", "", answerLine(e.answer)));
-  if (e.kind === "interview_done") {
-    $("q-number").textContent = "";
-    $("q-text").textContent = e.text;
-    play(e.sound, e.text);
-    setTimeout(() => { $("interview").hidden = true; refresh(); }, 2500);
-  }
-  if (e.kind === "fix") onFix(e);
-};
-refresh();
-</script>
 </body>
 </html>

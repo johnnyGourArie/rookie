@@ -1,0 +1,266 @@
+// Puts the page together: what the server says goes to the right view, and Rookie says what to do next.
+import {$, all, app, close, icon, remember, toast} from "./core.js";
+import * as calls from "./calls.js";
+import * as learn from "./learn.js";
+import * as repair from "./repair.js";
+import {Live} from "./link.js";
+import {showScores} from "./proof.js";
+import {Rookie} from "./rookie.js";
+import {browserVoice, Ears, hush, play, ring, setSound, sign, sound, stopRinging, toggleMic} from "./sound.js";
+import {plural} from "./words.js";
+
+const figure = new Rookie($("figure"));
+new Rookie($("ring-face"), true);
+new Rookie($("ask-face"), true);
+const S = () => app.state;
+let mood = null;                                     // set by what is happening, else by what comes next
+
+/* ---------- where we are ---------- */
+
+app.show = (tab) => {
+  for (const view of all(".view")) view.classList.toggle("active", view.id === tab);
+  for (const b of all("nav button")) b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false");
+  $("main").scrollTop = 0;
+  window.scrollTo(0, 0);
+};
+const showing = () => document.querySelector(".view.active")?.id;
+
+// What Rookie says to its trainer: what it is doing, or else the next useful thing, with a button for it.
+function nextStep() {
+  const open = S().chosen.length - S().answers.length;
+  if (calls.onTheLine()) return [mood || "listen", {ask: "I may not do this alone yet. Can I?", think: "One moment. I'm looking it up."}[mood] || "I'm on a call. You play the customer: ask me about your bill."];
+  if (learn.isReading()) return ["read", "I'm reading. The handbook first, then all sixty calls."];
+  if (app.repairing) return ["think", "I'm changing my rules. Every change has to pass the tests."];
+  if (calls.toReview()) return ["worry", "How did I do? If I got something wrong, tell me. That's how I learn."];
+  if (S().waiting) return ["ask", "I wrote a repair, and it passed the tests. Read it before you say yes.", "Read the repair", () => app.show("repair")];
+  if (S().mistake && app.failed) return ["sad", "I found no safe repair, so nothing changed. Should I try again?", "Try again", runRepair];
+  if (S().mistake) return ["sad", "I got one wrong. Let me repair my own rules. You decide if the change stays.", "Repair it", runRepair];
+  if (app.callAgain) return ["proud", "Thank you. Now call me again with the same question.", "Call me again", () => { app.show("call"); calls.choose(); coach(); }];
+  if (!S().findings.length) return ["calm", "It's my first day. Give me the handbook and the recorded calls, and I'll work out how the job is done.", "Study the calls", runStudy];
+  if (open > 0) return ["ask", `I found ${plural(S().findings.length, "habit")} in the calls. I have ${plural(open, "question")} before I pick up the phone.`, "Answer my questions", ring];
+  return ["happy", "I'm ready. Call me, and try to break me. If I get one wrong, tell me.", showing() === "call" ? "" : "Take a call", () => { app.show("call"); coach(); }];
+}
+export function coach() {
+  const [face, words, label, press] = nextStep(), busy = calls.onTheLine() || Boolean(S().busy);
+  $("stage").dataset.mood = figure.mood = mood || face;
+  if (app.touring) return;                           // there, the tour does the talking
+  $("status").textContent = calls.onTheLine() ? "On the phone" : S().private ? "In training, on your own copy" : "In training";
+  $("hint").textContent = words;
+  $("next").hidden = busy || !label;
+  $("next").textContent = label || "";
+  $("next").onclick = press;
+  const done = {study: S().findings.length && S().answers.length >= S().chosen.length, call: app.called, repair: app.approved};
+  for (const b of all("nav button")) b.classList.toggle("done", Boolean(done[b.dataset.tab]));
+}
+function feel(name) { mood = name; coach(); }
+app.feel = feel;
+
+/* ---------- what the buttons do ---------- */
+
+async function runStudy() {
+  app.show("study");
+  $("run-study").disabled = true;
+  await app.link.post("/study");
+  await app.refresh();
+}
+async function runRepair() {
+  app.show("repair");
+  repair.clear(false);
+  app.repairing = true;
+  app.failed = false;
+  $("run-fix").hidden = true;
+  coach();
+  await app.link.post("/fix", {pr: $("open-pr").checked});
+  app.repairing = false;
+  await app.refresh();
+}
+app.hangUp = () => { hush(); return app.link.post("/hangup"); };
+// Something was said into the microphone, and is being written down and answered.
+app.hearing = (on) => {
+  if (!$("interview").hidden) { learn.between(on); return; }
+  calls.hold(on);
+  calls.thinking(on, "", "caller");
+};
+
+$("run-study").onclick = runStudy;
+$("commit").onclick = () => app.link.post("/commit").then(app.refresh);
+for (const b of all("nav button")) b.onclick = () => { app.show(b.dataset.tab); coach(); };
+
+$("chooser").onsubmit = (e) => {
+  e.preventDefault();
+  app.link.post("/call", {phone: document.querySelector("[name=customer]:checked").value, language: calls.chosenLanguage()});
+};
+$("type").onsubmit = (e) => {
+  e.preventDefault();
+  if (calls.say($("words").value)) $("words").value = "";
+};
+$("mic").onclick = () => toggleMic($("mic"), false, calls.chosenLanguage());
+$("right").onclick = () => { $("review").hidden = true; feel(null); };
+$("wrong").onclick = calls.openMistakeForm;
+$("never-mind").onclick = () => { $("mistake-form").hidden = true; $("review-ask").hidden = false; };
+$("mistake-form").onsubmit = async (e) => {
+  e.preventDefault();
+  if (!await calls.report()) return;
+  repair.clear();
+  app.approved = false;
+  await app.refresh();
+  app.show("repair");
+  feel(null);
+};
+
+$("pick-up").onclick = async () => {
+  stopRinging();
+  sign("connect");
+  learn.pickUp();
+  if ((await app.link.post("/ring")).error) close("interview");
+};
+$("not-now").onclick = stopRinging;
+async function answer(choice, text = "") {
+  hush();
+  learn.between(true);
+  await app.link.post("/answer", {choice, text});
+  learn.between(false);
+}
+for (const b of all("#interview [data-choice]")) b.onclick = () => answer(b.dataset.choice);
+$("q-mic").onclick = () => toggleMic($("q-mic"), true, calls.chosenLanguage());
+$("q-form").onsubmit = (e) => {
+  e.preventDefault();
+  const text = $("q-words").value.trim();
+  if (text) answer("own", text);
+};
+$("q-close").onclick = () => { hush(); sign("hangup"); close("interview"); coach(); };
+
+$("run-fix").onclick = runRepair;
+$("approve").onclick = () => { $("approve").disabled = $("reject").disabled = true; app.link.post("/approve").then(app.refresh); };
+$("answer-fix").onsubmit = async (e) => {
+  e.preventDefault();
+  $("approve").disabled = $("reject").disabled = true;
+  await app.link.post("/reject", {why: $("why-not").value});
+  $("why-not").value = "";
+  await app.refresh();
+};
+let approvalId = null;
+for (const [id, allow] of [["allow", true], ["deny", false]])
+  $(id).onclick = () => { calls.trainerAnswered(); app.link.post("/approval", {id: approvalId, allow}); };
+
+$("sound").onclick = () => setSound(!sound.on);
+const showTheme = () => $("theme").replaceChildren(icon(document.documentElement.dataset.theme === "dark" ? "sun" : "moon"));
+$("theme").onclick = () => {
+  const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = theme;
+  remember("theme", theme);
+  showTheme();
+};
+// Escape closes what lies over the page. R makes Rookie call, M starts and stops the microphone.
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") document.querySelector(".overlay:not([hidden]) :is(#not-now, #q-close, #knowledge-close)")?.click();
+  if (app.touring || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.("input, select")) return;
+  // On a Hebrew keyboard the M key types another letter, so look at the key itself too.
+  const pressed = (letter) => e.code === "Key" + letter || e.key.toUpperCase() === letter;
+  if (pressed("R")) ring();
+  if (pressed("M")) $($("interview").hidden ? "mic" : "q-mic").click();
+});
+
+/* ---------- what the server says ---------- */
+
+const HANDLE = {
+  trace({event}) {
+    calls.onTrace(event);
+    if (event.kind === "call_start") { app.callAgain = false; hush(); sign("connect"); feel("listen"); }
+    if (event.kind === "caller") { feel("think"); app.speak?.(event.text, "caller"); }
+    if (event.kind === "rookie") {
+      feel("talk");
+      if (app.speak) app.speak(event.text, "rookie"); else if (!S().voices.length) play({text: event.text, who: "rookie"});
+    }
+    if (event.kind === "tool") feel("think");
+    if (event.kind === "call_end") { app.called = true; sign("hangup"); feel("worry"); }
+  },
+  english: ({line, text}) => calls.subtitle(line, text),
+  sound: ({url}) => { if (url) play({url, who: "rookie"}); if (calls.onTheLine() && mood === "talk") feel("listen"); },
+  problem: ({text}) => toast(text),
+  approval({id, text, skill}) { approvalId = id; calls.askTrainer(text, skill); sign("ask"); feel("ask"); },
+  approval_done() { calls.trainerAnswered(); feel("think"); },
+  studying() { learn.showFindings([], null, [], false); learn.reading(true, `Reading the handbook and ${S().calls.length} calls.`); feel(null); },
+  looking_again({text}) { learn.reading(true, text + "."); },
+  async findings({findings, score, chosen}) {
+    learn.reading(false);
+    Object.assign(S(), {findings, score, chosen, answers: []});
+    feel(null);
+    await learn.showFindings(findings, score, chosen, true);
+    if (chosen.length && $("interview").hidden && !app.touring) ring();
+  },
+  question(q) {
+    stopRinging();
+    learn.showQuestion(q);
+    if (app.speak) app.speak(q.text, "rookie"); else play({url: q.sound, text: S().voices.length ? "" : q.text, who: "rookie"});
+  },
+  answered({answer}) { S().answers.push(answer); learn.showAnswers([answer]); },
+  interview_done({text, sound: url}) {
+    learn.endInterview(text);
+    if (app.speak) app.speak(text, "rookie"); else play({url, text: S().voices.length ? "" : text, who: "rookie"});
+    setTimeout(() => { close("interview"); app.refresh(); }, app.pace?.(2500) ?? 2500);
+  },
+  fix(e) {
+    repair.onFix(e);
+    if (e.step === "approved") app.approved = app.callAgain = true;
+    if (e.step === "failed") app.failed = true;
+    feel({thinking: "think", proposal: "read", rejected: "sad", published: "ask", approved: "proud", turned_down: "sad", failed: "sad"}[e.step] || mood);
+  },
+};
+
+app.refresh = async () => {
+  const first = !S().model;
+  app.state = await app.link.state();
+  const {private: mine, busy, findings, answers, waiting, mistake} = S();
+  if (first) {
+    calls.showCustomers();
+    calls.fillMistakeForm();
+    calls.choose();
+    learn.showHandbook();
+    learn.showCalls();
+    learn.showFindings(findings, S().score, S().chosen, false);
+    learn.showAnswers(answers);
+    app.show(findings.length ? "call" : "study");
+  }
+  if (!busy) {
+    if (!first && learn.isReading()) {               // the study failed
+      learn.reading(false);
+      learn.showFindings(findings, S().score, S().chosen, false);
+    }
+    for (const path of Object.keys(app.link.jobs || {})) app.link.jobEnded(path, {});     // an ending was missed
+  }
+  $("pr-choice").hidden = mine;
+  $("commit").hidden = !S().uncommitted;
+  $("run-study").hidden = !findings.length;
+  $("run-study").disabled = busy;
+  $("run-fix").hidden = busy || !mistake || Boolean(waiting);
+  for (const id of ["mic", "q-mic"]) {
+    $(id).disabled = !S().ears.length && !Ears;
+    $(id).title = $(id).disabled ? "To talk, use Chrome, Edge or Safari, or add ELEVENLABS_API_KEY to .env" : "";
+  }
+  learn.showKnowledge();
+  $("model").textContent = S().stand_in ? "A scripted stand-in, not a real model" : S().model;
+  calls.showLevels(S().levels);
+  repair.showMistake(mistake);
+  repair.showWaiting(waiting);
+  showScores();
+  feel(calls.onTheLine() ? mood : null);
+};
+
+$("start").replaceChildren(icon("phone"), "Call Rookie");
+$("pick-up").replaceChildren(icon("phone"), "Answer");
+$("not-now").replaceChildren(icon("phone"), "Not now");
+for (const id of ["q-close", "knowledge-close"]) $(id).replaceChildren(icon("cross"));
+for (const send of all("[aria-label=Send]")) send.replaceChildren(icon("send"));
+setSound(sound.on);
+showTheme();
+setInterval(() => { calls.tick(); learn.tick(); repair.tick(); }, 200);
+window.rookie = {app, sound, play, toggleMic, browserVoice};      // for the browser's console, and for the tests
+
+if (document.documentElement.dataset.mode === "tour") {
+  const {openTour} = await import("./tour.js");
+  app.link = await openTour();
+} else app.link = new Live();
+app.link.listen((event) => HANDLE[event.kind]?.(event));
+await app.refresh();
+app.ready?.();

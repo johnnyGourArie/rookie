@@ -10,6 +10,7 @@ SHOTS=folder keeps a picture of every step.
 import json
 import math
 import os
+import shutil
 import struct
 import subprocess
 import threading
@@ -17,7 +18,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from rookie import chart, config, gate, models, pulls, skills, voice
+from rookie import config, gate, models, pulls, skills, voice
 from rookie.loop import GREETING
 from rookie.screen import server
 from rookie.standin import StandInModel
@@ -25,12 +26,13 @@ from rookie.standin import StandInModel
 from .helpers import PASSED, RUNNING, GitHubTest, RepoTest, git
 
 CLICKS = Path(__file__).with_name("clicks")
+SCORES = config.ROOT / "results" / "scores.json"
 
 
 class Story:
     """Starts the page's server on a free port and lets one script click through it."""
 
-    def play(self, name, root=None):
+    def play(self, name, root=None, size="1280x860"):
         for setting, value in (("ROOT", self.root), ("SKILLS_DIR", self.root / "skills")):
             patch = mock.patch.object(config, setting, value)
             patch.start()
@@ -39,9 +41,9 @@ class Story:
         threading.Thread(target=page.serve_forever, daemon=True).start()
         self.addCleanup(page.server_close)
         self.addCleanup(page.shutdown)
-        command = ["node", str(CLICKS / name), str(page.server_port)]
+        command = ["node", str(CLICKS / name), str(page.server_port), size]
         if os.environ.get("SHOTS"):
-            folder = Path(os.environ["SHOTS"], Path(name).stem)
+            folder = Path(os.environ["SHOTS"], f"{Path(name).stem}-{size}")
             folder.mkdir(parents=True, exist_ok=True)
             command.append(str(folder))
         done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=180)
@@ -60,21 +62,37 @@ class Story:
 
 
 class Typed(Story, RepoTest):
-    def test_a_mistake_its_repair_and_the_same_call_again(self):
+    def story(self, size):
         results = config.state_dir() / "results"
         results.mkdir()
-        (results / "scores.svg").write_text(chart.svg([("a", 1, 0), ("b", 1, 1)], 2, "", True, 1), encoding="utf-8")
-        seen = self.play("typed.js")
+        shutil.copy(SCORES, results)
+        seen = self.play("typed.js", size=size)
+        self.assertEqual(seen["firstTab"], "study")
+        self.assertEqual(seen["suggests"], ["Study the calls", "Repair it", "Call me again",
+                                            "Study the calls", "Answer my questions"])
+        self.assertIn("Late payment fee", seen["fee"])
         self.assertIn("Only once every 12 months.", seen["secondFix"])
-        self.assertIn("Approved. Failed call to approved fix", seen["verdict"])
-        self.assertIn("cancel the late fee", seen["question"])
+        self.assertEqual(seen["attempts"], ["Its trainer said no", "Approved"])
+        self.assertRegex(seen["verdict"], r"^Approved, .*seconds? after the mistake\.$")
+        self.assertEqual(seen["question"], "May I cancel the late fee on the December bill?")
         self.assertIn("I've taken care of it", seen["lastWords"])
+        self.assertEqual(seen["changed"], "Late fee cancelled")
         self.assertEqual((seen["stillTicked"], seen["oldNote"]), (0, ""))
         self.assertGreater(seen["lit"], 0)
         self.assertEqual(seen["asked"], [f"Question {n} of 3" for n in (1, 2, 3)])
         self.assertEqual(seen["answers"], 3)
+        self.assertEqual(seen["knows"], f"I know {seen['rules']} rules")
         self.assertIn("[trainer, mistake R", self.rules())       # it outlived the study
         self.assertEqual(git(self.root, "status", "--porcelain"), "")
+        stages = json.loads(SCORES.read_text(encoding="utf-8")).values()
+        self.assertEqual(seen["numbers"], [f"{stage['passed']} of {stage['total']}" for stage in stages])
+        self.assertIn("stand-in", seen["warning"])
+
+    def test_a_mistake_its_repair_and_the_same_call_again(self):
+        self.story("1280x860")
+
+    def test_the_same_on_a_phone(self):
+        self.story("390x844")
 
 
 class PullRequest(Story, GitHubTest):
@@ -86,7 +104,8 @@ class PullRequest(Story, GitHubTest):
         self.assertEqual(seen["waited"], ["Waiting for GitHub to start the tests",
                                           "Waiting for the tests on GitHub: 0 of 1 done",
                                           "The tests on GitHub passed"])
-        self.assertIn("late-fees is at 'watch'", seen["level"])
+        self.assertEqual(seen["state"], "Approved")
+        self.assertIn("“Late fees” is at “watch”", seen["level"])
         self.assertIn("cancel the late fee", seen["question"])
         self.assertIn("I've taken care of it", seen["lastWords"])
         self.assertTrue(self.github.pulls[1]["merged"])
@@ -160,13 +179,14 @@ class Voice(Story, RepoTest):
 
         self.assertEqual(heard, [("audio/webm", None, True)] + [("audio/webm", "he", True)] * 4)
         self.assertEqual(seen["firstTab"], "study")
-        self.assertIn("Study the calls", seen["hints"][0])
-        self.assertIn("Now call it", seen["hints"][1])
+        self.assertEqual(seen["suggests"], ["Study the calls", "Take a call"])
         self.assertEqual([b["text"] for b in seen["bubbles"] if b["who"] == "caller"], SPOKEN[1:])
         self.assertEqual({b["direction"] for b in seen["bubbles"]}, {"rtl"})
         for bubble in seen["bubbles"]:
             self.assertEqual(bubble["english"], IN_ENGLISH[bubble["text"]])
-        self.assertIn("permission: late-fees is at 'ask first', allowed", seen["steps"])
+        self.assertIn("Checks the ID: 3815", seen["steps"])
+        self.assertIn("Cancels the late fee", seen["steps"])
+        self.assertEqual(seen["permission"], "Its trainer said yes.")
         self.assertGreater(seen["learned"], 0)
         self.assertFalse(seen["talkedOver"])
         self.assertEqual(len(seen["sounds"]), 9)      # 3 questions, thanks, the greeting, 4 replies
@@ -183,9 +203,10 @@ class OwnVoice(Story, RepoTest):
                          ["Why did my bill go up?", "It's 3815."])
         said = [b["text"] for b in seen["bubbles"] if b["who"] == "rookie"]
         spoken = [line["text"] for line in seen["spoken"]]
-        self.assertEqual(spoken[0], seen["question"])
+        self.assertTrue(spoken[0].startswith("Hi, it's Rookie."))
         self.assertEqual(spoken[2:], said + ["שלום"])          # after the second question
-        self.assertEqual([line["lang"] for line in seen["spoken"]], ["en-US"] * (len(spoken) - 1) + ["he-IL"])
+        self.assertEqual([(line["lang"], line["voice"]) for line in seen["spoken"]],
+                         [("en-US", "Samantha")] * (len(spoken) - 1) + [("he-IL", "Carmit")])      # not the joke voice
         self.assertEqual((seen["listensInEnglish"], seen["talkedOver"]), ("en-US", [False, "he-IL"]))
 
 

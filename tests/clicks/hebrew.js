@@ -1,21 +1,22 @@
 // By voice, on a private copy: the study, one spoken answer, then a whole call in Hebrew.
 // The browser's pretend microphone beeps, and tests/browser.py decides what was "heard".
-require('./open')(async ({ page, tab, press, job, shot }) => {
-  const seen = { hints: [] };
-  await page.evaluate(() => {                     // remember every sound the page plays
-    window.played = [];
-    const Real = window.Audio;
-    window.Audio = function (url) {
-      const audio = new Real(url), entry = { url, ended: false };
-      window.played.push(entry);
-      audio.addEventListener('ended', () => { entry.ended = true; });
-      return audio;
-    };
-  });
+const pretend = () => {                           // remember every sound the page plays, and whether it ended
+  window.played = [];
+  const Real = window.Audio;
+  window.Audio = function () {
+    const audio = new Real(), start = audio.play.bind(audio);
+    audio.play = () => { window.played.push({ url: new URL(audio.src).pathname, ended: false }); return start(); };
+    audio.addEventListener('ended', () => { window.played.at(-1).ended = true; });
+    return audio;
+  };
+};
+
+require('./open')(async ({ page, tab, press, job, bubbles, shot }) => {
+  const seen = { firstTab: await page.getAttribute('.view.active', 'id'), suggests: [] };
   let sounds = 0;
   const heardIt = () => {                         // Rookie said one more thing, to the end
     sounds += 1;
-    return page.waitForFunction((n) => window.played.length >= n && !audio && window.played.every((s) => s.ended), sounds);
+    return page.waitForFunction((n) => window.played.length >= n && !rookie.sound.line && window.played.every((s) => s.ended), sounds);
   };
   const letGo = () => page.evaluate(() => document.activeElement?.blur());
   const key = (key) => page.evaluate((key) => {   // held for a moment, so it repeats
@@ -27,16 +28,17 @@ require('./open')(async ({ page, tab, press, job, shot }) => {
     await letGo();
     const answer = page.waitForResponse((r) => r.url().includes('/audio'));
     await key(key_);
-    await page.waitForFunction(() => recorder?.state === 'recording');
+    await page.waitForFunction(() => rookie.sound.recorder?.state === 'recording');
     await page.waitForTimeout(400);               // something to record
     await key(key_);
     return answer;
   };
 
-  seen.firstTab = await page.getAttribute('.view.active', 'id');
-  seen.hints.push(await page.textContent('#hint'));
-  await job('#run-study');
+  seen.suggests.push(await page.textContent('#next'));
+  await job('#next');
   await page.waitForFunction(() => document.querySelectorAll('.finding').length === 6);
+  await page.waitForSelector('#ringing', { state: 'visible' });
+  await page.click('#not-now');
 
   await letGo();
   await page.keyboard.press('r');
@@ -51,12 +53,13 @@ require('./open')(async ({ page, tab, press, job, shot }) => {
     await heardIt();
   }
   await page.waitForSelector('#interview', { state: 'hidden' });
-  await page.waitForFunction((old) => document.getElementById('hint').textContent !== old, seen.hints[0]);
-  seen.hints.push(await page.textContent('#hint'));
+  await page.waitForFunction((old) => document.getElementById('next').textContent !== old, seen.suggests[0]);
+  await page.waitForFunction(() => !document.querySelector('#next').hidden);
+  seen.suggests.push(await page.textContent('#next'));
   await shot('answers');
 
-  await tab('call');
-  await page.selectOption('#language', 'he');
+  await page.click('#next');
+  await page.check('[name=language][value=he]', { force: true });
   await press('#start', '/call');
   await heardIt();
   for (let line = 1; line <= 4; line++) {
@@ -71,17 +74,16 @@ require('./open')(async ({ page, tab, press, job, shot }) => {
   }
   await page.waitForFunction(() => [...document.querySelectorAll('.bubble')].every((b) => b.querySelector('.english')));
   await shot('a-call-in-hebrew');
-  seen.bubbles = await page.$$eval('.bubble', (all) => all.map((b) => ({
-    who: b.classList[1], text: b.firstChild.data, english: b.querySelector('.english').textContent,
-    direction: getComputedStyle(b).direction })));
-  seen.steps = await page.$$eval('#actions li', (all) => all.map((b) => b.textContent));
-  seen.learned = await page.locator('.rule.learned').count();
+  seen.bubbles = await bubbles();
+  seen.steps = await page.$$eval('#actions .step', (all) => all.map((step) => step.querySelector('b').textContent));
+  seen.permission = await page.textContent('#actions .gate');
+  seen.learned = await page.locator('.rules .rule.trainer').count();
 
   // Two quick presses are one, and a voice that arrives late does not talk over the caller.
-  await page.evaluate(() => { for (let i = 0; i < 2; i++) toggleMic(document.getElementById('mic'), ''); });
-  await page.waitForFunction(() => recorder?.state === 'recording');
-  seen.talkedOver = await page.evaluate((before) => { play('/sound/0'); return window.played.length > before; }, sounds);
-  await page.evaluate(() => { recorder.onstop = null; recorder.stop(); recorder = null; });
+  await page.evaluate(() => { for (let i = 0; i < 2; i++) rookie.toggleMic(document.getElementById('mic'), false, 'he'); });
+  await page.waitForFunction(() => rookie.sound.recorder?.state === 'recording');
+  seen.talkedOver = await page.evaluate((before) => { rookie.play({ url: '/sound/0' }); return window.played.length > before; }, sounds);
+  await page.evaluate(() => { const { sound } = rookie; sound.recorder.onstop = null; sound.recorder.stop(); sound.recorder = null; });
   seen.sounds = await page.evaluate(() => window.played);
   return seen;
-}, { mic: true });
+}, { mic: true, pretend });

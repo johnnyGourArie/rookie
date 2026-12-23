@@ -1,4 +1,4 @@
-"""A local page that shows what Rookie does, and lets you talk to it.
+"""The page where you teach Rookie, call it, and read its repairs.
 
 It listens on 127.0.0.1 only, and runs the same code as the commands: the call
 loop, the study, the three questions and the repair. Events reach the page as
@@ -6,6 +6,7 @@ server-sent events.
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import queue
 import re
@@ -18,12 +19,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from .. import ask, config, console, fix, gate, models, pulls, shadow, voice
+from .. import ask, config, console, drill, fix, gate, models, pulls, shadow, skills, voice
 from ..loop import GREETING, Call
-from ..tools import REASONS, Account, total
+from ..tools import REASONS, Account
 from ..trace import Trace
 
-PAGE = Path(__file__).with_name("index.html")
+TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
+         ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2"}
 OPENING = "Hi, it's Rookie. My first shift starts in an hour and something doesn't add up. "
 THANKS = "Thank you. I wrote that down."
 ENGLISH = {"type": "object", "properties": {"english": {"type": "string"}}, "required": ["english"],
@@ -36,13 +38,15 @@ class Refused(Exception):
     pass
 
 
+def page_files(folder: Path = Path(__file__).parent) -> dict[str, tuple[Path, str]]:
+    """{address: (file, type)}, listed once at the start. No other file can be reached, whatever is asked."""
+    found = {f"/{path.relative_to(folder).as_posix()}": (path, TYPES[path.suffix])
+             for path in folder.rglob("*") if path.suffix in TYPES}
+    return {**found, "/": found["/index.html"]}
+
+
 def customers() -> list[dict]:
-    found = json.loads((config.WORLD_DIR / "customers.json").read_text(encoding="utf-8"))
-    for c in found:
-        before, now = c["bills"][-2:]
-        new = [f"{item} ₪{ils}" for item, ils in now["lines"] if [item, ils] not in before["lines"]]
-        c["news"] = f"bill ₪{total(before)} → ₪{total(now)}" + (f": {', '.join(new)}" if new else "")
-    return found
+    return json.loads((config.WORLD_DIR / "customers.json").read_text(encoding="utf-8"))
 
 
 def recorded_calls() -> list[dict]:
@@ -50,6 +54,13 @@ def recorded_calls() -> list[dict]:
     blocks = re.split(r"^## ", text, flags=re.M)[1:]
     return [{"id": b.split()[0], "title": b.split("\n", 1)[0],
              "lines": [line for line in b.split("\n")[1:] if line.strip()]} for b in blocks]
+
+
+def handbook() -> list[dict]:
+    text = (config.WORLD_DIR / "handbook.md").read_text(encoding="utf-8")
+    parts = [part.split("\n", 1) for part in re.split(r"^## H-\d+ ", text, flags=re.M)[1:]]
+    return [{"title": title, "lines": [{"id": number, "text": line} for number, line
+             in re.findall(r"^- (H-\d+\.\d+) (.+)$", lines, re.M)]} for title, lines in parts]
 
 
 def chosen(findings: list) -> list[str]:
@@ -113,7 +124,8 @@ class Screen:
             "private": self.private, "busy": self.busy.locked(),
             "model": self.settings.model, "stand_in": self.settings.provider == "standin",
             "ears": voice.ears(), "voices": voice.voices(),
-            "customers": customers(), "calls": recorded_calls(),
+            "customers": customers(), "calls": recorded_calls(), "handbook": handbook(),
+            "skills": [dataclasses.asdict(skill) for skill in skills.load_all(self.skills_dir).values()],
             "levels": {s: ledger.level(s) for s in policy.skills()}, "level_names": gate.LEVELS,
             "choices": fix.CHOICES, "reasons": list(REASONS),
             "findings": findings, "score": shadow.score(findings) if findings else None,
@@ -121,7 +133,7 @@ class Screen:
             "answers": saved("answers.json", []),
             "mistake": mistake and {k: mistake[k] for k in ("problems", "origin", "note", "failed_at")},
             "waiting": self.waiting(), "uncommitted": not self.private and pulls.learned(self.root),
-            "chart": self.chart() is not None,
+            "scores": self.scores(),
         }
 
     def waiting(self) -> dict | None:
@@ -132,10 +144,14 @@ class Screen:
             return dict(record, text=Path(record["body"]).read_text(encoding="utf-8"))
         return None
 
-    def chart(self) -> Path | None:
-        root = config.state_dir() if self.settings.provider == "standin" else config.ROOT
-        path = root / "results" / "scores.svg"
-        return path if path.exists() else None
+    def scores(self) -> dict | None:
+        """The last comparison: the hidden test calls with each step of knowledge. The stand-in keeps its own."""
+        own = config.state_dir() / "results" / "scores.json"
+        stand_in = self.settings.provider == "standin" and own.exists()
+        path = own if stand_in else config.ROOT / "results" / "scores.json"
+        if not path.exists():
+            return None
+        return {**drill.by_step(json.loads(path.read_text(encoding="utf-8"))), "stand_in": stand_in}
 
     # ------------------------------------------------------------ the phone
 
@@ -231,9 +247,11 @@ class Screen:
         if done >= len(questions):
             self.publish("interview_done", text=THANKS, sound=self.sound(THANKS))
             return
-        text = (OPENING if done == 0 else "") + ask.question(questions[done])
-        self.publish("question", number=done + 1, total=len(questions), text=text,
-                     sound=self.sound(text))
+        finding = questions[done]
+        text = (OPENING if done == 0 else "") + ask.question(finding)
+        self.publish("question", number=done + 1, total=len(questions), text=text, skill=finding["skill"],
+                     handbook=ask.broken_line(finding), habit=finding["habit"], calls=finding["calls"],
+                     costs=finding["customer_pays_less"], sound=self.sound(text))
 
     def answer(self, choice: str, words: str) -> None:
         findings = json.loads((config.state_dir() / "findings.json").read_text(encoding="utf-8"))
@@ -365,6 +383,7 @@ class Screen:
 
 class Handler(BaseHTTPRequestHandler):
     screen: Screen
+    files: dict
 
     def log_message(self, *args):
         pass
@@ -381,6 +400,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")   # no other site may show it
         self.end_headers()
         self.wfile.write(body)
 
@@ -391,14 +411,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self._from_here():
             return self._json({"error": "Only from this computer."}, 403)
         path = urlsplit(self.path).path
-        if path == "/":
-            self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+        if path in self.files:
+            file, kind = self.files[path]
+            self._send(200, file.read_bytes(), kind)
         elif path == "/events":
             self._stream()
         elif path == "/state":
             self._json(self.screen.state())
-        elif path == "/chart.svg" and self.screen.chart():
-            self._send(200, self.screen.chart().read_bytes(), "image/svg+xml")
         elif re.fullmatch(r"/sound/\d+", path) and int(path[7:]) < len(self.screen.sounds):
             audio, kind = self.screen.sounds[int(path[7:])]
             self._send(200, audio, kind)
@@ -451,7 +470,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def make_server(provider: str | None, model: str | None, port: int,
                 root: Path | None = None) -> ThreadingHTTPServer:
-    handler = type("Handler", (Handler,), {"screen": Screen(provider, model, root)})
+    handler = type("Handler", (Handler,), {"screen": Screen(provider, model, root), "files": page_files()})
     server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     server.daemon_threads = True
     return server
