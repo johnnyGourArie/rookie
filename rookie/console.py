@@ -41,20 +41,20 @@ def badge(number): return paint("1;38;5;16;48;5;221", f" {number} ")
 
 VOICES = {"Rookie": "1;94", "Trainer": "1;33"}
 # Rookie's face, two rows of dots to a line, in colors that every terminal has.
-FACE = """
-.bbbbbbbbbbbb.
-bbbbnnnnnnbbbb
-bbbnwwwwwwnbbb
-bbnwwwwwwwwnbb
-bbywwwwwwwwybb
-bbywwkwwkwwybb
-bbywwkwwkwwybb
-bbywwwwwwwwybb
-bbbwwkwwkwwbbb
-bbbwwwkkwwwbbb
-bbbbwwwwwwbbbb
-.bbbbbbbbbbbb.
-""".split()
+FACE = [
+    ".bbbbbbbbbbbb.",
+    "bbbbnnnnnnbbbb",
+    "bbbnwwwwwwnbbb",
+    "bbnwwwwwwwwnbb",
+    "bbywwwwwwwwybb",
+    "bbywwkwwkwwybb",
+    "bbywwkwwkwwybb",
+    "bbywwwwwwwwybb",
+    "bbbwwkwwkwwbbb",
+    "bbbwwwkkwwwbbb",
+    "bbbbwwwwwwbbbb",
+    ".bbbbbbbbbbbb.",
+]
 DOTS = {"b": 27, "n": 17, "w": 231, "y": 221, "k": 233}
 
 
@@ -194,7 +194,8 @@ def choose(question: str, options, last: str) -> list[int]:
 
 
 def yes(question: str, default: bool = True, left: int = 2, color=bold) -> bool:
-    return ask(f"{question} [{'Y/n' if default else 'y/N'}]", "y" if default else "n", left, color).lower().startswith("y")
+    answer = ask(f"{question} [{'Y/n' if default else 'y/N'}]", "y" if default else "n", left, color)
+    return answer.lower().startswith("y")
 
 
 def welcome(*beside: str) -> None:
@@ -279,7 +280,11 @@ def still():
 
 def from_where(source: str):
     """The color of a rule's source, the same as on the page: trainer, repair, calls or handbook."""
-    return green if "mistake" in source else yellow if "trainer" in source else blue if source.startswith("calls") else dim
+    if "trainer" in source:
+        return yellow
+    if source.startswith("mistake"):
+        return green
+    return blue if source.startswith("calls") else dim
 
 
 _doing = ""

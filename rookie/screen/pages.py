@@ -36,9 +36,10 @@ def tour_page(live: bool = False, address: str = "") -> bytes:
     page = page.replace('data-mode="live"', 'data-mode="tour"' + (' data-live="yes"' if live else ""), 1)
     if address:                               # what a chat shows when someone sends the link
         where = html.escape(address.rstrip("/") + "/", quote=True)
+        about = "Watch it read the handbook, take a call, get one wrong, and repair its own rules."
         page = page.replace("</title>\n", f"""</title>
 <meta property="og:title" content="Rookie, an AI phone agent on its first day">
-<meta property="og:description" content="Watch it read the handbook, take a call, get one wrong, and repair its own rules.">
+<meta property="og:description" content="{about}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{where}">
 <meta property="og:image" content="{where}social.png">

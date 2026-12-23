@@ -81,10 +81,11 @@ class FirstVisit(Terminal):
                 self.assertNotIn("Traceback", shown)
 
     def test_a_command_to_type_is_never_broken_over_two_lines(self):
+        command = "python3 -m pip install -r requirements.txt"
         for columns in (30, 50, 80, 200):
             with mock.patch.object(console.shutil, "get_terminal_size", return_value=os.terminal_size((columns, 24))):
-                shown = console.message("Something is missing here. Get it with:  python3 -m pip install -r requirements.txt")
-            self.assertIn("python3 -m pip install -r requirements.txt", [line.split("  ")[-1] for line in shown.splitlines()])
+                shown = console.message(f"Something is missing here. Get it with:  {command}")
+            self.assertIn(command, [line.split("  ")[-1] for line in shown.splitlines()])
 
     def test_the_page_and_the_terminal_use_the_same_words(self):
         page = (config.ROOT / "rookie" / "screen" / "words.js").read_text(encoding="utf-8")

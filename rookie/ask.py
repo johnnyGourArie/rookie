@@ -41,7 +41,8 @@ def question(finding: dict) -> str:
     if line:
         return f"The handbook says: {line} But in the calls, representatives do this: {habit}. Which one do I follow?"
     money = ", and it costs money" if finding["customer_pays_less"] else ""
-    return f"In the calls, representatives do something the handbook doesn't ask for{money}: {habit}. Should I do it too?"
+    return (f"In the calls, representatives do something the handbook doesn't ask for{money}: {habit}. "
+            "Should I do it too?")
 
 
 def interpret(model, finding: dict, said: str) -> tuple[str, str]:

@@ -125,7 +125,8 @@ SPOKEN = ["עשו מה שהנציגים עושים, אבל רק פעם בשנה"
           "תסבירו לי, למה החשבון שלי עלה?!", "שלוש, שמונה, אחת, חמש.",
           "אני איתכם כבר שמונה שנים. תבטלו לי את הקנס!", "תודה. להתראות."]
 TO_HEBREW = [("last four digits", "בטח. מה ארבע הספרות האחרונות של תעודת הזהות שלך?"),       # Rookie's lines
-             ("Your bill is", "החשבון שלך הוא ₪144, ובחודש שעבר הוא היה ₪119. ההבדל הוא קנס איחור של ₪25, וביטלתי אותו."),
+             ("Your bill is", "החשבון שלך הוא ₪144, ובחודש שעבר הוא היה ₪119. "
+                              "ההבדל הוא קנס איחור של ₪25, וביטלתי אותו."),
              ("cancelled", "זהו, הקנס על חשבון 2026-12 בוטל. עוד משהו?"),
              ("welcome", "בשמחה. תודה שהתקשרת ל-Hoopoe Telecom, להתראות!")]
 IN_ENGLISH = dict(zip(SPOKEN + [GREETING["he"]] + [hebrew for _, hebrew in TO_HEBREW], [
@@ -204,7 +205,7 @@ class Voice(Story, RepoTest):
 
 class OwnVoice(Story, RepoTest):
     def test_with_no_speech_keys_the_browser_talks_and_listens(self):
-        with mock.patch.multiple(voice, ears=lambda: [], voices=lambda text="": []):
+        with mock.patch.multiple(voice, ears=list, voices=lambda text="": []):
             seen = self.play("own_voice.js")
         self.assertEqual([b["text"] for b in seen["bubbles"] if b["who"] == "caller"],
                          ["Why did my bill go up?", "It's 3815."])
@@ -233,7 +234,8 @@ class Tour(Story, RepoTest):
         for expected, measured in seen["heard"]:
             self.assertAlmostEqual(expected, measured, delta=0.15)
         self.assertEqual(seen["views"], ["study", "study", "call", "call", "repair", "call", "proof"])
-        self.assertEqual([re.search(r"\d+", text)[0] for text in seen["rules"]], ["13", "16", "17", "17", "17", "18", "18"])
+        rules = [re.search(r"\d+", text)[0] for text in seen["rules"]]
+        self.assertEqual(rules, ["13", "16", "17", "17", "17", "18", "18"])
         self.assertEqual(sorted(seen["took"]), list("1234567"))
         self.assertEqual(seen["numbers"], ["14 of 22", "16 of 22", "18 of 22"])
         self.assertRegex(seen["toast"], "^This is a recording")

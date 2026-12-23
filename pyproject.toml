@@ -1,0 +1,15 @@
+# Rookie needs no installation: `python3 -m rookie` runs it from this folder.
+# These are the settings of ruff, which looks at the code on GitHub after every change.
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["B", "C4", "E", "F", "PIE", "RET", "SIM", "UP", "W"]
+
+[tool.ruff.lint.per-file-ignores]
+# What the model reads has one thought to a line, however long that gets.
+"rookie/fix.py" = ["E501"]
+"rookie/loop.py" = ["E501"]
+"rookie/shadow.py" = ["E501"]

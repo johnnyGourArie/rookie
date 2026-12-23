@@ -30,7 +30,7 @@ from .helpers import RepoTest, customer
 
 HEARD = "למה החשבון שלי עלה?"
 THINKING = {"type": "thinking", "thinking": "", "signature": "sig-1"}
-STUDY = [json.dumps({"findings": FINDINGS})] + 2 * [json.dumps({"who_and_why": "", "true": True})]    # two are dangerous
+STUDY = [json.dumps({"findings": FINDINGS}), *2 * [json.dumps({"who_and_why": "", "true": True})]]  # two are dangerous
 LATE_FEE = shadow.judge(FINDINGS[2])
 
 
@@ -127,15 +127,16 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def do_GET(self):
+    def do_GET(self) -> None:
         loaded = {"models": [{"name": "qwen3.5:9b", "context_length": self.server.room}]}
         self.reply(loaded, status=200 if self.server.room and self.path == "/api/ps" else 404)
 
-    def do_POST(self):
+    def do_POST(self) -> None:
         raw = self.rfile.read(int(self.headers["Content-Length"]))
         path = self.path.split("?")[0]
         if path == "/api/generate":
-            return self.reply({}, status=200 if self.server.room else 404)
+            self.reply({}, status=200 if self.server.room else 404)
+            return
         try:
             body = json.loads(raw)
         except ValueError:
@@ -157,7 +158,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.reply({}, status=404)
 
-    def model(self, path, body):
+    def model(self, path, body) -> None:
         goodbye = "[HANGUP]" if "haiku" in body["model"] else "Hello, goodbye."
         default = {"/v1/messages": lambda: claude(text(goodbye), model=body["model"]),
                    "/v1/responses": lambda: gpt(says(goodbye)), "/v1/chat/completions": lambda: at_home(goodbye)}
@@ -166,15 +167,19 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/v1/chat/completions" and answer["usage"]["prompt_tokens"] is None:
                 answer["usage"]["prompt_tokens"] = len(json.dumps(body)) // 4
             if body.get("stream"):
-                return self.reply(b"".join(as_stream(answer)), "text/event-stream")
-            return self.reply(answer)
-        if answer.status != 200:
-            return self.reply(answer.error, status=answer.status)
-        start = b"".join(as_stream(claude(text("{")))[:3])
-        if answer.halfway == "an error":
-            return self.reply(start + f"event: error\ndata: {json.dumps(BUSY.error)}\n\n".encode(), "text/event-stream")
-        self.reply(start, "text/event-stream", length=99999)        # and then the line is dead
-        self.close_connection = True
+                self.reply(b"".join(as_stream(answer)), "text/event-stream")
+            else:
+                self.reply(answer)
+        elif answer.status != 200:
+            self.reply(answer.error, status=answer.status)
+        else:
+            start = b"".join(as_stream(claude(text("{")))[:3])
+            if answer.halfway == "an error":
+                start += f"event: error\ndata: {json.dumps(BUSY.error)}\n\n".encode()
+                self.reply(start, "text/event-stream")
+            else:
+                self.reply(start, "text/event-stream", length=99999)    # and then the line is dead
+                self.close_connection = True
 
 
 class ServiceTest(RepoTest):
@@ -187,11 +192,12 @@ class ServiceTest(RepoTest):
         self.addCleanup(self.service.server_close)
         self.addCleanup(self.service.shutdown)
         url = f"http://127.0.0.1:{self.service.server_port}"
-        keys = {name: "not-a-key" for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "ELEVENLABS_API_KEY",
-                                               "GEMINI_API_KEY")}
+        services = ("ANTHROPIC", "OPENAI", "ELEVENLABS", "GEMINI")
+        keys = {f"{service}_API_KEY": "not-a-key" for service in services}
         real = elevenlabs.client.ElevenLabs
-        for patch in (mock.patch.dict(os.environ, keys, ANTHROPIC_BASE_URL=url, OPENAI_BASE_URL=url + "/v1", ROOKIE_LOCAL_URL=url + "/v1",
-                                      GOOGLE_GEMINI_BASE_URL=url, NO_PROXY="127.0.0.1", no_proxy="127.0.0.1"),
+        for patch in (mock.patch.dict(os.environ, keys, ANTHROPIC_BASE_URL=url, OPENAI_BASE_URL=url + "/v1",
+                                      ROOKIE_LOCAL_URL=url + "/v1", GOOGLE_GEMINI_BASE_URL=url,
+                                      NO_PROXY="127.0.0.1", no_proxy="127.0.0.1"),
                       mock.patch.object(elevenlabs.client, "ElevenLabs", functools.partial(real, base_url=url)),
                       mock.patch.object(models, "BUDGET", trace.Budget()),
                       mock.patch.object(models.LocalModel, "roomy", set()),
@@ -370,7 +376,8 @@ class AtHome(ServiceTest):
         call, replies = self.phone("Why did my bill go up?", "3815")
         self.assertEqual((replies[1], call.account.actions), ("Done.", [["waive_late_fee", "2026-12"]]))
         first, second = self.asked(0), self.asked(1)
-        self.assertEqual((first["messages"][0]["role"], first["tools"][0]["function"]["name"]), ("system", "open_skill"))
+        self.assertEqual(first["messages"][0]["role"], "system")
+        self.assertEqual(first["tools"][0]["function"]["name"], "open_skill")
         kept, *results = second["messages"][2:]
         self.assertEqual((len(kept["tool_calls"]), kept["reasoning_content"]), (2, "Let me think."))
         self.assertEqual([(r["role"], r["tool_call_id"]) for r in results], [("tool", "call_1"), ("tool", "call_2")])
@@ -384,10 +391,11 @@ class AtHome(ServiceTest):
         self.assertEqual(self.asked(0)["response_format"]["json_schema"]["schema"]["required"], ["findings"])
 
     def test_every_list_it_writes_has_an_end(self):
-        self.answer(*map(at_home, [*STUDY, json.dumps({"why": "", "skill": "credits", "remove_rules": [], "add_rules": []}),
-                                   json.dumps({"why": "", "leave_out": [2], "add_rules": []})]))
+        repair = json.dumps({"why": "", "skill": "credits", "remove_rules": [], "add_rules": []})
+        self.answer(*map(at_home, [*STUDY, repair, json.dumps({"why": "", "leave_out": [2], "add_rules": []})]))
         shadow.learn(self.model)
-        fix.propose(self.model, fix.Case(scenarios.suite("visible")[0], ["missing credit"], [], "a test"), config.DAY_ONE_DIR)
+        case = fix.Case(scenarios.suite("visible")[0], ["missing credit"], [], "a test")
+        fix.propose(self.model, case, config.DAY_ONE_DIR)
         no = {"skill": "credits", "because": "", "removed": [], "added": ["One.", "Two."], "why": "Not the second one."}
         self.assertEqual(fix.revise(self.model, no)["add_rules"], ["One."])
         for body in (self.asked(0), self.asked(-2), self.asked(-1)):
@@ -399,7 +407,8 @@ class AtHome(ServiceTest):
             with mock.patch.dict(os.environ, ROOKIE_EFFORT=wanted):
                 self.answer(*map(at_home, STUDY))
                 shadow.learn(models.load(config.load("local")))
-                self.assertEqual([self.asked(-1).get(name) for name in ("reasoning_effort", "temperature", "presence_penalty")], sent)
+                asked = self.asked(-1)
+                self.assertEqual([asked.get(k) for k in ("reasoning_effort", "temperature", "presence_penalty")], sent)
 
     def test_ollama_with_its_short_default_is_noticed_before_the_first_question(self):
         self.answer()
@@ -418,9 +427,9 @@ class AtHome(ServiceTest):
                 shadow.learn(self.model)
 
     def test_no_server_says_how_to_start_one(self):
-        with mock.patch.dict(os.environ, ROOKIE_LOCAL_URL="http://127.0.0.1:9/v1"):
-            with self.assertRaisesRegex(models.ModelError, "Start one first.*ollama serve"):
-                check.thinking(self.settings)
+        with mock.patch.dict(os.environ, ROOKIE_LOCAL_URL="http://127.0.0.1:9/v1"), \
+                self.assertRaisesRegex(models.ModelError, "Start one first.*ollama serve"):
+            check.thinking(self.settings)
 
     def test_a_model_that_is_not_there_yet_says_how_to_get_it(self):
         self.answer(Failure(404, "not_found_error"))
@@ -464,7 +473,8 @@ class Speech(ServiceTest):
             self.assertEqual(voice.transcribe(b"sound", "audio/webm;codecs=opus", "he", service), HEARD)
 
     def test_the_set_up_check_speaks_and_listens(self):
-        self.assertEqual(check.talking(self.settings), f"ElevenLabs said “{check.WORDS['he']}”, and ElevenLabs heard “{HEARD}”.")
+        self.assertEqual(check.talking(self.settings),
+                         f"ElevenLabs said “{check.WORDS['he']}”, and ElevenLabs heard “{HEARD}”.")
 
     def test_every_voice(self):
         self.assertEqual(voice.voices(), ["elevenlabs", "gemini"])

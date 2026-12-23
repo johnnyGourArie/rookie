@@ -68,8 +68,9 @@ def difference(ours, theirs) -> list[str]:
             lines += ["", f"Only {(ours, theirs)[side].model} got these right:", ""]
         for pair in pairs:
             failed = pair[1 - side]
-            lines.append(f"- {KINDS.get(failed.scenario.kind, 'A real call')} ({failed.scenario.id}). About the other one: "
-                         f"{'; '.join(problem(found) for found in failed.problems)}")
+            kind = KINDS.get(failed.scenario.kind, "A real call")
+            problems = "; ".join(problem(found) for found in failed.problems)
+            lines.append(f"- {kind} ({failed.scenario.id}). About the other one: {problems}")
     return lines
 
 

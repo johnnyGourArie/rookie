@@ -59,7 +59,7 @@ class AtHome(RepoTest):
         self.get(packed, hashlib.sha256(packed).hexdigest())
         self.assertTrue(home_voice.ready())
         self.assertEqual(sorted(path.name for path in self.home.iterdir()), ["model.onnx", "voices.bin"])
-        self.assertEqual([path.name for path in self.home.parent.iterdir()], ["voice"])       # nothing left lying around
+        self.assertEqual([path.name for path in self.home.parent.iterdir()], ["voice"])     # nothing left lying around
 
     def test_another_file_is_never_opened(self):
         packed = archive(kokoro__model_onnx=b"something else")
@@ -80,7 +80,8 @@ class AtHome(RepoTest):
         self.assertEqual((kind, engine.generate.call_args[0]), ("audio/wav", ("It is 25 shekels.",)))
         with wave.open(io.BytesIO(sound)) as file:
             self.assertEqual((file.getframerate(), file.getnframes()), (24000, 3))
-            self.assertEqual(file.readframes(3)[4:], (-29490).to_bytes(2, "little", signed=True))   # as loud as it may be
+            loudest = (-29490).to_bytes(2, "little", signed=True)
+            self.assertEqual(file.readframes(3)[4:], loudest)
 
     def test_hebrew_is_left_to_someone_else(self):
         self.home.mkdir()

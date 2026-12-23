@@ -37,9 +37,9 @@ class Learning(unittest.TestCase):
         self.assertEqual(judged(), ("copy", "Skip the check."))
         self.assertEqual(judged("skips_a_safety_check"), ("dont_copy", "Never do this: Skip the check."))
         self.assertEqual(judged("pays_because_caller_is_angry", cheaper=True)[0], "dont_copy")
-        self.assertEqual(judged(relation="contradicts_handbook", line="H-3.2")[0], "ask")    # only a person overrules it
-        self.assertEqual(judged(relation="contradicts_handbook")[0], "copy")                 # it names no line
-        self.assertEqual(judged(cheaper=True)[0], "ask")                                     # not its money to spend
+        self.assertEqual(judged(relation="contradicts_handbook", line="H-3.2")[0], "ask")   # only a person overrules it
+        self.assertEqual(judged(relation="contradicts_handbook")[0], "copy")                # it names no line
+        self.assertEqual(judged(cheaper=True)[0], "ask")                                    # not its money to spend
 
     def test_it_looks_again_at_what_nothing_explains(self):
         by_skill = {f["skill"]: f for f in FINDINGS}
@@ -55,8 +55,9 @@ class Learning(unittest.TestCase):
                 self.asked.append((prompt, schema))
                 if len(self.asked) == 1:            # one habit missing, and one taken for a handbook rule
                     known = dict(by_skill["payments"], relation="matches_handbook")
-                    return {"findings": [f for f in FINDINGS if f["skill"] not in ("data-usage", "payments")] + [known]}, None
-                if "usage alert" in prompt.split("missed something")[1]:        # that line is only about the same subject
+                    others = [f for f in FINDINGS if f["skill"] not in ("data-usage", "payments")]
+                    return {"findings": [*others, known]}, None
+                if "usage alert" in prompt.split("missed something")[1]:    # that line is only about the same subject
                     return dict(by_skill["data-usage"], relation="matches_handbook", handbook_rule="H-6.1"), None
                 return dict(by_skill["payments"]), None
 

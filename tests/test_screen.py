@@ -1,6 +1,7 @@
 """The screen's server: who may talk to it, and a call through it with no keys."""
 import http.client
 import json
+import sys
 import threading
 import time
 import unittest
@@ -25,6 +26,12 @@ class Client:
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
+    def wait_for(self, condition):
+        limit = time.monotonic() + 30
+        while not condition():
+            self.assertLess(time.monotonic(), limit, "it never happened")
+            time.sleep(0.01)
+
     def request(self, method, path, body=None, **headers):
         connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=30)
         self.addCleanup(connection.close)
@@ -41,10 +48,9 @@ class Client:
         status, answer = self.request("POST", path, body)
         self.assertEqual(status, 200, answer)
         answer = json.loads(answer)
-        limit = time.monotonic() + 60
-        while answer == {"started": True} and time.monotonic() < limit:
-            answer = next((e["answer"] for e in self.seen if e["kind"] == "done"), answer)
-            time.sleep(0.01)
+        if answer == {"started": True}:
+            self.wait_for(lambda: any(e["kind"] == "done" for e in self.seen))
+            answer = next(e["answer"] for e in self.seen if e["kind"] == "done")
         return answer
 
 
@@ -84,8 +90,7 @@ class ScreenServer(Client, unittest.TestCase):
         answers = [({"english": "Hello?"}, None), models.ModelError("too busy")]
         self.screen.small_model = mock.Mock(structured=mock.Mock(side_effect=answers))
         self.screen.show({"kind": "caller", "text": "שלום?"})
-        while len(self.seen) < 2:
-            time.sleep(0.01)
+        self.wait_for(lambda: len(self.seen) == 2)
         self.assertEqual(self.seen[1], {"kind": "english", "line": "שלום?", "text": "Hello?"})
         self.screen.translate("שלום?")                # this time the service fails
         self.screen.show({"kind": "rookie", "text": "Hello."})
@@ -93,13 +98,36 @@ class ScreenServer(Client, unittest.TestCase):
         self.screen.translate(GREETING["he"])         # and Rookie's first line needs no service at all
         self.assertEqual(self.seen[-1]["text"], GREETING["en"])
 
+    def test_it_speaks_in_order_and_stops_when_the_caller_speaks(self):
+        made = []
+
+        def speak(text):
+            made.append(text)
+            if text == "Two.":
+                self.screen.hush()                    # the caller says something while this sound is being made
+            return b"sound", "audio/wav"
+        with mock.patch.multiple(voice, voices=lambda text="": ["kokoro"], warm_up=mock.DEFAULT, speak=speak):
+            self.screen.speak("One. Two. Three.")
+            self.wait_for(lambda: "Two." in made)
+            self.screen.speak("Four.")
+            self.wait_for(lambda: self.seen and self.seen[-1].get("text") == "Four.")
+        self.assertEqual(made, ["One.", "Two.", "Four."])
+        self.assertEqual([(e["text"], e["url"]) for e in self.seen], [("One.", "/sound/0"), ("Four.", "/sound/2")])
+
+    def test_without_a_model_it_says_what_to_do_before_anyone_calls(self):
+        with mock.patch.dict(sys.modules, anthropic=None), mock.patch.object(models.sys, "version_info", (3, 12)):
+            lacks = server.Screen("anthropic", None).state()["lacks"]
+        self.assertIn("pip install -r requirements.txt", lacks["why"])
+        self.assertEqual([way["title"].split()[0] for way in lacks["ways"]], ["Just", "With", "With"])
+        self.assertTrue(lacks["ways"][0]["commands"][0].endswith("rookie tour"))      # the first one needs nothing
+        self.assertIsNone(self.screen.state()["lacks"])                               # the stand-in is always there
+
     def test_the_call_waits_for_the_trainers_yes(self):
         answers = []
         waiting = threading.Thread(target=lambda: answers.append(
             self.screen.ask_trainer("give_credit", {"amount_ils": 30, "why": "x"}, "credits")))
         waiting.start()
-        while not self.seen:
-            time.sleep(0.01)
+        self.wait_for(lambda: self.seen)
         self.request("POST", "/approval", {"id": self.seen[0]["id"], "allow": True})
         waiting.join(5)
         self.assertEqual(answers, [True])

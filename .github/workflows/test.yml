@@ -9,6 +9,12 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: pipx run ruff==0.17.8 check .
+
   test:
     runs-on: ubuntu-latest
     steps:

@@ -39,12 +39,14 @@ def svg(rows: list, total: int, subtitle: str, stand_in: bool = False, taught: i
         middle = y + BAR / 2 + 6
         out.append(f'<text x="36" y="{middle:g}">{escape(name)}</text>')
         out.append(f'<clipPath id="row{i}"><rect x="{LEFT}" y="{y}" width="{PLOT}" height="{BAR}" rx="9"/></clipPath>')
-        out.append(f'<g clip-path="url(#row{i})"><rect class="track" x="{LEFT}" y="{y}" width="{PLOT}" height="{BAR}"/>')
+        out.append(f'<g clip-path="url(#row{i})">'
+                   f'<rect class="track" x="{LEFT}" y="{y}" width="{PLOT}" height="{BAR}"/>')
         for kind, passed in (("everyday", everyday), ("taught", learned)):
             width = PLOT * passed / total
             if passed:
                 out.append(f'<rect class="{kind}" x="{x:.1f}" y="{y}" width="{width - 2:.1f}" height="{BAR}"/>')
-                out.append(f'<text class="part" x="{x + width / 2 - 1:.1f}" y="{middle:g}" text-anchor="middle">{passed}</text>')
+                out.append(f'<text class="part" x="{x + width / 2 - 1:.1f}" y="{middle:g}" text-anchor="middle">'
+                           f'{passed}</text>')
             x += width
         out.append("</g>")
         out.append(f'<text x="{LEFT + PLOT + 24}" y="{middle + 3:g}"><tspan class="total">{everyday + learned}</tspan>'

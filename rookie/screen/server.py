@@ -438,11 +438,11 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, data: dict, code: int = 200) -> None:
         self._send(code, json.dumps(data, ensure_ascii=False).encode(), "application/json")
 
-    def do_GET(self):
-        if not self._from_here():
-            return self._json({"error": "Only from this computer."}, 403)
+    def do_GET(self) -> None:
         path = urlsplit(self.path).path
-        if path in self.files:
+        if not self._from_here():
+            self._json({"error": "Only from this computer."}, 403)
+        elif path in self.files:
             file, kind = self.files[path]
             self._send(200, file.read_bytes(), kind)
         elif path == "/tour":
@@ -457,7 +457,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json({"error": "Not found."}, 404)
 
-    def _stream(self):
+    def _stream(self) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-store")
@@ -478,7 +478,7 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             self.screen.listeners.discard(inbox)
 
-    def do_POST(self):
+    def do_POST(self) -> None:
         kind = (self.headers.get("Content-Type") or "").split(";")[0].strip()
         # A form on another site cannot send these types without asking first.
         if not self._from_here() or not (kind == "application/json" or kind.startswith("audio/")):
@@ -498,7 +498,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in SLOW:
             threading.Thread(target=self.screen.work, args=job, daemon=True).start()
             return self._json({"started": True})
-        self._json(*self.screen.work(*job))
+        return self._json(*self.screen.work(*job))
 
 
 def make_server(provider: str | None, model: str | None, port: int,

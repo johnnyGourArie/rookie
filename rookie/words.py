@@ -78,7 +78,10 @@ def problem(text: str) -> str:
 
 def plainly(text: str) -> str:
     """The same words inside a longer text."""
-    return re.sub(r"\b(?:missing|unexpected) \w+", lambda m: m[0] if problem(m[0]) == m[0] else f"“{problem(m[0])}”", text)
+    def plain(found) -> str:
+        better = problem(found[0])
+        return found[0] if better == found[0] else f"“{better}”"
+    return re.sub(r"\b(?:missing|unexpected) \w+", plain, text)
 
 
 def source(rule_source: str) -> str:

@@ -78,8 +78,8 @@ class SelfRepair(RepoTest):
         record = pulls.publish(result, root=self.root)
         self.assertNotIn("mistake", (self.root / "skills" / "late-fees.md").read_text())
         changed = git(self.root, "diff", "--name-only", "main", record["branch"]).split()
-        self.assertEqual(sorted(changed), ["skills/late-fees.md", "tests/regressions/R%s.json"
-                                           % case.scenario.id[1:], "tests/saved_answers.jsonl"])
+        self.assertEqual(sorted(changed), ["skills/late-fees.md", f"tests/regressions/{case.scenario.id}.json",
+                                           "tests/saved_answers.jsonl"])
         self.assertEqual(guard.check("main", record["branch"], self.root), [])
 
         pulls.approve(record["id"], root=self.root)
@@ -158,7 +158,8 @@ class SelfRepair(RepoTest):
         second = fix.repair(case, self.settings, self.model, None, root=self.root)
         self.assertEqual((second.ok, second.attempts, second.change()), (True, 2, first.change()))
         self.assertIn("1. The trainer said no: Leave out the last line.", pulls.text(second))
-        self.assertEqual((second.proposal["why"], second.proposal["heard"]), (first.proposal["why"], "The trainer said so."))
+        self.assertEqual(second.proposal["why"], first.proposal["why"])
+        self.assertEqual(second.proposal["heard"], "The trainer said so.")
         case.tried.append(dict(second.change(), by="trainer", why="Only once a year."))
         third = fix.repair(case, self.settings, self.model, None, root=self.root)
         self.assertEqual(third.change()["added"], [*first.change()["added"], "Only once a year."])
@@ -167,7 +168,8 @@ class SelfRepair(RepoTest):
         skills_dir = self.root / "skills"
         rule = skills.load_all(skills_dir)["late-fees"].rules[0]
         other = "Say the date."
-        proposal = {"skill": "late-fees", "remove_rules": [rule.text], "add_rules": [rule.text.lower(), other], "why": ""}
+        proposal = {"skill": "late-fees", "why": "", "remove_rules": [rule.text],
+                    "add_rules": [rule.text.lower(), other]}
         removed, added = fix.apply_change(proposal, skills_dir, "mistake R001")
         self.assertEqual((removed, [r.text for r in added]), ([], [other]))
         self.assertIn(rule, skills.load_all(skills_dir)["late-fees"].rules)

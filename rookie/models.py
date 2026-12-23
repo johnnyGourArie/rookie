@@ -117,7 +117,8 @@ class AnthropicModel:
         try:
             import anthropic
         except ImportError:
-            raise NoModel(f"The package that talks to Claude is missing. Get it with:  {PYTHON} -m pip install -r requirements.txt") from None
+            raise NoModel("The package that talks to Claude is missing. "
+                          f"Get it with:  {PYTHON} -m pip install -r requirements.txt") from None
         self.sdk = anthropic
         self.client = anthropic.Anthropic(max_retries=RETRIES)
         signed = {name.lower() for name, value in self.client.default_headers.items() if value}
@@ -247,7 +248,8 @@ class OpenAIModel:
         try:
             import openai
         except ImportError:
-            raise NoModel(f"The package that talks to this model is missing. Get it with:  {PYTHON} -m pip install openai") from None
+            raise NoModel("The package that talks to this model is missing. "
+                          f"Get it with:  {PYTHON} -m pip install openai") from None
         self.sdk = openai
         try:
             self.client = self._connect()
@@ -366,7 +368,8 @@ class LocalModel(OpenAIModel):
             raise ModelError(f"No model answers at {self.url}. Start one first, for example with Ollama:  "
                              "OLLAMA_CONTEXT_LENGTH=32768 ollama serve") from None
         except self.sdk.NotFoundError:
-            raise ModelError(f"{self.url} has no model called {self.model}. With Ollama:  ollama pull {self.model}") from None
+            raise ModelError(f"{self.url} has no model called {self.model}. "
+                             f"With Ollama:  ollama pull {self.model}") from None
         except self.sdk.OpenAIError as error:
             raise ModelError(f"The model server on this computer said: {error}") from error
 

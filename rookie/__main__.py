@@ -159,7 +159,8 @@ def cmd_voice(args) -> None:
                     line.text = f"{done // 1_000_000} of {size // 1_000_000} MB" if done < size else "Unpacking"
                 home_voice.download(progress)
         except OSError as error:
-            raise Trouble(f"That did not work: {error}. Try again, or go on without it: then your browser speaks.") from error
+            raise Trouble(f"That did not work: {error}. "
+                          "Try again, or go on without it: then your browser speaks.") from error
     path = config.state_dir() / "hello.wav"
     with console.busy("Taking a breath"):
         path.write_bytes(voice.speak(args.say or f"{GREETING['en']} It's my first week, so please be patient with me.",
@@ -180,7 +181,8 @@ def cmd_learn(args) -> None:
     terminal.show_findings(findings)
     if dropped:
         out()
-        console.paragraph(f"Left out {len(dropped)} more, with fewer than {shadow.ENOUGH_CALLS} real calls behind them.", color=dim)
+        console.paragraph(f"Left out {len(dropped)} more, with fewer than {shadow.ENOUGH_CALLS} real calls "
+                          "behind them.", color=dim)
     terminal.show_score(result)
     answers = ask.interview(findings, terminal.scripted_answer if args.auto else terminal.typed_answer(model))
     ask.save(answers)
@@ -275,7 +277,8 @@ def compare(model, settings, callers) -> None:
     console.title("What each step was worth")
     for label, everyday, taught in rows:
         right = everyday + taught
-        out(f"    {label:<24} {blue('█' * everyday)}{yellow('█' * taught)}{dim('░' * (len(calls) - right))}  {right} of {len(calls)}")
+        bar = blue("█" * everyday) + yellow("█" * taught) + dim("░" * (len(calls) - right))
+        out(f"    {label:<24} {bar}  {right} of {len(calls)}")
     out(f"\n    {blue('█')} everyday calls    {yellow('█')} calls that need something the handbook doesn't say")
     results = results_folder(settings.provider == "standin")
     (results / "scores.json").write_text(json.dumps(runs, indent=2, ensure_ascii=False), "utf-8")
@@ -299,7 +302,8 @@ def cmd_exam(args) -> None:
     stand_in_warning(settings)
     model = models.load(settings)
     calls = scenarios.exam(args.skill, args.calls)
-    report = terminal.run_calls(calls, model, config.SKILLS_DIR, settings, terminal.caller_model(settings), traces="exam")
+    callers = terminal.caller_model(settings)
+    report = terminal.run_calls(calls, model, config.SKILLS_DIR, settings, callers, traces="exam")
     terminal.show_report(report)
     ledger = gate.Ledger(gate.Policy(), model.model)
     drill.update_levels(report, ledger)
@@ -318,7 +322,8 @@ def cmd_levels(args) -> None:
             if name not in policy.skills():
                 raise Trouble(f"There is no such skill. These can change accounts: {', '.join(policy.skills())}")
             ledger.set(name, level)
-    console.title("What each skill may do", "watch: say what it would do.  suggest: tell the trainer.  ask first: with your yes.  alone: earned.")
+    console.title("What each skill may do", "watch: say what it would do.  suggest: tell the trainer.  "
+                  "ask first: with your yes.  alone: earned.")
     out()
     colors = {"watch": dim, "suggest": dim, "ask_first": yellow, "alone": green}
     for name in policy.skills():
@@ -391,7 +396,7 @@ def cmd_fix(args) -> None:
         progress.done()
     if not result.ok:
         raise Trouble(f"No safe repair after {result.attempts} attempts. Nothing was changed. "
-                           f"To try another failed call, take its name from the drill:  {COMMAND} fix --case NAME")
+                      f"To try another failed call, take its name from the drill:  {COMMAND} fix --case NAME")
     record = pulls.publish(result, open_pr=args.pr)
     terminal.show_repair(result)
     console.title("It waits for your answer", record["url"] or f"on the branch {record['branch']}, not pushed")
@@ -452,8 +457,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")
 
     def command(name: str, run, model: bool = False):
-        about = ABOUT[name]
-        new = sub.add_parser(name, parents=[common] if model else [], help=about, description=f"{about[0].upper()}{about[1:]}.")
+        about = f"{ABOUT[name][0].upper()}{ABOUT[name][1:]}."
+        new = sub.add_parser(name, parents=[common] if model else [], description=about)
         new.set_defaults(run=run)
         return new
 
@@ -461,7 +466,8 @@ def build_parser() -> argparse.ArgumentParser:
     tour.add_argument("--port", type=int, default=8322)
     tour.add_argument("--no-browser", action="store_true", help="don't open the browser")
     tour.add_argument("--save", metavar="FOLDER", help="save it as a folder of files, for a web server")
-    tour.add_argument("--address", default="", help="with --save: where it will be, so that a shared link shows a picture")
+    tour.add_argument("--address", default="",
+                      help="with --save: where it will be, so that a shared link shows a picture")
     play = command("replay", cmd_replay)
     play.add_argument("file", nargs="?", help="another recording, or the log of a call")
     play.add_argument("--fast", action="store_true", help="without pauses")
@@ -475,21 +481,26 @@ def build_parser() -> argparse.ArgumentParser:
     train.add_argument("--port", type=int, default=8321)
     train.add_argument("--no-browser", action="store_true", help="don't open the browser")
     chat = command("chat", cmd_chat, model=True)
-    chat.add_argument("--customer", metavar="NUMBER", default="050-000-0001", help="who is calling, see world/customers.json")
+    chat.add_argument("--customer", metavar="NUMBER", default="050-000-0001",
+                      help="who is calling, see world/customers.json")
     chat.add_argument("--quiet", action="store_true", help="show only the conversation")
     chat.add_argument("--no-review", action="store_true", help="don't ask if the call went well")
     speech = command("voice", cmd_voice)
     speech.add_argument("--say", metavar="WORDS", help="what to say")
-    speech.add_argument("--compare", action="store_true", help="one Hebrew sentence from each speech service you have a key for")
+    speech.add_argument("--compare", action="store_true",
+                        help="one Hebrew sentence from each speech service you have a key for")
 
     learn = command("learn", cmd_learn, model=True)
     learn.add_argument("--auto", action="store_true", help="take the trainer's answers from the answer key")
     drills = command("drill", cmd_drill, model=True)
-    drills.add_argument("--split", choices=["visible", "hidden"], default="visible", help="practice calls, or the ones repairs never see")
+    drills.add_argument("--split", choices=["visible", "hidden"], default="visible",
+                        help="practice calls, or the ones repairs never see")
     drills.add_argument("--per-kind", metavar="N", type=int, default=2, help="calls of each kind")
-    drills.add_argument("--compare", action="store_true", help="the handbook, the calls and the trainer's answers, step by step, with a chart")
+    drills.add_argument("--compare", action="store_true",
+                        help="the handbook, the calls and the trainer's answers, step by step, with a chart")
     drills.add_argument("--regressions", action="store_true", help="only the calls that once went wrong")
-    drills.add_argument("--answers", choices=["record", "replay"], help="save the model's answers, or use the saved ones")
+    drills.add_argument("--answers", choices=["record", "replay"],
+                        help="save the model's answers, or use the saved ones")
     drills.add_argument("--if-saved", action="store_true", help="with --answers replay: fine if there are none")
     drills.add_argument("--strict", action="store_true", help="end with an error if a call goes wrong")
     exam = command("exam", cmd_exam, model=True)
@@ -542,7 +553,8 @@ def main(argv=None) -> None:
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
     finally:
         if BUDGET.spent:
-            print(dim(f"  This cost ${BUDGET.spent:.2f} in all. It stops by itself at ${BUDGET.limit:.2f}."), file=sys.stderr)
+            cost = f"  This cost ${BUDGET.spent:.2f} in all. It stops by itself at ${BUDGET.limit:.2f}."
+            print(dim(cost), file=sys.stderr)
 
 
 if __name__ == "__main__":

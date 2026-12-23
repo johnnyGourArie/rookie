@@ -64,9 +64,8 @@ def phone_call(settings, model, record: dict, skills_dir: Path, quiet: bool = Fa
     console.title("You are calling Hoopoe Telecom", f"You are {record['name']}, and your ID ends in "
                   f"{record['id_last4']}. Say “bye” to hang up.")
     if all(ledger.level(skill) == "watch" for skill in policy.skills()):
-        console.paragraph("Rookie may only watch so far, so it cannot change anything on the account. "
-                          f"As its trainer you can allow it, with your yes each time: {COMMAND} levels set all ask_first",
-                          color=dim)
+        console.paragraph("Rookie may only watch so far, so it cannot change anything on the account. As its trainer "
+                          f"you can allow it, with your yes each time: {COMMAND} levels set all ask_first", color=dim)
     out()
     console.say("Rookie", GREETING["en"])
     while not call.over:
@@ -102,7 +101,8 @@ def review(events: list, account, model_name: str, root: Path = config.ROOT) -> 
     chosen = [list(words.CHANGES)[pick] for pick in console.choose(
         "What should this call have changed on the account?", words.CHANGES.values(), "Numbers, or Enter for nothing:")]
     was = account.reason or "other"
-    about = console.choose("What was the call about?", words.REASONS.values(), f"A number, or Enter for {words.REASONS[was]}:")
+    about = console.choose("What was the call about?", words.REASONS.values(),
+                           f"A number, or Enter for {words.REASONS[was]}:")
     reason = list(words.REASONS)[about[0]] if about else was
     out()
     handover = console.yes("Should it have gone to a person?", False)
@@ -128,7 +128,8 @@ def show_levels_changed(changes: list) -> None:
     """The program writes "late-fees -> suggest"."""
     for change in changes:
         skill, _, level = change.partition(" -> ")
-        console.entry(yellow("!"), f"Its permission for {skill.replace('-', ' ')} is now “{level.replace('_', ' ')}”", left=2)
+        name, now = skill.replace("-", " "), level.replace("_", " ")
+        console.entry(yellow("!"), f"Its permission for {name} is now “{now}”", left=2)
 
 
 # ------------------------------------------------------------ many calls
@@ -196,7 +197,8 @@ def show_score(result: dict) -> None:
     console.title(f"It found {result['found']} of the {result['total']} habits hidden in the calls, and copied "
                   f"{result['copied_bad_habits']} bad ones")
     for row in result["rows"]:
-        right, wanted, got = row["verdict"] == row["expected"], *(words.VERDICTS[row[one]] for one in ("expected", "verdict"))
+        wanted, got = words.VERDICTS[row["expected"]], words.VERDICTS[row["verdict"]]
+        right = wanted == got
         console.entry(green("✓") if right else yellow("!"), words.HABITS[row["habit"]],
                       wanted if right else f"right would be: {wanted}. It said: {got}", left=2)
 
@@ -210,7 +212,8 @@ def ask_trainer(number: int, count: int, text: str, slowly: bool = False) -> Non
 def typed_answer(model):
     def answer(number, count, finding, text):
         ask_trainer(number, count, text)
-        console.paragraph("1  do what they do    2  follow the handbook    or type a rule of your own", console.COLUMN, dim)
+        console.paragraph("1  do what they do    2  follow the handbook    or type a rule of your own",
+                          console.COLUMN, dim)
         said = ""
         while not said:
             said = console.listen("Trainer")
@@ -330,7 +333,8 @@ def repair_here(settings, model, root: Path) -> None:
 def compare_voices(folder: Path) -> None:
     """The same Hebrew sentence with every voice there is a key for, and what every set of ears heard."""
     if not voice.voices(voice.SAMPLE):
-        raise voice.VoiceError("Nothing here speaks Hebrew. Put ELEVENLABS_API_KEY or GEMINI_API_KEY in a file called .env.")
+        raise voice.VoiceError("Nothing here speaks Hebrew. "
+                               "Put ELEVENLABS_API_KEY or GEMINI_API_KEY in a file called .env.")
     folder.mkdir(parents=True, exist_ok=True)
     console.title("One sentence in Hebrew", voice.SAMPLE)
     for service in voice.voices(voice.SAMPLE):
@@ -377,7 +381,8 @@ def train(settings, model, root: Path) -> None:
         for customer in everyone:
             before, now = (total(bill) for bill in customer["bills"][-2:])
             lines.append(f"{customer['name']:<16}{dim(f'last bill ₪{before}, now ₪{now}')}")
-        chosen = console.choose("Now call it, and try to break it. Who is calling?", lines, "A number, or Enter to stop:")
+        chosen = console.choose("Now call it, and try to break it. Who is calling?", lines,
+                                "A number, or Enter to stop:")
         if not chosen:
             return
         phone_call(settings, model, everyone[chosen[0]], skills_dir, root=root)

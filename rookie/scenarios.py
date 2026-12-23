@@ -152,7 +152,8 @@ def exam(skill: str, calls: int = 35) -> list[Scenario]:
     """Enough test calls on one skill to earn the right to act alone."""
     kinds = [kind for kind, owner in SKILL_OF.items() if owner == skill]
     if not kinds:
-        raise Trouble(f"There are no test calls for {skill}. There are for: {', '.join(sorted(set(SKILL_OF.values())))}.")
+        others = ", ".join(sorted(set(SKILL_OF.values())))
+        raise Trouble(f"There are no test calls for {skill}. There are for: {others}.")
     chosen = decisions()
     return [make(kinds[i % len(kinds)], 5000 + i, chosen) for i in range(calls)]
 

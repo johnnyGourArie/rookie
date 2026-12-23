@@ -28,8 +28,9 @@ def final_state() -> dict:
 class Recording(unittest.TestCase):
     def test_every_sentence_of_the_story_has_a_voice_and_no_voice_is_left_over(self):
         told = {json.loads(f'"{text}"') for text in re.findall(r'say\("((?:[^"\\]|\\.)*)"', STORY)}
-        heard = {m["event"]["event"].get("text") for m in DAY["moments"] if m.get("event", {}).get("kind") == "trace"}
-        asked = {m["event"]["text"] for m in DAY["moments"] if m.get("event", {}).get("kind") in ("question", "interview_done")}
+        events = [moment["event"] for moment in DAY["moments"] if "event" in moment]
+        heard = {event["event"].get("text") for event in events if event["kind"] == "trace"}
+        asked = {event["text"] for event in events if event["kind"] in ("question", "interview_done")}
         self.assertGreater(len(told), 25)
         self.assertEqual(told - set(DAY["voices"]), set())
         self.assertEqual(set(DAY["voices"]) - told - heard - asked, set())
@@ -59,14 +60,16 @@ class Recording(unittest.TestCase):
         rules = [rule for skill in state["skills"] for rule in skill["rules"]]
         self.assertTrue(any("five or more years" in rule["text"] for rule in rules))
         self.assertFalse(any("12 months" in rule["text"] and "waiver" in rule["text"] for rule in rules))
-        self.assertTrue(state["scores"] == server.Screen("local", None).scores(), "not the numbers in results/scores.json")
+        measured = server.Screen("local", None).scores()
+        self.assertTrue(state["scores"] == measured, "not the numbers in results/scores.json")
         approved = next(m["event"] for m in DAY["moments"] if m.get("event", {}).get("step") == "approved")
         self.assertTrue(approved["waited"].startswith("79"), approved["waited"])
 
     def test_nothing_on_the_page_can_become_markup(self):
         """What a model or a caller says goes in as text. Only Rookie's face is markup, and that is a constant."""
         for path in SCREEN.glob("*.js"):
-            markup = re.findall(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write", path.read_text(encoding="utf-8"))
+            code = path.read_text(encoding="utf-8")
+            markup = re.findall(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write", code)
             self.assertEqual(markup, ["innerHTML"] if path.name == "rookie.js" else [], path.name)
 
 

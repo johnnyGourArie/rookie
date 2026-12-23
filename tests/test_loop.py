@@ -89,8 +89,8 @@ class OneCall(unittest.TestCase):
         for opened, first, heard in (("billing", offer, plain), ("payments", offer, offer), ("billing", promise, plain),
                                      ("billing", hint, plain), ("billing", no, no)):
             with self.subTest(first.text, opened=opened):
-                call, _ = call_with(Script(use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": opened})),
-                                           first, plain))
+                begin = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": opened}))
+                call, _ = call_with(Script(begin, first, plain))
                 self.assertEqual(call.hear("It's 3815. What is this charge?"), heard.text)
 
     def test_a_later_offer_needs_a_fresh_look_at_the_rules(self):
@@ -102,7 +102,7 @@ class OneCall(unittest.TestCase):
                 model = Script(opened, link, plan, second)
                 call, _ = call_with(model)
                 self.assertEqual(call.hear("It's 3815. Money is tight."), link.text)
-                self.assertEqual(call.hear("I can't pay all of it."), second.text)      # the caller hears its second answer
+                self.assertEqual(call.hear("I can't pay all of it."), second.text)  # the caller hears its second answer
                 self.assertIn("above ₪400", model.said[-1])
                 self.assertIn("latest bill ₪144", model.said[-1])
 
@@ -122,14 +122,16 @@ class OneCall(unittest.TestCase):
                 self.assertEqual([NOT_HEARD in text for text in model.said[-2:]], [True, False])
         spoken = Reply("It's an add-on. I can give you a credit.", tool_calls=opened.tool_calls[1:], stop="tools",
                        model="stand-in")
-        call, _ = call_with(Script(use(("verify_identity", {"id_last4": "3815"})), spoken, Reply("No.", model="stand-in")))
+        verified, no = use(("verify_identity", {"id_last4": "3815"})), Reply("No.", model="stand-in")
+        call, _ = call_with(Script(verified, spoken, no))
         self.assertEqual(call.hear("It's 3815."), "It's an add-on. No.")
 
     def test_a_caller_who_asks_for_a_person_gets_one(self):
         verified = use(("verify_identity", {"id_last4": "3815"}))
         english = Reply("I can't refund that. Would you like me to connect you to a manager?", model="stand-in")
         hebrew = Reply("אני לא יכול. רוצה שאעביר אותך למנהל?", model="stand-in")
-        for line, answer, passed_on in (("Let me speak to your manager!", english, True), ("תנו לי לדבר עם מנהל!", hebrew, True),
+        for line, answer, passed_on in (("Let me speak to your manager!", english, True),
+                                        ("תנו לי לדבר עם מנהל!", hebrew, True),
                                         ("I want my money back!", english, False)):
             with self.subTest(line):
                 call, account = call_with(Script(verified, answer, answer, answer))
