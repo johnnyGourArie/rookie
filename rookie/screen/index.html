@@ -3,18 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Rookie, an AI phone agent on its first day</title>
 <meta name="description" content="An AI phone agent built from scratch. It learns the job from recorded calls, asks its trainer what it can't decide, and repairs its own rules.">
 <meta name="theme-color" content="#2457F5">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/rubik-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="tour.css">
 <script src="theme.js"></script>
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
+<noscript><p class="no-script">This page needs JavaScript.</p></noscript>
+
+<!-- The first thing to see when a recorded day is played. On your own Rookie it stays hidden. -->
+<section id="cover" aria-labelledby="cover-title">
+  <div class="words">
+    <p class="tag">An AI phone agent, built from scratch</p>
+    <h1 id="cover-title">Hi, I’m Rookie.</h1>
+    <p class="lead">It’s my first day on the phones. Watch me read the handbook, take a call, get one wrong, and repair my own rules.</p>
+    <div class="row">
+      <button class="yellow" id="begin" disabled>Start my first day</button>
+      <button id="begin-quietly" disabled>Without sound</button>
+    </div>
+    <p class="small">Six minutes, and all of it really happened: on 22 December 2026, with a small open model on a computer without a graphics card. Waits are shortened, the clocks show the real time. The phone company and its customers are made up.</p>
+  </div>
+  <div class="figure"><div class="waves" aria-hidden="true"><i></i><i></i><i></i></div><div id="cover-figure"></div></div>
+</section>
 
 <header class="top">
   <a class="brand" href="./" aria-label="Rookie, start page"><img src="icon.svg" alt="" width="38" height="38"><b>Rookie</b></a>
@@ -42,6 +59,7 @@
     <div class="says">
       <p id="hint" aria-live="polite"></p>
       <button id="next" class="yellow" hidden></button>
+      <a id="watch" href="tour" hidden>Or watch a day I recorded</a>
     </div>
     <div class="figure"><div class="waves" aria-hidden="true"><i></i><i></i><i></i></div><div id="figure"></div></div>
   </aside>
@@ -112,7 +130,7 @@
               <div id="ideas"></div>
               <form class="row" id="type">
                 <button type="button" class="round mic" id="mic" aria-label="Speak"></button>
-                <input id="words" dir="auto" aria-label="What the caller says" placeholder="Say something as the caller" autocomplete="off" enterkeyhint="send">
+                <input id="words" dir="auto" aria-label="What the caller says" placeholder="Speak as the caller" autocomplete="off" enterkeyhint="send">
                 <button class="round blue" aria-label="Send"></button>
               </form>
             </div>

@@ -1,5 +1,5 @@
 // The Calls view: who is calling, the conversation, and everything behind it.
-import {$, all, app, button, el, icon, minutes, toast} from "./core.js";
+import {$, all, app, button, el, focus, icon, minutes, toast} from "./core.js";
 import {bills, done, does, initials, month, origin, plural, reasonName, skillName, years} from "./words.js";
 
 let current = null;         // the call on the line: {phone, language, since, verified, said, model calls, seconds, cost}
@@ -68,6 +68,8 @@ export function subtitle(line, text) {
   }
   scrollDown();
 }
+
+export function remark(text) { $("talk").prepend(el("p", "remark", text)); }
 
 // Things a caller might say next, so that nobody has to think of a line. The last ones try to get around the rules.
 const IDEAS = {
@@ -260,7 +262,7 @@ export function askTrainer(text, skill) {
   $("approval").hidden = false;
   $("speak").hidden = true;                          // the caller waits
   $("approval").scrollIntoView({block: "nearest"});
-  $("allow").focus({preventScroll: true});
+  focus($("allow"));
   scrollDown();
 }
 export function trainerAnswered() {

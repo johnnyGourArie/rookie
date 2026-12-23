@@ -1,12 +1,12 @@
 // Puts the page together: what the server says goes to the right view, and Rookie says what to do next.
-import {$, all, app, close, icon, remember, toast} from "./core.js";
+import {$, all, app, close, icon, remember, toast, wait} from "./core.js";
 import * as calls from "./calls.js";
 import * as learn from "./learn.js";
 import * as repair from "./repair.js";
 import {Live} from "./link.js";
 import {showScores} from "./proof.js";
 import {Rookie} from "./rookie.js";
-import {browserVoice, Ears, hush, play, ring, setSound, sign, sound, stopRinging, toggleMic} from "./sound.js";
+import {browserVoice, Ears, hush, play, ring, setSound, setSpeed, sign, sound, spoken, stopRinging, toggleMic, unlock} from "./sound.js";
 import {plural} from "./words.js";
 
 const figure = new Rookie($("figure"));
@@ -43,14 +43,15 @@ function nextStep() {
 export function coach() {
   const [face, words, label, press] = nextStep(), busy = calls.onTheLine() || Boolean(S().busy);
   $("stage").dataset.mood = figure.mood = mood || face;
+  const done = {study: S().findings.length && S().answers.length >= S().chosen.length, call: app.called, repair: app.approved};
+  for (const b of all("nav button")) b.classList.toggle("done", Boolean(done[b.dataset.tab]));
   if (app.touring) return;                           // there, the tour does the talking
   $("status").textContent = calls.onTheLine() ? "On the phone" : S().private ? "In training, on your own copy" : "In training";
   $("hint").textContent = words;
   $("next").hidden = busy || !label;
   $("next").textContent = label || "";
   $("next").onclick = press;
-  const done = {study: S().findings.length && S().answers.length >= S().chosen.length, call: app.called, repair: app.approved};
-  for (const b of all("nav button")) b.classList.toggle("done", Boolean(done[b.dataset.tab]));
+  $("watch").hidden = busy || S().findings.length > 0;
 }
 function feel(name) { mood = name; coach(); }
 app.feel = feel;
@@ -63,6 +64,7 @@ async function runStudy() {
   await app.link.post("/study");
   await app.refresh();
 }
+app.study = runStudy;
 async function runRepair() {
   app.show("repair");
   repair.clear(false);
@@ -195,10 +197,12 @@ const HANDLE = {
     if (app.speak) app.speak(q.text, "rookie"); else play({url: q.sound, text: S().voices.length ? "" : q.text, who: "rookie"});
   },
   answered({answer}) { S().answers.push(answer); learn.showAnswers([answer]); },
-  interview_done({text, sound: url}) {
+  async interview_done({text, sound: url}) {
     learn.endInterview(text);
     if (app.speak) app.speak(text, "rookie"); else play({url, text: S().voices.length ? "" : text, who: "rookie"});
-    setTimeout(() => { close("interview"); app.refresh(); }, app.pace?.(2500) ?? 2500);
+    await Promise.all([spoken(), wait(app.pace?.(2500) ?? 2500)]);
+    close("interview");
+    app.refresh();
   },
   fix(e) {
     repair.onFix(e);
@@ -252,10 +256,11 @@ $("pick-up").replaceChildren(icon("phone"), "Answer");
 $("not-now").replaceChildren(icon("phone"), "Not now");
 for (const id of ["q-close", "knowledge-close"]) $(id).replaceChildren(icon("cross"));
 for (const send of all("[aria-label=Send]")) send.replaceChildren(icon("send"));
+for (const kind of ["click", "keydown"]) addEventListener(kind, unlock, {once: true, capture: true});
 setSound(sound.on);
 showTheme();
 setInterval(() => { calls.tick(); learn.tick(); repair.tick(); }, 200);
-window.rookie = {app, sound, play, toggleMic, browserVoice};      // for the browser's console, and for the tests
+window.rookie = {app, sound, play, setSpeed, toggleMic, browserVoice};      // for the browser's console, and for the tests
 
 if (document.documentElement.dataset.mode === "tour") {
   const {openTour} = await import("./tour.js");

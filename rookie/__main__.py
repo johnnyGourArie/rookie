@@ -505,6 +505,15 @@ def cmd_screen(args) -> None:
     server.serve(args.provider, args.model, args.port, args.open)
 
 
+def cmd_tour(args) -> None:
+    from .screen import pages
+    if args.save:
+        count = pages.save(Path(args.save), args.address)
+        print(f"Saved Rookie's first day as {count} files in {args.save}. Any web server can show it.")
+    else:
+        pages.play(args.port, not args.no_browser)
+
+
 def cmd_check(args) -> None:
     if not check.run(config.load(args.provider, args.model)):
         raise SystemExit(1)
@@ -546,7 +555,14 @@ def build_parser() -> argparse.ArgumentParser:
     chat.add_argument("--no-review", action="store_true", help="don't ask if the call went well")
     chat.set_defaults(run=cmd_chat)
 
-    play = sub.add_parser("replay", help="play a saved session, no API key needed")
+    tour = sub.add_parser("tour", help="watch Rookie's first day in the browser, no API key needed")
+    tour.add_argument("--port", type=int, default=8322)
+    tour.add_argument("--no-browser", action="store_true", help="don't open the browser")
+    tour.add_argument("--save", metavar="FOLDER", help="save it as a folder of files, for a web server")
+    tour.add_argument("--address", default="", help="with --save: where it will be, so that a shared link shows a picture")
+    tour.set_defaults(run=cmd_tour)
+
+    play = sub.add_parser("replay", help="play a saved session in the terminal, no API key needed")
     play.add_argument("file", nargs="?", help="a recording or a call log")
     play.add_argument("--fast", action="store_true", help="without pauses")
     play.set_defaults(run=cmd_replay)

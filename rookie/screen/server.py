@@ -23,9 +23,8 @@ from .. import ask, config, console, drill, fix, gate, models, pulls, shadow, sk
 from ..loop import GREETING, Call
 from ..tools import REASONS, Account
 from ..trace import Trace
+from .pages import page_files, tour_page
 
-TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
-         ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2"}
 OPENING = "Hi, it's Rookie. My first shift starts in an hour and something doesn't add up. "
 THANKS = "Thank you. I wrote that down."
 ENGLISH = {"type": "object", "properties": {"english": {"type": "string"}}, "required": ["english"],
@@ -36,13 +35,6 @@ SLOW = {"/study", "/fix", "/approve"}         # can take minutes, so the page he
 
 class Refused(Exception):
     pass
-
-
-def page_files(folder: Path = Path(__file__).parent) -> dict[str, tuple[Path, str]]:
-    """{address: (file, type)}, listed once at the start. No other file can be reached, whatever is asked."""
-    found = {f"/{path.relative_to(folder).as_posix()}": (path, TYPES[path.suffix])
-             for path in folder.rglob("*") if path.suffix in TYPES}
-    return {**found, "/": found["/index.html"]}
 
 
 def customers() -> list[dict]:
@@ -414,6 +406,8 @@ class Handler(BaseHTTPRequestHandler):
         if path in self.files:
             file, kind = self.files[path]
             self._send(200, file.read_bytes(), kind)
+        elif path == "/tour":
+            self._send(200, tour_page(live=True), "text/html; charset=utf-8")
         elif path == "/events":
             self._stream()
         elif path == "/state":

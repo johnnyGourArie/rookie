@@ -44,6 +44,7 @@ const ICONS = {
   clock: "M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM12 7.5V12l3 2",
   branch: "M7 8.5v7M7 8.5a2.2 2.2 0 1 0 0-4.5 2.2 2.2 0 0 0 0 4.5ZM7 20a2.2 2.2 0 1 0 0-4.5A2.2 2.2 0 0 0 7 20ZM17 8.5A2.2 2.2 0 1 0 17 4a2.2 2.2 0 0 0 0 4.5ZM17 8.5c0 4-10 2-10 7",
   note: "M6 3.5h8.5L19 8v12.5H6zM14 3.5V8.5h5M9 13h6M9 16.5h6",
+  pointer: "M4 3l15.5 8.2-6.9 1.9-3.6 6.4z",
 };
 export function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -56,20 +57,23 @@ export function icon(name) {
   return svg;
 }
 
+// Puts the keyboard where it is needed next. In the tour the page presses its own buttons, so it stays where it is.
+export const focus = (node) => { if (!app.touring) node?.focus({preventScroll: true}); };
+
 // Something that lies over the page. The page behind it can't be reached until it closes.
 let cameFrom = null;
-export function open(id, focus) {
+export function open(id, first) {
   if ($(id).hidden) cameFrom = document.activeElement;
   $(id).hidden = false;
   for (const behind of all(".top, .shell")) behind.inert = true;
-  (focus || $(id).querySelector("button")).focus({preventScroll: true});
+  focus(first || $(id).querySelector("button"));
 }
 export function close(id) {
   if ($(id).hidden) return;
   $(id).hidden = true;
   if (document.querySelector(".overlay:not([hidden])")) return;
   for (const behind of all(".top, .shell")) behind.inert = false;
-  cameFrom?.focus({preventScroll: true});
+  focus(cameFrom);
 }
 
 export const minutes = (ms) => {

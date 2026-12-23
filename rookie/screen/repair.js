@@ -35,6 +35,12 @@ export function clear(all = true) {
   $("again").hidden = true;
   attempt = null;
 }
+export function forget() {
+  mistakeAt = approvedAt = null;
+  $("mistake").replaceChildren();
+  showMistake(null);
+  showWaiting(null);
+}
 function rule(line, kind) {
   const [, text, source] = line.match(/^- (.*?)(?: \[([^\]]*)\])?$/) || [null, line, ""];
   const [from, words] = origin(source || "");

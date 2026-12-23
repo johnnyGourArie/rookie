@@ -7,6 +7,7 @@ export const sound = {
   recorder: null,                                    // the microphone, while someone is speaking
   on: remembered("sound") !== "off",
   speed: 1,
+  skipping: false,                                   // the tour jumps to another chapter, without a sound
 };
 
 /* ---------- voices ---------- */
@@ -26,8 +27,26 @@ export function browserVoice(text) {
 }
 
 const waiting = [], atRest = [];
-// One player for every line: a phone only plays sound from an element that a person has started once.
+// One player for every line: a phone, and Safari, only play sound from an element that a person has started once.
 const player = new Audio();
+export function unlock() {
+  if (!sound.line) { player.src = SILENCE; player.play().catch(() => {}); }
+  if (window.AudioContext) { tones ||= new AudioContext(); tones.resume(); }
+}
+// The shortest sound file there is: 44 bytes that say what it is, and then nothing.
+const SILENCE = URL.createObjectURL(new Blob([new Uint8Array([82, 73, 70, 70, 36, 1, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 1, 0,
+  64, 31, 0, 0, 64, 31, 0, 0, 1, 0, 8, 0, 100, 97, 116, 97, 0, 1, 0, 0]), new Uint8Array(256).fill(128)], {type: "audio/wav"}));
+
+// Safari plays a file only if its server can send it in pieces. So a line is loaded first, and played from memory.
+const loaded = new Map();
+export function load(url) {
+  if (!loaded.has(url)) {
+    const file = fetch(url).then((response) => { if (!response.ok) throw Error(response.status); return response.blob(); }).then((blob) => URL.createObjectURL(blob));
+    file.catch(() => loaded.delete(url));
+    loaded.set(url, file);
+  }
+  return loaded.get(url);
+}
 
 // line: {url, text, who, seconds, shape}. With no url, the browser's own voice reads the text.
 // A recorded line knows its `seconds` and its `shape`: how loud it is, as 15 digits for every second.
@@ -41,13 +60,25 @@ function next() {
   const line = sound.line = waiting.shift() || null;
   if (!line) { rest(); return; }
   const ended = () => { if (sound.line === line && !line.held) next(); };
+  // The same time without the sound, so the page keeps its rhythm. A line of unknown length is over at once.
+  const quietly = () => {
+    let left = 1000 * (line.seconds || 0), since = 0;
+    if (sound.line !== line) return;
+    line.go = () => { since = performance.now(); line.timer = setTimeout(ended, left / sound.speed); };
+    line.stop = () => { clearTimeout(line.timer); left -= (performance.now() - since) * sound.speed; };
+    if (!line.held) line.go();
+  };
   line.began = performance.now();
+  line.stop = line.go = () => {};
   if (line.url) {
-    Object.assign(player, {src: line.url, muted: !sound.on, onended: ended, onerror: ended});
-    player.playbackRate = sound.speed;
-    player.play().catch(ended);
-    line.stop = () => player.pause();
-    line.go = () => player.play();
+    load(line.url).then((src) => {
+      if (sound.line !== line) return;
+      Object.assign(player, {src, muted: !sound.on, onended: ended, onerror: quietly});
+      player.playbackRate = sound.speed;
+      line.stop = () => player.pause();
+      line.go = () => player.play().catch((error) => { if (error.name !== "AbortError") quietly(); });
+      if (!line.held) line.go();
+    }).catch(quietly);
   } else if (line.voice) {
     const words = new SpeechSynthesisUtterance(line.text);
     Object.assign(words, {voice: line.voice, lang: line.voice.lang, pitch: line.who === "caller" ? 0.8 : 1.05,
@@ -55,11 +86,7 @@ function next() {
     speechSynthesis.speak(words);
     line.stop = () => speechSynthesis.cancel();
     line.go = ended;                                 // a browser's voice can't be trusted to go on where it stopped
-  } else {                                           // the same time without the sound, so the page keeps its rhythm
-    line.go = () => { line.timer = setTimeout(ended, 1000 * line.seconds / sound.speed); };
-    line.stop = () => clearTimeout(line.timer);
-    line.go();
-  }
+  } else quietly();
 }
 const rest = () => { for (const resolve of atRest.splice(0)) resolve(); };
 export function hush() {
@@ -69,6 +96,11 @@ export function hush() {
   if (last) last.stop();
   rest();
 }
+// How long everything that waits to be said still takes, in seconds.
+export const left = () => [sound.line, ...waiting].reduce((sum, line) => sum + (line?.seconds || 0), 0)
+  - (sound.line ? position() : 0);
+export const position = () => (sound.line?.url ? player.currentTime : (performance.now() - (sound.line?.began || 0)) / 1000 * sound.speed);
+export function setSpeed(speed) { player.playbackRate = sound.speed = speed; }
 // The pause button of the tour.
 export function hold(on) {
   if (!sound.line) return;
@@ -113,7 +145,7 @@ const SIGNS = {
   tick: [[1175, 0, 0.05]],
 };
 export function sign(name) {
-  if (sound.on && window.AudioContext) for (const one of SIGNS[name]) note(one, name === "ring" ? 0.12 : name === "tick" ? 0.025 : 0.05);
+  if (sound.on && !sound.skipping && window.AudioContext) for (const one of SIGNS[name]) note(one, name === "ring" ? 0.12 : name === "tick" ? 0.025 : 0.05);
 }
 export function ring() {
   clearInterval(ringer);
