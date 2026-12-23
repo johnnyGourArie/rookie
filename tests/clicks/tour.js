@@ -14,6 +14,17 @@ require('./open')(async ({ page, shot }) => {
   const is = (what) => page.waitForFunction((what) => document.body.dataset.tour === what, what);
   const chapter = (n) => page.waitForFunction((n) => location.hash === `#${n}`, n);
   await shot('cover');
+  seen.covered = await page.evaluate(() => {
+    const [text, head] = ['#cover .words', '#cover-figure'].map((part) => document.querySelector(part).getBoundingClientRect());
+    return head.top < text.bottom - 1 && head.left < text.right - 1;
+  });
+  await page.evaluate(() => {                     // all along: does what Rookie says fit in its corner?
+    window.cut = new Set();
+    setInterval(() => {
+      const [corner, says] = ['#stage', '.says'].map((part) => document.querySelector(part).getBoundingClientRect());
+      if (says.top < corner.top - 1 || says.bottom > corner.bottom + 1) window.cut.add(document.querySelector('.says').innerText);
+    }, 20);
+  });
 
   await page.click('#begin');
   await is('playing');
@@ -54,5 +65,6 @@ require('./open')(async ({ page, shot }) => {
   await page.waitForSelector('#toast', { state: 'visible' });
   seen.toast = await page.textContent('#toast');
   await shot('look-around');
+  seen.cut = await page.evaluate(() => [...window.cut]);
   return seen;
 }, { ready: '#begin:not([disabled])', path: '/rookie/', pretend });

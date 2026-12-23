@@ -99,7 +99,7 @@ class Typed(Story, RepoTest):
         self.story("1280x860")
 
     def test_the_same_on_a_phone(self):
-        self.story("390x844")
+        self.story("390x664")            # what Safari leaves free of an iPhone's screen
 
 
 class PullRequest(Story, GitHubTest):
@@ -231,6 +231,7 @@ class Tour(Story, RepoTest):
         seen = self.click("tour.js", http.server.ThreadingHTTPServer(("127.0.0.1", 0), files), size)
         self.assertEqual(len(seen["chapters"]), 7)
         self.assertTrue(seen["stoodStill"])
+        self.assertEqual((seen["covered"], seen["cut"]), (False, []))      # Rookie hides no text, and its own fits
         for expected, measured in seen["heard"]:
             self.assertAlmostEqual(expected, measured, delta=0.15)
         self.assertEqual(seen["views"], ["study", "study", "call", "call", "repair", "call", "proof"])
@@ -244,7 +245,7 @@ class Tour(Story, RepoTest):
         self.story("1280x720")
 
     def test_the_recorded_day_on_a_phone(self):
-        self.story("390x844")
+        self.story("390x664")            # what Safari leaves free of an iPhone's screen
 
 
 if __name__ == "__main__":

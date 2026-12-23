@@ -131,7 +131,7 @@ export async function press(what, who = TRAINER) {
   const before = at, node = document.querySelector(what);
   await reach(node, who);
   if (at !== before) return;
-  hand.classList.add("down");
+  hand.classList.toggle("down", seen(node));         // a small screen leaves some buttons out, and pressing still works
   sign("tick");
   await sleep(110);
   if (at === before) { lookAt(null); node.click(); }
@@ -190,7 +190,8 @@ function draw() {
 
 let place = [innerWidth * 0.6, innerHeight * 0.8];
 async function reach(node, who) {
-  if (!seen(node)) return;                           // small screens leave some buttons out, and pressing still works
+  if (!lit?.contains(node)) lookAt(null);            // nobody works in the dark
+  if (!seen(node)) return;
   bring(node);
   clearTimeout(hides);
   hand.dataset.who = who;

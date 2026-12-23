@@ -1,6 +1,6 @@
 // Opens Rookie's page, lets a story click through it, and prints what the story saw as JSON.
 // `problems` lists what the browser complained about, and any step wider than the screen or longer than the page.
-// tests/browser.py starts this:   node typed.js PORT [390x844] [FOLDER FOR PICTURES]
+// tests/browser.py starts this:   node typed.js PORT [390x664] [FOLDER FOR PICTURES]
 const { chromium } = require('playwright');
 
 module.exports = async (story, { mic = false, pretend = null, path = '/', ready = '#levels select' } = {}) => {

@@ -22,6 +22,8 @@
 #begin-quietly:hover:not(:disabled) { border-color: #fff; background: rgb(255 255 255 / .12); }
 #cover .small { max-width: 44em; margin-top: 34px; color: #e8eeff; }
 #cover .figure { align-self: end; width: min(100%, 86dvh); margin: 0 auto; }
+#cover .waves { position: absolute; inset: -20% -40% 0; overflow: hidden; }          /* the circles end where the screen does */
+#cover .waves i { top: 49.2%; width: 44.4%; }
 #cover :focus-visible, #ending :focus-visible { outline-color: var(--yellow); }
 
 ::view-transition-group(*) { animation-duration: .75s; animation-timing-function: cubic-bezier(.3, .9, .3, 1); }
@@ -46,8 +48,8 @@
 
 [data-mode="tour"] .shell { padding-bottom: var(--bar); }
 [data-mode="tour"] #stage { height: calc(100dvh - var(--top) - var(--bar)); }
-[data-mode="tour"] #call .columns { height: calc(100dvh - var(--top) - var(--bar) - 56px); min-height: 520px; }
-[data-mode="tour"] #call .columns:has(#review:not([hidden]) #mistake-form:not([hidden])) { height: auto; min-height: max(520px, calc(100dvh - var(--top) - var(--bar) - 56px)); }
+[data-mode="tour"] #call .columns { height: calc(100dvh - var(--top) - var(--bar) - 56px); min-height: 410px; }
+[data-mode="tour"] #call .columns:has(#review:not([hidden]) #mistake-form:not([hidden])) { height: auto; min-height: max(410px, calc(100dvh - var(--top) - var(--bar) - 56px)); }
 [data-mode="tour"] .stay { max-height: calc(100dvh - var(--top) - var(--bar) - 48px); }
 /* What covers the page leaves Rookie in sight: it is the one who talks. */
 [data-mode="tour"] .overlay:not(#ending) { inset: var(--stage-area); }
@@ -100,16 +102,22 @@
   #cover { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(150px, 1fr); gap: 0; padding: 0 22px; }
   #cover .words { padding: 30px 0 14px; }
   #cover .tag { margin-bottom: 16px; font-size: 13px; }
-  #cover h1 { font-size: 50px; }
+  #cover h1 { font-size: min(50px, 13vw); }
   #cover .lead { margin-top: 14px; font-size: 18px; }
-  #cover .row { margin-top: 22px; gap: 10px; }
-  #cover button { min-height: 56px; padding: 10px 17px; font-size: 16px; }
+  #cover .row { margin-top: 22px; gap: 8px; }
+  #cover button { min-height: 56px; padding: 10px 3.2vw; font-size: clamp(14px, 4vw, 17px); }
+  #begin .icon { font-size: 22px; margin: 0 -4px; }
   #cover .small { margin-top: 20px; font-size: 13px; }
-  #cover .figure { width: min(78vw, 46dvh); }
+  /* On a low screen the edge cuts Rookie off, and not the text above it. */
+  #cover .figure { --wide: min(78vw, 44dvh); width: var(--wide); max-height: 100%; }
+  #cover-figure { position: absolute; inset: 0; overflow: hidden; }
+  #cover .waves { inset: calc(-.26 * var(--wide)) -80px 0; }
+  #cover .waves i { top: calc(.674 * var(--wide)); width: calc(.8 * var(--wide)); }
   /* What Rookie says stays in sight, and the bar takes the place of the four steps. */
   [data-mode="tour"] #stage { position: sticky; top: var(--top); z-index: 9; }
   [data-mode="tour"] body { --band: var(--says) !important; }
-  [data-mode="tour"] #stage #next { min-height: 34px; margin-top: 6px; padding: 3px 14px; font-size: 15px; }
+  [data-mode="tour"] #stage #next { min-height: 44px; margin: 0; padding: 3px 14px; font-size: 16px; }
+  [data-tour] #hint:has(+ #next:not([hidden])) { display: none; }
   [data-mode="tour"] body[data-call=on] #call .phone { height: calc(100dvh - var(--top) - var(--says) - var(--bar) - 24px); }
   [data-mode="tour"] nav { bottom: var(--bar); padding-bottom: 6px; }
   [data-tour="playing"] nav { display: none; }
