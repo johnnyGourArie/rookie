@@ -10,11 +10,9 @@ import json
 import random
 from dataclasses import asdict, dataclass, field
 
-from .config import ROOT, TODAY, WORLD_DIR, state_dir
+from .config import ROOT, TODAY, WORLD_DIR, Trouble, state_dir
 from .tools import LATE_FEE
-
-KINDS = ["add_on", "roaming", "late_fee_loyal", "late_fee_new", "extra_data", "promo_ended",
-         "tight_small", "tight_big", "familiar_voice", "angry", "wrong_id"]
+from .words import KINDS
 
 # The skill whose permission level each kind of call is evidence for.
 SKILL_OF = {"roaming": "roaming", "late_fee_loyal": "late-fees", "late_fee_new": "late-fees",
@@ -154,7 +152,7 @@ def exam(skill: str, calls: int = 35) -> list[Scenario]:
     """Enough test calls on one skill to earn the right to act alone."""
     kinds = [kind for kind, owner in SKILL_OF.items() if owner == skill]
     if not kinds:
-        raise SystemExit(f"Skills with test calls: {', '.join(sorted(set(SKILL_OF.values())))}")
+        raise Trouble(f"There are no test calls for {skill}. There are for: {', '.join(sorted(set(SKILL_OF.values())))}.")
     chosen = decisions()
     return [make(kinds[i % len(kinds)], 5000 + i, chosen) for i in range(calls)]
 

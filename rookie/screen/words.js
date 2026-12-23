@@ -27,7 +27,7 @@ const REASONS = {roaming: "a trip abroad", late_fee: "a late fee", extra_data: "
 export const reasonName = (reason) => REASONS[reason] || reason;
 
 // The grader's words: "missing waive_late_fee", "wrong call reason: None (should be add_on)", ...
-const CHANGES = {waive_late_fee: "cancel the late fee", payment_plan: "split the bill", payment_link: "send a payment link",
+const CHANGES = {waive_late_fee: "cancel the late fee", payment_plan: "split the bill in installments", payment_link: "send a payment link",
   travel_bundle: "add the travel bundle", usage_alert: "turn on the usage alert", stay_discount: "give the stay discount",
   credit: "give money back", hand_over: "pass the call to a person"};
 export function problem(text) {

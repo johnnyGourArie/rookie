@@ -6,8 +6,9 @@ record, never what Rookie said.
 from __future__ import annotations
 
 import copy
+import json
 
-from .config import TODAY
+from .config import TODAY, WORLD_DIR
 
 REASONS = {"roaming": "used the phone abroad", "late_fee": "a late payment fee",
            "extra_data": "used more data than the plan has", "promo_ended": "a discount ended",
@@ -49,6 +50,10 @@ TOOLS = [
 
 NEEDS_ID = {"waive_late_fee", "create_payment_plan", "send_payment_link", "add_travel_bundle",
             "turn_on_usage_alert", "apply_stay_discount", "give_credit"}
+
+
+def customers() -> list[dict]:
+    return json.loads((WORLD_DIR / "customers.json").read_text(encoding="utf-8"))
 
 
 def total(bill: dict) -> int:

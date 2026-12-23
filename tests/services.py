@@ -292,12 +292,12 @@ class Claude(ServiceTest):
 
     def test_the_set_up_check_asks_both_models(self):
         self.answer(claude(text('{"ready": true}')), claude(tool(1, "open_skill", name="billing"), stop="tool_use"))
-        self.assertEqual(check.calls(self.settings), "claude-opus-5-6 and claude-haiku-5-5 both answered")
+        self.assertEqual(check.thinking(self.settings), "claude-opus-5-6 and claude-haiku-5-5 both answered.")
         self.assertEqual([body["model"] for _, _, body in self.service.asked],
                          ["claude-opus-5-6", "claude-opus-5-6", "claude-haiku-5-5"])
         self.answer(Failure(401, "authentication_error"))
         with self.assertRaisesRegex(models.ModelError, "Check ANTHROPIC_API_KEY"):
-            check.calls(self.settings)
+            check.thinking(self.settings)
 
     def test_nothing_is_sent_once_the_money_is_gone(self):
         self.answer()
@@ -405,11 +405,11 @@ class AtHome(ServiceTest):
         self.answer()
         self.service.room = 4096
         with self.assertRaisesRegex(models.ModelError, "only 4096 tokens.*OLLAMA_CONTEXT_LENGTH"):
-            check.calls(self.settings)
+            check.thinking(self.settings)
         self.assertEqual(self.service.asked, [])
         self.service.room = 32768
         self.answer(at_home('{"ready": true}'), at_home("", (1, "open_skill", {"name": "billing"})))
-        self.assertEqual(check.calls(self.settings), "qwen3.5:9b answered")
+        self.assertEqual(check.thinking(self.settings), "qwen3.5:9b answered.")
 
     def test_a_server_that_reads_only_the_end_is_noticed(self):
         for tokens in (4096, 2047):         # cut to its limit, or to half of it
@@ -420,19 +420,19 @@ class AtHome(ServiceTest):
     def test_no_server_says_how_to_start_one(self):
         with mock.patch.dict(os.environ, ROOKIE_LOCAL_URL="http://127.0.0.1:9/v1"):
             with self.assertRaisesRegex(models.ModelError, "Start one first.*ollama serve"):
-                check.calls(self.settings)
+                check.thinking(self.settings)
 
     def test_a_model_that_is_not_there_yet_says_how_to_get_it(self):
         self.answer(Failure(404, "not_found_error"))
         with self.assertRaisesRegex(models.ModelError, "ollama pull qwen3.5:9b"):
-            check.calls(self.settings)
+            check.thinking(self.settings)
 
     def test_a_model_that_ignores_tools_is_not_ready(self):
         self.answer(at_home('{"ready": true}'), at_home("Billing is a skill."))
         with self.assertRaisesRegex(models.ModelError, "needs a model that can call tools"):
-            check.calls(self.settings)
+            check.thinking(self.settings)
         self.answer(at_home('{"ready": true}'), at_home("", (1, "open_skill", {"name": "billing"})))
-        self.assertEqual(check.calls(self.settings), "qwen3.5:9b answered")
+        self.assertEqual(check.thinking(self.settings), "qwen3.5:9b answered.")
 
     def test_the_callers_do_not_think(self):
         self.answer()
@@ -464,7 +464,7 @@ class Speech(ServiceTest):
             self.assertEqual(voice.transcribe(b"sound", "audio/webm;codecs=opus", "he", service), HEARD)
 
     def test_the_set_up_check_speaks_and_listens(self):
-        self.assertEqual(check.talking(self.settings), f"elevenlabs said {check.WORD}, elevenlabs heard {HEARD}")
+        self.assertEqual(check.talking(self.settings), f"ElevenLabs said “{check.WORDS['he']}”, and ElevenLabs heard “{HEARD}”.")
 
     def test_every_voice(self):
         self.assertEqual(voice.voices(), ["elevenlabs", "gemini"])

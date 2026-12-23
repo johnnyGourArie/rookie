@@ -14,17 +14,16 @@ import re
 import threading
 import time
 import traceback
-import webbrowser
 from functools import cached_property
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from .. import ask, config, console, drill, fix, gate, models, pulls, shadow, skills, voice
+from .. import ask, config, drill, fix, gate, models, pulls, shadow, skills, voice, words
 from ..loop import GREETING, Call
-from ..tools import REASONS, Account
+from ..tools import REASONS, Account, customers
 from ..trace import Trace
-from .pages import page_files, tour_page
+from .pages import page_files, stay, tour_page
 
 OPENING = "Hi, it's Rookie. My first shift starts in an hour and something doesn't add up. "
 THANKS = "Thank you. I wrote that down."
@@ -34,12 +33,8 @@ MAX_BODY = 15_000_000
 SLOW = {"/study", "/fix", "/approve"}         # can take minutes, so the page hears the end as an event
 
 
-class Refused(Exception):
+class Refused(config.Trouble):
     pass
-
-
-def customers() -> list[dict]:
-    return json.loads((config.WORLD_DIR / "customers.json").read_text(encoding="utf-8"))
 
 
 def recorded_calls() -> list[dict]:
@@ -86,6 +81,15 @@ class Screen:
     @cached_property
     def model(self):                     # built on first use, so the page loads without a key
         return models.load(self.settings)
+
+    @cached_property
+    def lacks(self) -> dict | None:
+        """What is missing before Rookie can think, and three ways to go on. Usually nothing."""
+        try:
+            _ = self.model
+        except models.NoModel as error:
+            return {"why": str(error), "ways": models.ways()}
+        return None
 
     @cached_property
     def small_model(self):               # plays the test callers, and puts English under Hebrew
@@ -146,11 +150,11 @@ class Screen:
         return {
             "private": self.private, "busy": self.busy.locked(),
             "model": self.settings.model, "stand_in": self.settings.provider == "standin",
-            "ears": voice.ears(),
+            "lacks": self.lacks, "ears": voice.ears(),
             "customers": customers(), "calls": recorded_calls(), "handbook": handbook(),
             "skills": [dataclasses.asdict(skill) for skill in skills.load_all(self.skills_dir).values()],
             "levels": {s: ledger.level(s) for s in policy.skills()}, "level_names": gate.LEVELS,
-            "choices": fix.CHOICES, "reasons": list(REASONS),
+            "choices": list(words.CHANGES.items()), "reasons": list(REASONS),
             "findings": findings, "score": shadow.score(findings) if findings else None,
             "chosen": chosen(findings),
             "answers": saved("answers.json", []),
@@ -233,7 +237,7 @@ class Screen:
         """The permission check waits here while the trainer decides on the page."""
         number = str(time.monotonic_ns())
         waiting = self.approvals[number] = {"event": threading.Event(), "allow": False}
-        self.publish("approval", id=number, text=console.describe(action, args), skill=skill)
+        self.publish("approval", id=number, text=words.describe(action, args), skill=skill)
         waiting["event"].wait(120)          # no answer means no
         del self.approvals[number]
         self.publish("approval_done", id=number, allow=waiting["allow"])
@@ -248,7 +252,7 @@ class Screen:
     def review(self, data: dict) -> dict:
         if not self.finished:
             raise Refused("There is no finished call to review.")
-        chosen = [name for name, _ in fix.CHOICES if name in data.get("chosen", [])]
+        chosen = [name for name in words.CHANGES if name in data.get("chosen", [])]
         case, lowered, blocked = fix.report_mistake(
             self.finished.trace.events, chosen, data.get("reason"), bool(data.get("handover")),
             str(data.get("note", "")).strip(), self.model.model, self.root)
@@ -356,7 +360,7 @@ class Screen:
         """Does one thing and is free again. Problems are shown on the page."""
         try:
             answer, status = self.handle(path, kind, body, query), 200
-        except (Refused, models.ModelError, fix.FixError, voice.VoiceError, SystemExit) as error:
+        except config.Trouble as error:
             answer, status = {"error": str(error)}, 400
         except Exception as error:
             traceback.print_exc()
@@ -508,12 +512,5 @@ def make_server(provider: str | None, model: str | None, port: int,
 def serve(provider: str | None, model: str | None, port: int, open_browser: bool,
           root: Path | None = None) -> None:
     server = make_server(provider, model, port, root)
-    url = f"http://127.0.0.1:{server.server_port}"
-    print(f"Rookie's screen: {url}   (Ctrl+C to stop)")
     server.RequestHandlerClass.screen.wake()
-    if open_browser:
-        webbrowser.open(url)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
+    stay("Rookie is waiting for its trainer" if root else "Rookie is waiting for you", server, open_browser)

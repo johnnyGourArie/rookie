@@ -14,14 +14,15 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import guard
-from .config import ROOT, state_dir
+from . import guard, words
+from .config import COMMAND, ROOT, state_dir
 from .fix import Case, FixError, Repair, not_this, test_file
 from .gate import Ledger, Policy
 
 AUTHOR = "Rookie <rookie@localhost>"
 SAID_NO = {"tests": "The tests said no", "trainer": "The trainer said no", "guard": "Refused before testing"}
 FINE = ("success", "neutral", "skipped")
+GROUPS = {"visible test calls": "practice calls", "hidden test calls": "hidden calls"}
 PAUSE, STARTS_WITHIN, ENDS_WITHIN = 4, 90, 900      # seconds, waiting for the tests on GitHub
 
 
@@ -31,7 +32,7 @@ def _run(command: list, cwd: Path) -> str:
     try:
         done = subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8")
     except FileNotFoundError:
-        raise FixError(f"{command[0]} is not installed.")
+        raise FixError(f"{command[0]} is not installed.") from None
     if done.returncode:
         raise FixError(f"{' '.join(command[:3])} failed: {done.stderr.strip() or done.stdout.strip()}")
     return done.stdout.strip()
@@ -74,13 +75,13 @@ def check_ready(root: Path = ROOT, pr: bool = False) -> None:
     try:
         _git(root, "rev-parse", "--verify", "HEAD")
     except FixError:
-        raise FixError("Fixes are git branches, so this needs a git repository with a commit.")
+        raise FixError("Fixes are git branches, so this needs a git repository with a commit.") from None
     if _git(root, "status", "--porcelain", "--", "skills", "tests"):
-        raise FixError("There are uncommitted changes. Commit what Rookie learned first:\n"
-                       "  git add skills tests && git commit -m 'What Rookie knows now'")
+        raise FixError("There are changes that are not committed yet. Do that first:  "
+                       "git add skills tests && git commit -m 'What Rookie knows now'")
     if pending():
         raise FixError(f"{pending()[-1]['id']} is still waiting for your answer: "
-                       "python -m rookie approve, or reject.")
+                       f"{COMMAND} approve, or reject.")
     if pr:
         if not shutil.which("gh"):
             raise FixError("A pull request needs the GitHub CLI: https://cli.github.com")
@@ -88,7 +89,7 @@ def check_ready(root: Path = ROOT, pr: bool = False) -> None:
         try:
             ahead = _git(root, "rev-list", "--count", f"origin/{base}..{base}")
         except FixError:
-            raise FixError(f"Put the repository on GitHub first: git push -u origin {base}")
+            raise FixError(f"Put the repository on GitHub first: git push -u origin {base}") from None
         if ahead != "0":
             raise FixError(f"Push {base} first (git push), so the pull request shows only the fix.")
         if not _github(root).get("permissions", {}).get("push"):
@@ -97,28 +98,36 @@ def check_ready(root: Path = ROOT, pr: bool = False) -> None:
 
 # ------------------------------------------------------------- the proposal
 
+def scores(check) -> list[list[str]]:
+    """The test calls that went right, before and after the change."""
+    rows = [["the failed call", "no" if check.reproduced else "yes on replay", "yes"]]
+    for group, (passed, total) in check.after.items():
+        rows.append([GROUPS.get(group, group), f"{check.before[group][0]}/{total}", f"{passed}/{total}"])
+    return rows
+
+
+def ran_again(check) -> str:
+    return (f"With the change, {check.ran} of the {sum(n for _, n in check.after.values())} test calls "
+            "were run again. The others never opened this skill, so nothing changed for them.")
+
+
 def text(result: Repair) -> str:
-    """What the trainer reads before deciding, and the body of the pull request."""
+    """The body of a pull request: everything a trainer needs to decide."""
     case, check = result.case, result.check
     lines = [f"**What went wrong** ({case.origin})", ""]
-    lines += [f"- {p}" for p in case.problems]
+    lines += [f"- {words.problem(problem)}" for problem in case.problems]
     if case.note:
         lines += ["", f"Trainer's note: {case.note}"]
     if case.tried:
         lines += ["", "**Tried before**", ""]
-        lines += [f"{number}. {SAID_NO[tried['by']]}: {tried['why'] or 'no reason given'}"
+        lines += [f"{number}. {SAID_NO[tried['by']]}: {words.plainly(tried['why']) or 'no reason given'}"
                   for number, tried in enumerate(case.tried, 1)]
     lines += ["", f"**The change**, in `skills/{result.proposal['skill']}.md` only", "", "```diff"]
     lines += [f"-{r.line()[1:]}" for r in result.removed] + [f"+{r.line()[1:]}" for r in result.added]
     lines += ["```", "", "Rookie wrote every added line itself, so check that each one is what you want.", "",
-              result.proposal["why"], "", "**Test calls passed**", "",
-              "| | before | after |", "|---|---|---|",
-              f"| the failed call | {'no' if check.reproduced else 'yes on replay'} | yes |"]
-    for group, (passed, total) in check.after.items():
-        lines.append(f"| {group} | {check.before[group][0]}/{total} | {passed}/{total} |")
-    lines += ["", f"With the change, {check.ran} of the {sum(n for _, n in check.after.values())} test calls "
-              "were run again. The others never opened this skill, so nothing changed for them."]
-    lines += ["", "**The call**", "", "```", *spoken(case), "```", "",
+              words.plainly(result.proposal["why"]), "", "**Test calls that went right**", "",
+              "| | before | after |", "|---|---|---|", *(f"| {' | '.join(row)} |" for row in scores(check)),
+              "", ran_again(check), "", "**The call**", "", "```", *spoken(case), "```", "",
               f"Model: {result.model}. Proposed and tested in {result.seconds:.0f}s, "
               f"attempt {result.attempts}."]
     return "\n".join(lines) + "\n"

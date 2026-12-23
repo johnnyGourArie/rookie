@@ -61,7 +61,7 @@ const link = {
   post(path, body) {
     const {post, body: then} = next(), same = post === path && Object.entries(then).every(([key, value]) => JSON.stringify(body?.[key]) === JSON.stringify(value));
     if (!same) {
-      const error = post === path ? "That is not what happened on this day, and this is a recording." : "This is a recording. To do it yourself, start your own Rookie:  python3 -m rookie screen";
+      const error = post === path ? "That is not what happened on this day, and this is a recording." : "This is a recording. To do it yourself, start your own Rookie:  python3 -m rookie train";
       toast(error);
       return Promise.resolve({error});
     }
@@ -350,7 +350,7 @@ function ending() {
   const face = el("div", "face"), card = el("div", "dialog goodbye", face, el("h2", "", "That was my first day"),
     el("p", "", "The words, the mistake, the three attempts to repair it and the numbers are all from that one day. Now look around, or call me yourself."),
     el("div", "row", home ? link("./", "Call Rookie yourself") : code ? link(code, "See how it is built") : null, around, again),
-    home ? null : el("div", "how", el("p", "small quiet", "Your own Rookie, on your own computer:"), el("pre", "", `${code ? `git clone ${code}\ncd ${code.split("/").pop()}\n` : ""}python3 -m rookie screen`)));
+    home ? null : el("div", "how", el("p", "small quiet", "Your own Rookie, on your own computer:"), el("pre", "", `${code ? `git clone ${code}\ncd ${code.split("/").pop()}\n` : ""}python3 -m rookie train`)));
   const over = el("div", "overlay", card);
   Object.assign(over, {id: "ending", hidden: true});
   over.setAttribute("role", "dialog");

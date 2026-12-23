@@ -1,10 +1,11 @@
-"""The files the page is made of, and the recorded first day: python -m rookie tour.
+"""The files the page is made of, and the recorded first day: python3 -m rookie tour.
 
 None of this needs a model, a key or a package. The recorded day only sends
 files, so it can also be saved as a folder and put on any web server.
 """
 from __future__ import annotations
 
+import contextlib
 import html
 import shutil
 import threading
@@ -12,7 +13,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .. import config
+from .. import config, console
 
 HERE = Path(__file__).parent
 FIRST_DAY = config.ROOT / "recordings" / "first-day"
@@ -71,22 +72,25 @@ def make_tour(port: int) -> ThreadingHTTPServer:
     return server
 
 
-def play(port: int, open_browser: bool = True) -> None:
-    server = make_tour(port)
+def stay(what: str, server: ThreadingHTTPServer, open_browser: bool) -> None:
+    """Says where the page is, opens it, and serves it until Ctrl+C."""
     url = f"http://127.0.0.1:{server.server_port}"
-    print(f"Rookie's first day: {url}   (Ctrl+C to stop)")
+    console.title(what, "It stops when you press Ctrl+C.")
+    console.out(f"\n    {console.bold(url)}\n")
     if open_browser:
         threading.Timer(0.3, webbrowser.open, [url]).start()
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         server.serve_forever()
-    except KeyboardInterrupt:
-        pass
+
+
+def play(port: int, open_browser: bool = True) -> None:
+    stay("Rookie's first day is ready to watch", make_tour(port), open_browser)
 
 
 def save(folder: Path, address: str = "") -> int:
     """The recorded day as a folder of files, for a web server. Returns how many there are."""
     if folder.exists() and any(folder.iterdir()):
-        raise SystemExit(f"{folder} is not empty. Name a new folder.")
+        raise config.Trouble(f"{folder} is not empty. Name a new folder.")
     files = {path: file for path, (file, _) in page_files().items() if path != "/"}
     files["/social.png"] = config.ROOT / "docs" / "social.png"
     for path, file in files.items():

@@ -18,7 +18,7 @@ export function showScores() {
   const scores = app.state.scores;
   if (!scores) {
     $("chart").replaceChildren(el("div", "card", el("h2", "", "No scores yet"), el("p", "", "Run this in the terminal, and come back:"),
-                                  el("pre", "", "python -m rookie drill --compare")));
+                                  el("pre", "", "python3 -m rookie drill --compare")));
     return;
   }
   const {stages, total, taught, model, stand_in} = scores;

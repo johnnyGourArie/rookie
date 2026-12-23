@@ -20,7 +20,7 @@ import sys
 import tarfile
 import tempfile
 import urllib.request
-from functools import lru_cache
+from functools import cache, lru_cache
 from pathlib import Path
 
 from .config import ROOT, WORLD_DIR
@@ -76,7 +76,7 @@ def _certificates():
     return None
 
 
-@lru_cache(maxsize=None)
+@cache
 def engine():
     """Takes about a second to start, so it starts once."""
     import sherpa_onnx

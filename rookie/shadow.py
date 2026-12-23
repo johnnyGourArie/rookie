@@ -178,7 +178,8 @@ def keep_fixes(skills_dir) -> None:
         change = json.loads(path.read_text(encoding="utf-8")).get("change")
         if not change:
             continue
-        skill_files.remove_rules(skills_dir, change["skill"], lambda r: r.text in change["removed"])
+        removed = change["removed"]
+        skill_files.remove_rules(skills_dir, change["skill"], lambda rule, gone=removed: rule.text in gone)
         for line in change["added"]:
             skill_files.add_rule(skills_dir, change["skill"], *skill_files.RULE.match(line).groups())
 

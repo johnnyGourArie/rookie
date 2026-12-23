@@ -3,22 +3,26 @@ or permission shows up here and not in the middle of a long run.
 """
 from __future__ import annotations
 
-import sys
-
-from . import config, console, fix, models, pulls, voice
+from . import config, console, fix, models, pulls, terminal, voice
+from .config import COMMAND
 from .loop import open_skill_tool
 
 READY = {"type": "object", "properties": {"ready": {"type": "boolean"}}, "required": ["ready"],
          "additionalProperties": False}
-WORD = "שלום"
+WORDS = {"he": "שלום", "en": "Hello"}
 
 
-def calls(settings) -> str:
+class NotNeeded(config.Trouble):
+    """Fine without. It says what would make it better."""
+
+
+def watching(settings) -> str:
+    return f"A recorded first day needs nothing:  {COMMAND} tour"
+
+
+def thinking(settings) -> str:
     if settings.provider == "standin":
-        return "the scripted stand-in needs no key"
-    if sys.version_info < (3, 10):
-        raise SystemExit(f"Python {sys.version_info[0]}.{sys.version_info[1]} is too old for the AI packages. "
-                         "Get a newer one: https://www.python.org/downloads/")
+        return "The stand-in, a script, needs no key. It measures nothing."
     model = models.load(settings)
     model.structured("This is a test.", "Are you ready?", READY, effort="low")
     chat = model.chat("This is a test. Do what the user asks.", [open_skill_tool(["billing"])])
@@ -30,30 +34,50 @@ def calls(settings) -> str:
     customer.say("Are you ready?")
     customer.step()
     if settings.model == settings.customer_model:
-        return f"{settings.model} answered"
-    return f"{settings.model} and {settings.customer_model} both answered"
-
-
-def pull_requests(settings) -> str:
-    pulls.check_ready(config.ROOT, pr=True)
-    return "a fix can go to GitHub"
+        return f"{settings.model} answered."
+    return f"{settings.model} and {settings.customer_model} both answered."
 
 
 def talking(settings) -> str:
-    sound, kind = voice.speak(WORD)
-    heard = voice.transcribe(sound, kind, "he")
-    return f"{voice.voices()[0]} said {WORD}, {voice.ears()[0]} heard {heard}"
+    language = next((language for language, word in WORDS.items() if voice.voices(word)), None)
+    if not language:
+        raise NotNeeded(f"Your browser speaks and listens. For a natural voice, free:  {COMMAND} voice")
+    word = WORDS[language]
+    mouth, ears = voice.NAMES[voice.voices(word)[0]], voice.ears()
+    sound, kind = voice.speak(word)
+    if not ears:
+        return f"{mouth} speaks, and your browser listens."
+    return f"{mouth} said “{word}”, and {voice.NAMES[ears[0]]} heard “{voice.transcribe(sound, kind, language)}”."
+
+
+def repairing(settings) -> str:
+    try:
+        pulls.check_ready(config.ROOT)
+    except fix.FixError as error:
+        raise NotNeeded(f"Not here yet. {error}") from error
+    try:
+        pulls.check_ready(config.ROOT, pr=True)
+    except fix.FixError as error:
+        return f"A repair becomes a branch in git. {error}"
+    return "A repair becomes a branch in git, or a pull request on GitHub."
 
 
 def run(settings) -> bool:
-    """One line for each part, and what to do about the ones that are not ready."""
-    found = {}
-    for name, part in (("Calls", calls), ("Pull requests", pull_requests), ("Talking", talking)):
-        try:
-            told, found[name] = part(settings), True
-        except (models.ModelError, fix.FixError, voice.VoiceError, SystemExit) as error:
-            told, found[name] = str(error), False
-        mark = console.green("ready  ") if found[name] else console.yellow("not yet")
-        print(f"  {name:14} {mark}  " + told.replace("\n", "\n" + " " * 26))
-    print(console.dim("  Only calls are needed. The others are for `fix --pr`, and for a better voice than your browser's own."))
-    return found["Calls"]
+    """One line for each part. Only the model is needed for a call of your own."""
+    console.title("What is ready")
+    console.out()
+    missing = None
+    for name, part in (("Watch", watching), ("Think", thinking), ("Talk", talking), ("Repair", repairing)):
+        with console.busy(""):
+            try:
+                mark, told = console.green("✓"), part(settings)
+            except (NotNeeded, voice.VoiceError) as error:
+                mark, told = console.yellow("–"), str(error)
+            except models.ModelError as error:
+                mark, told, missing = console.red("✗"), str(error), error
+        console.out(console.message(told, 13, f"  {mark} {console.bold(f'{name:<9}')}"))
+    if isinstance(missing, models.NoModel):
+        terminal.ways_to_think()
+    elif not missing:
+        console.out(f"\n  Everything you need is there. Next:  {console.bold(COMMAND + ' train')}\n")
+    return not missing

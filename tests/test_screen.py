@@ -106,7 +106,7 @@ class ScreenServer(Client, unittest.TestCase):
 
 
 class TrainingACopy(Client, RepoTest):
-    """`train --screen`: a reviewer's own Rookie, with no git and nothing changed in the repo."""
+    """`train`: a reviewer's own Rookie, with no git and nothing changed in the repo."""
 
     def setUp(self):
         super().setUp()

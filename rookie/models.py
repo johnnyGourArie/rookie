@@ -16,13 +16,15 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import sys
 import threading
 import time
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from .config import ROOT
+from .config import COMMAND, DEFAULT_MODELS, PYTHON, ROOT, Trouble
 from .trace import BUDGET
 
 RETRIES = 8         # a new account's rate limit is low, and test calls run side by side
@@ -30,11 +32,32 @@ TOO_FAST = ("This account may not send so many requests at once. Put ROOKIE_WORK
             "wait a minute and try again.")
 SAVED_ANSWERS = ROOT / "tests" / "saved_answers.jsonl"
 OLLAMA = "http://localhost:11434/v1"
+ANT = "https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart"
 ROOM = 16_384       # tokens a model at home has to read: the handbook and 60 calls are 7,000, and then it answers
 
 
-class ModelError(Exception):
+class ModelError(Trouble):
     """The model could not be reached, or gave nothing usable."""
+
+
+class NoModel(ModelError):
+    """Nothing is set up to think with yet: a package, a key or a sign-in is missing."""
+
+
+def ways() -> list[dict]:
+    """What someone without a model can do. The terminal and the page show the same three ways."""
+    return [
+        {"title": "Just watch", "about": "Rookie's first day, recorded. That needs no model.",
+         "commands": [f"{COMMAND} tour"], "after": "", "link": None},
+        {"title": "With Claude", "about": "",
+         "commands": [f"{PYTHON} -m pip install -r requirements.txt", "ant auth login"],
+         "after": "Or put ANTHROPIC_API_KEY in a file called .env, in place of the last line.",
+         "link": None if shutil.which("ant") else ["Get the ant command", ANT]},
+        {"title": "With a free model on this computer", "about": "Through Ollama, without a key.",
+         "commands": [f"{PYTHON} -m pip install openai", f"ollama pull {DEFAULT_MODELS['local']}"],
+         "after": "Then put ROOKIE_PROVIDER=local in a file called .env.",
+         "link": None if shutil.which("ollama") else ["Get Ollama", "https://ollama.com/download"]},
+    ]
 
 
 class BrokenOff(ModelError):
@@ -94,9 +117,12 @@ class AnthropicModel:
         try:
             import anthropic
         except ImportError:
-            raise SystemExit("Install the SDK first:  pip install -r requirements.txt")
+            raise NoModel(f"The package that talks to Claude is missing. Get it with:  {PYTHON} -m pip install -r requirements.txt") from None
         self.sdk = anthropic
         self.client = anthropic.Anthropic(max_retries=RETRIES)
+        signed = {name.lower() for name, value in self.client.default_headers.items() if value}
+        if not (self.client.credentials or signed & {"x-api-key", "authorization"}):
+            raise NoModel("There is no sign-in and no key for Claude yet.")
         self.model = model
         self.effort = effort
 
@@ -112,20 +138,17 @@ class AnthropicModel:
         try:
             return request()
         except sdk.AuthenticationError:
-            raise ModelError("The API key was rejected. Check ANTHROPIC_API_KEY.")
+            raise ModelError("The API key was rejected. Check ANTHROPIC_API_KEY.") from None
         except sdk.RateLimitError as error:
             spent = error.error_code == "enforced_spend_limit_reached"
             raise ModelError("This account has reached its spending limit for the month. Raise it in the "
-                             "Claude Console." if spent else f"{TOO_FAST} ({error.message})")
+                             "Claude Console." if spent else f"{TOO_FAST} ({error.message})") from error
         except sdk.APIStatusError as error:
-            raise ModelError(f"API error {error.status_code}: {error.message}")
+            raise ModelError(f"API error {error.status_code}: {error.message}") from error
         except sdk.APIConnectionError as error:
-            raise ModelError(f"Could not reach the API: {error}")
-        except TypeError as error:
-            if "authentication" not in str(error):
-                raise
-            raise ModelError("No credentials. Run `ant auth login`, or put ANTHROPIC_API_KEY in "
-                             ".env. To try Rookie without a key: python -m rookie replay")
+            raise ModelError(f"Could not reach the API: {error}") from error
+        except sdk.CredentialsError as error:
+            raise ModelError(f"The sign-in for Claude does not work any more: {error}  ant auth login") from error
 
     def chat(self, system: str, tools: list):
         return _AnthropicChat(self, system, tools)
@@ -146,7 +169,7 @@ class AnthropicModel:
                     try:
                         return stream.get_final_message()
                     except self.sdk.APIError as error:
-                        raise BrokenOff(f"The answer broke off: {error}")
+                        raise BrokenOff(f"The answer broke off: {error}") from error
 
             try:
                 response = self._call(request)
@@ -224,12 +247,12 @@ class OpenAIModel:
         try:
             import openai
         except ImportError:
-            raise SystemExit("Install the SDK first:  pip install openai")
+            raise NoModel(f"The package that talks to this model is missing. Get it with:  {PYTHON} -m pip install openai") from None
         self.sdk = openai
         try:
             self.client = self._connect()
-        except openai.OpenAIError as error:
-            raise SystemExit(f"OpenAI is not set up: {error}")
+        except openai.OpenAIError:
+            raise NoModel("There is no key for OpenAI yet. Put OPENAI_API_KEY in a file called .env.") from None
         self.model = model
         self.effort = effort
 
@@ -242,7 +265,7 @@ class OpenAIModel:
             return request()
         except self.sdk.OpenAIError as error:
             limited = isinstance(error, self.sdk.RateLimitError) and error.code != "insufficient_quota"
-            raise ModelError(f"{TOO_FAST} ({error})" if limited else f"OpenAI error: {error}")
+            raise ModelError(f"{TOO_FAST} ({error})" if limited else f"OpenAI error: {error}") from error
 
     def chat(self, system: str, tools: list):
         return _OpenAIChat(self, system, tools)
@@ -338,14 +361,14 @@ class LocalModel(OpenAIModel):
         try:
             return request()
         except self.sdk.APITimeoutError:
-            raise ModelError("The model on this computer took more than an hour for one answer.")
+            raise ModelError("The model on this computer took more than an hour for one answer.") from None
         except self.sdk.APIConnectionError:
             raise ModelError(f"No model answers at {self.url}. Start one first, for example with Ollama:  "
-                             "OLLAMA_CONTEXT_LENGTH=32768 ollama serve")
+                             "OLLAMA_CONTEXT_LENGTH=32768 ollama serve") from None
         except self.sdk.NotFoundError:
-            raise ModelError(f"{self.url} has no model called {self.model}. With Ollama:  ollama pull {self.model}")
+            raise ModelError(f"{self.url} has no model called {self.model}. With Ollama:  ollama pull {self.model}") from None
         except self.sdk.OpenAIError as error:
-            raise ModelError(f"The model server on this computer said: {error}")
+            raise ModelError(f"The model server on this computer said: {error}") from error
 
     def _check_room(self) -> None:
         """Ollama cuts a text that is over its limit, 4096 tokens on most computers, and says nothing.
@@ -396,7 +419,7 @@ class LocalModel(OpenAIModel):
         try:
             return json.loads(reply.text), reply
         except json.JSONDecodeError:
-            raise ModelError(f"No usable answer from the model ({reply.stop}).")
+            raise ModelError(f"No usable answer from the model ({reply.stop}).") from None
 
 
 class _LocalChat:
@@ -465,8 +488,7 @@ class SavedModel:
 
     def lookup(self, key: str) -> dict:
         if key not in self._answers:
-            raise ModelError("No saved answer for this request. Record again: "
-                             "python -m rookie drill --answers record")
+            raise ModelError(f"No saved answer for this request. Record again:  {COMMAND} drill --answers record")
         return self._answers[key]
 
     def store(self, key: str, value: dict) -> None:
@@ -545,6 +567,9 @@ def load(settings, model: str | None = None, answers: str | None = None,
     if settings.provider == "standin":
         from .standin import StandInModel
         inner = StandInModel()
+    elif sys.version_info < (3, 10):
+        raise NoModel(f"Python {sys.version_info[0]}.{sys.version_info[1]} is too old for the AI packages. "
+                      "A newer one is at https://www.python.org/downloads/")
     elif settings.provider == "openai":
         inner = OpenAIModel(name, effort)
     elif settings.provider == "local":

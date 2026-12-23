@@ -1,5 +1,5 @@
 // Puts the page together: what the server says goes to the right view, and Rookie says what to do next.
-import {$, all, app, close, icon, remember, toast, wait} from "./core.js";
+import {$, all, app, close, el, icon, open, remember, toast, wait} from "./core.js";
 import * as calls from "./calls.js";
 import * as learn from "./learn.js";
 import * as repair from "./repair.js";
@@ -12,6 +12,7 @@ import {plural} from "./words.js";
 const figure = new Rookie($("figure"));
 new Rookie($("ring-face"), true);
 new Rookie($("ask-face"), true);
+new Rookie($("lacks-face"), true);
 const S = () => app.state;
 let mood = null;                                     // set by what is happening, else by what comes next
 
@@ -27,7 +28,8 @@ const showing = () => document.querySelector(".view.active")?.id;
 
 // What Rookie says to its trainer: what it is doing, or else the next useful thing, with a button for it.
 function nextStep() {
-  const open = S().chosen.length - S().answers.length;
+  const left = S().chosen.length - S().answers.length;
+  if (S().lacks) return ["calm", "I have nothing to think with yet. There are three ways to go on.", "Show me", () => open("lacks")];
   if (calls.onTheLine()) return [mood || "listen", {ask: "I may not do this alone yet. Can I?", think: "One moment. I'm looking it up."}[mood] || "I'm on a call. You play the customer: ask me about your bill."];
   if (learn.isReading()) return ["read", "I'm reading. The handbook first, then all sixty calls."];
   if (app.repairing) return ["think", "I'm changing my rules. Every change has to pass the tests."];
@@ -37,7 +39,7 @@ function nextStep() {
   if (S().mistake) return ["sad", "I got one wrong. Let me repair my own rules. You decide if the change stays.", "Repair it", runRepair];
   if (app.callAgain) return ["proud", "Thank you. Now call me again with the same question.", "Call me again", () => { app.show("call"); calls.choose(); coach(); }];
   if (!S().findings.length) return ["calm", "It's my first day. Give me the handbook and the recorded calls, and I'll work out how the job is done.", "Study the calls", runStudy];
-  if (open > 0) return ["ask", `I found ${plural(S().findings.length, "habit")} in the calls. I have ${plural(open, "question")} before I pick up the phone.`, "Answer my questions", ring];
+  if (left > 0) return ["ask", `I found ${plural(S().findings.length, "habit")} in the calls. I have ${plural(left, "question")} before I pick up the phone.`, "Answer my questions", ring];
   return ["happy", "I'm ready. Call me, and try to break me. If I get one wrong, tell me.", showing() === "call" ? "" : "Take a call", () => { app.show("call"); coach(); }];
 }
 export function coach() {
@@ -155,7 +157,7 @@ $("theme").onclick = () => {
 };
 // Escape closes what lies over the page. R makes Rookie call, M starts and stops the microphone.
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") document.querySelector(".overlay:not([hidden]) :is(#not-now, #q-close, #knowledge-close)")?.click();
+  if (e.key === "Escape") document.querySelector(".overlay:not([hidden]) :is(#not-now, #q-close, #knowledge-close, #lacks-close)")?.click();
   if (app.touring || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.("input, select")) return;
   // On a Hebrew keyboard the M key types another letter, so look at the key itself too.
   const pressed = (letter) => e.code === "Key" + letter || e.key.toUpperCase() === letter;
@@ -217,6 +219,20 @@ const HANDLE = {
   },
 };
 
+// Without a model there is one thing to do first. A recorded day needs none, so that is the first way on.
+function showLacks() {
+  const {why, ways} = S().lacks, watch = el("a", "press yellow", "Watch my first day");
+  watch.href = "tour";
+  $("lacks-why").textContent = why.split("  ")[0].replace(/ Get it with:$/, "");
+  $("ways").replaceChildren(...ways.map(({title, about, commands, after, link}, i) => {
+    const [words, href] = link || [], where = link && el("a", "", words);
+    if (link) where.href = href;
+    return el("div", "side", el("h3", "", title), about ? el("p", "small", about) : null, i ? el("pre", "", commands.join("\n")) : watch,
+      after ? el("p", "small quiet", after) : null, link ? el("p", "small", where) : null);
+  }));
+  open("lacks", watch);
+}
+
 app.refresh = async () => {
   const first = !S().model;
   app.state = await app.link.state();
@@ -230,6 +246,7 @@ app.refresh = async () => {
     learn.showFindings(findings, S().score, S().chosen, false);
     learn.showAnswers(answers);
     app.show(findings.length ? "call" : "study");
+    if (S().lacks) showLacks();
   }
   if (!busy) {
     if (!first && learn.isReading()) {               // the study failed
@@ -259,7 +276,8 @@ app.refresh = async () => {
 $("start").replaceChildren(icon("phone"), "Call Rookie");
 $("pick-up").replaceChildren(icon("phone"), "Answer");
 $("not-now").replaceChildren(icon("phone"), "Not now");
-for (const id of ["q-close", "knowledge-close"]) $(id).replaceChildren(icon("cross"));
+for (const id of ["q-close", "knowledge-close", "lacks-close"]) $(id).replaceChildren(icon("cross"));
+$("lacks-close").onclick = () => close("lacks");
 for (const send of all("[aria-label=Send]")) send.replaceChildren(icon("send"));
 for (const kind of ["click", "keydown"]) addEventListener(kind, unlock, {once: true, capture: true});
 setSound(sound.on);

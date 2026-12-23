@@ -16,18 +16,14 @@ from types import SimpleNamespace
 
 from . import drill
 from . import skills as skill_files
-from .config import HEBREW, ROOT, WORLD_DIR, state_dir
+from .config import HEBREW, ROOT, WORLD_DIR, Trouble, state_dir
 from .gate import Ledger, Policy
 from .memory import Memory
 from .models import ModelError, SavedModel
 from .scenarios import Scenario, regressions, suite
-from .tools import REASONS
+from .tools import REASONS, customers
 
 MAX_NEW_RULES = 3
-CHOICES = [("waive_late_fee", "cancel the late fee"), ("payment_plan", "split the bill in installments"),
-           ("payment_link", "send a payment link"), ("travel_bundle", "add the travel bundle"),
-           ("usage_alert", "turn on the usage alert"), ("stay_discount", "give the stay discount"),
-           ("credit", "give money back")]
 ON_A_BILL = ("waive_late_fee", "payment_plan", "payment_link")
 # The tool behind each kind of account change.
 TOOL_FOR = {"waive_late_fee": "waive_late_fee", "payment_plan": "create_payment_plan",
@@ -44,7 +40,7 @@ REVISE = """You are Rookie, a phone agent in training. You wanted to change your
 Start with `why`: one sentence on what the trainer wants. In `leave_out`, put the numbers of the lines you added that have to go again. In `add_rules`, write a short instruction only if the trainer asks for something that no line says yet, or wants a line back that you took out. A list can stay empty."""
 
 
-class FixError(Exception):
+class FixError(Trouble):
     pass
 
 
@@ -118,8 +114,7 @@ def from_call(events: list, chosen: list, reason: str | None, handover: bool, no
     """A live call the trainer says went wrong. `chosen` is what should have changed."""
     start = next(e for e in events if e["kind"] == "call_start")
     end = next(e for e in reversed(events) if e["kind"] == "call_end")
-    customers = json.loads((WORLD_DIR / "customers.json").read_text(encoding="utf-8"))
-    record = next(c for c in customers if c["phone"] == start["phone"])
+    record = next(c for c in customers() if c["phone"] == start["phone"])
     said = [e["text"] for e in events if e["kind"] == "caller"]
     bill = record["bills"][-1]["id"]
     expected = [[name, bill] if name in ON_A_BILL else [name] for name in chosen]

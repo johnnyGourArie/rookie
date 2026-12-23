@@ -111,7 +111,7 @@ class Served(RepoTest):
             self.assertTrue((folder / name).exists(), name)
         self.assertTrue((folder / "day" / "day.json").exists())
         self.assertFalse(list(folder.rglob("*.py")))
-        with self.assertRaises(SystemExit):                   # it never mixes with files that are already there
+        with self.assertRaises(config.Trouble):               # it never mixes with files that are already there
             pages.save(folder)
 
 

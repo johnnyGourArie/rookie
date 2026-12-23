@@ -1,6 +1,6 @@
-# A better voice than your browser's own, for `python -m rookie screen`. One line is enough.
+# A better voice than your browser's own, for `python3 -m rookie screen`. One line is enough.
 
-# Free, no key, on your own computer. Then run: python -m rookie voice
+# Free, no key, on your own computer. Then run: python3 -m rookie voice
 sherpa-onnx>=1.13,<2
 
 # The services you have a key for. The first two also listen, and the first and third speak Hebrew:

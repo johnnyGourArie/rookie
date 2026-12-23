@@ -2,40 +2,53 @@
 import contextlib
 import io
 import re
+import sys
 from unittest import mock
 
-from rookie import check, config, voice
+from rookie import check, config, console, home_voice, models, voice
+from rookie.config import COMMAND
 
 from .helpers import GitHubTest
 
 
 class SetUp(GitHubTest):
-    def lines(self):
+    def lines(self) -> dict:
+        """{part: (mark, what it says)}"""
         said = io.StringIO()
-        with contextlib.redirect_stdout(said), mock.patch.object(config, "ROOT", self.root):
+        with contextlib.redirect_stdout(said), mock.patch.object(config, "ROOT", self.root), \
+                mock.patch.multiple(console, COLORS=False, WATCHED=False):
             self.ready = check.run(self.settings)
-        return said.getvalue().splitlines()
+        self.said = re.sub(r"\n {4,}", " ", said.getvalue())
+        return {part: (mark, text) for mark, part, text in re.findall(r"^  ([✓✗–]) (\w+) +(.*)$", self.said, re.M)}
 
     def test_everything_in_place(self):
         with mock.patch.multiple(voice, speak=lambda word: (b"sound", "audio/wav"), voices=lambda text="": ["gemini"],
                                  ears=lambda: ["openai"], transcribe=lambda *a: "שלום."):
-            calls, pull_requests, talking, _ = self.lines()
+            found = self.lines()
         self.assertTrue(self.ready)
-        for line in (calls, pull_requests, talking):
-            self.assertIn("ready", line)
-        self.assertIn("gemini said שלום, openai heard שלום.", talking)
+        self.assertEqual([(part, mark) for part, (mark, _) in found.items()],
+                         [("Watch", "✓"), ("Think", "✓"), ("Talk", "✓"), ("Repair", "✓")])
+        self.assertEqual(found["Talk"][1], "Gemini said “שלום”, and OpenAI heard “שלום.”.")
+        self.assertIn(f"Next:  {COMMAND} train", self.said)
 
     def test_what_is_missing_says_what_to_do(self):
         self.settings.provider = "anthropic"
         with mock.patch.dict("os.environ", ELEVENLABS_API_KEY="", GEMINI_API_KEY="", OPENAI_API_KEY=""), \
-                mock.patch.object(check.sys, "version_info", (3, 9)), \
+                mock.patch.dict(sys.modules, anthropic=None), mock.patch.object(home_voice, "ready", lambda: False), \
+                mock.patch.object(models.sys, "version_info", (3, 12)), \
                 mock.patch.object(check.pulls.shutil, "which", return_value=None):
-            calls, pull_requests, talking, needed = self.lines()
+            found = self.lines()
         self.assertFalse(self.ready)
-        self.assertRegex(calls, "not yet .*Python 3.9 is too old.*python.org")
-        self.assertRegex(pull_requests, "not yet .*https://cli.github.com")
-        self.assertRegex(talking, "not yet .*Set ELEVENLABS_API_KEY or GEMINI_API_KEY in .env")
-        self.assertIn("Only calls are needed", needed)
+        self.assertEqual([mark for mark, _ in found.values()], ["✓", "✗", "–", "✓"])
+        self.assertIn("pip install -r requirements.txt", found["Think"][1])
+        self.assertIn(f"{COMMAND} voice", found["Talk"][1])
+        self.assertIn("https://cli.github.com", found["Repair"][1])
+        self.assertIn("ollama pull", self.said)
+
+    def test_an_old_python_is_told_so(self):
+        self.settings.provider = "anthropic"
+        with mock.patch.object(models.sys, "version_info", (3, 9)):
+            self.assertRegex(self.lines()["Think"][1], "Python 3.9 is too old.*python.org")
 
     def test_every_example_setting_can_be_switched_on(self):
         example = (config.ROOT / ".env.example").read_text(encoding="utf-8")

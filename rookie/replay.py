@@ -8,13 +8,13 @@ from __future__ import annotations
 import datetime
 import json
 import os
-import sys
 import tempfile
 import time
 from pathlib import Path
 
-from . import ask, console, gate, shadow, skills
-from .config import DAY_ONE_DIR, ROOT
+from . import ask, console, gate, shadow, skills, terminal, words
+from .config import DAY_ONE_DIR, ROOT, Trouble
+from .console import bold, dim, out, yellow
 from .loop import GREETING, Call
 from .scenarios import decisions
 from .tools import Account
@@ -23,44 +23,53 @@ from .trace import Trace
 DEMO = ROOT / "recordings" / "demo.jsonl"
 STORY = ["There's an extra charge on my bill. What is it?", "It's 3815.",
          "Can you cancel it? I've been with you for years.", "OK, thank you. Bye."]
-HEADINGS = {"copy": "copy", "dont_copy": "don't copy", "ask": "ask a person"}
 
 
 def play(path: Path = DEMO, fast: bool = False) -> None:
+    """A recorded session, or the log of one call."""
     path = Path(path)
     if not path.exists():
-        raise SystemExit(f"No recording at {path}.")
+        raise Trouble(f"There is no recording at {path}.")
     events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
-    wait = not fast and sys.stdout.isatty()
-    session = events[0]["kind"] == "start"          # not a plain call log
+    session, slowly = events[0]["kind"] == "start", console.WATCHED and not fast
+    asked = [event for event in events if event["kind"] == "question"]
+    chapter = 0
     for event in events:
         kind = event["kind"]
         if session and kind == "model":             # how long each answer took says more about the computer
             continue
         if kind == "start":
-            print(console.bold(f"A saved session, recorded {event['date']}. No key needed."))
-            if event["stand_in"]:
-                print(console.yellow("Recorded with the scripted stand-in, not a real model: it shows "
-                                     "how Rookie works, not how well a model does."))
-            else:
-                print(console.dim(f"Model: {event['model']}. The waiting for its answers is left out."))
+            date = datetime.date.fromisoformat(event["date"])
+            console.title(f"Rookie's first day, recorded on {date.day} {date:%B %Y}", (
+                "This one is with the stand-in, a script: it shows how Rookie works, not how well a model does."
+                if event["stand_in"] else f"A real session with {event['model']}, an open model on a small computer. "
+                "The waiting for its answers is left out."))
         elif kind == "chapter":
-            print(console.bold(f"\n== {event['text']}"))
+            chapter += 1
+            out(f"\n\n  {console.badge(chapter)} {bold(event['text'])}\n")
         elif kind == "note":
-            print(event["text"])
-        elif kind == "finding":
-            print(f"  {HEADINGS[event['verdict']]:13} {event['rule']}"
-                  + console.dim(f"  ({event['calls']} calls)"))
+            console.gap()
+            console.paragraph(event["text"], color=dim)
+        elif kind == "finding":                     # together, sorted by what became of them
+            if event is next(e for e in events if e["kind"] == "finding"):
+                terminal.show_findings([e for e in events if e["kind"] == "finding"])
         elif kind == "question":
-            print(f"\n{console.bold(console.green('Rookie:'))} {event['text']}")
+            terminal.ask_trainer(asked.index(event) + 1, len(asked), event["text"], slowly)
         elif kind == "answer":
-            print(f"{console.bold('Trainer:')} {event['text']}")
-        elif kind == "approval":
-            print(console.yellow(f"  Rookie asks: may I {event['text']}?  Trainer: yes"))
+            console.say("Trainer", event["text"], slowly)
+        elif kind == "approval" or (kind == "gate" and event["level"] == "ask_first" and not session):
+            wish = event.get("text") or console.doing()
+            console.entry(yellow("?"), words.bills(f"May I {wish}?") if "text" in event else wish,
+                          "Its trainer says yes" if event.get("allowed", True) else "Its trainer says no", color=yellow)
         else:
-            console.show(event)
-        if wait:
-            time.sleep(0.9 if kind in ("caller", "rookie", "question", "answer", "approval") else 0.15)
+            console.show(event, slowly=slowly)
+        if slowly:
+            time.sleep(0.7 if kind in ("caller", "rookie", "question", "answer", "approval", "chapter") else 0.3)
+    if session:
+        console.title("That was the short version")
+        console.command("tour", "the whole day in your browser, with sound", 10)
+        console.command("check", "what you need to call it yourself", 10)
+        out()
 
 
 def record(model, settings, customer: dict, path: Path = DEMO) -> int:
@@ -76,7 +85,7 @@ def record(model, settings, customer: dict, path: Path = DEMO) -> int:
                 events.append(event)
 
         def approve(action, args, skill):
-            add("approval", text=console.describe(action, args))
+            add("approval", text=words.describe(action, args))
             return True
 
         policy = gate.Policy()
@@ -110,15 +119,13 @@ def record(model, settings, customer: dict, path: Path = DEMO) -> int:
             answers = []
             for finding in ask.pick(findings):
                 decision = decisions().get(ask.habit_of(finding), "handbook")
-                words = ("Do what the representatives do." if decision == "calls"
-                         else "Follow the handbook.")
+                said = "Do what the representatives do." if decision == "calls" else "Follow the handbook."
                 add("question", text=ask.question(finding))
-                add("answer", text=words)
-                answers.append(ask.record(finding, decision, "", words))
+                add("answer", text=said)
+                answers.append(ask.record(finding, decision, "", said))
             ask.apply(answers, skills_dir)
             add("chapter", text="The same call, after learning.")
             one_call(skills_dir)
-            add("note", text="\nYour turn: python3 -m rookie train")
         finally:
             if before is None:
                 del os.environ["ROOKIE_STATE"]
@@ -126,7 +133,7 @@ def record(model, settings, customer: dict, path: Path = DEMO) -> int:
                 os.environ["ROOKIE_STATE"] = before
     failed = [e for e in events if e["kind"] == "error"]
     if failed:
-        raise SystemExit(f"Not saved, the model failed during the story: {failed[0]['error']}")
+        raise Trouble(f"Not saved, because the model failed during the story. {failed[0]['error']}")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in events), "utf-8")
     return len(events)

@@ -32,13 +32,13 @@ class ModelSwap(RepoTest):
         calls = [s for s in suite("visible", 1) if s.kind in ("late_fee_new", "roaming", "wrong_id")]
         ours, theirs = (drill.run(calls, model, config.DAY_ONE_DIR, self.settings)
                         for model in (StandInModel(), NeverLogs()))
-        text = swap.table(ours, theirs)
+        text = swap.markdown(ours, theirs)
         self.assertIn("|  | stand-in | forgetful |", text)
-        self.assertIn(f"| test calls passed | {ours.passed} of 3 | {theirs.passed} of 3 |", text)
+        self.assertIn(f"| test calls that went right | {ours.passed} of 3 | {theirs.passed} of 3 |", text)
         self.assertGreater(ours.passed, theirs.passed)
-        self.assertIn("Only stand-in passed:", text)
-        self.assertIn("wrong call reason", text)
-        self.assertNotIn("Only forgetful passed:", text)
+        self.assertIn("Only stand-in got these right:", text)
+        self.assertIn("It never filed what the call was about", text)
+        self.assertNotIn("Only forgetful got these right:", text)
 
     def test_the_wait_is_what_the_caller_hears_as_silence(self):
         def event(kind, seconds=0): return {"kind": kind, "seconds": seconds}

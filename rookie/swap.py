@@ -7,6 +7,8 @@ from __future__ import annotations
 from math import comb
 from statistics import median
 
+from .words import KINDS, problem
+
 
 def waits(report) -> list[float]:
     """Seconds from the end of each thing the caller said to Rookie's first words."""
@@ -37,32 +39,41 @@ def verdict(ours: list, theirs: list) -> str:
     chance = luck(len(ours), len(theirs))
     says = ("so this does not show that one is better" if chance > 0.05
             else "so the difference is probably real")
-    return (f"They disagree on {n} call{'s' * (n > 1)}, {max(len(ours), len(theirs))} to "
+    return (f"They differ on {n} call{'s' * (n > 1)}, {max(len(ours), len(theirs))} to "
             f"{min(len(ours), len(theirs))}. A coin would do that {max(chance, 0.01):.0%} of the time"
             f"{' or less' if chance < 0.01 else ''}, {says}.")
 
 
-def table(ours, theirs) -> str:
-    """Two drill reports side by side, in markdown."""
+def rows(ours, theirs) -> list[list[str]]:
+    """Two reports side by side."""
     both = (ours, theirs)
-    rows = [
+    return [
         ["", *(r.model for r in both)],
-        ["---"] * 3,
-        ["test calls passed", *(f"{r.passed} of {r.total}" for r in both)],
+        ["test calls that went right", *(f"{r.passed} of {r.total}" for r in both)],
         ["calls with a serious mistake", *(str(sum(x.serious for x in r.results)) for r in both)],
         ["cost of a call", *("not priced" if r.cost is None else f"${r.cost / r.total:.3f}" for r in both)],
         ["typical wait for an answer", *(f"{median(waits(r) or [0]):.1f} s" for r in both)],
     ]
+
+
+def difference(ours, theirs) -> list[str]:
+    """Where they differ: the verdict first, then the calls that only one of them got right."""
     only = {0: [], 1: []}
     for pair in zip(ours.results, theirs.results):
         if pair[0].passed != pair[1].passed:
             only[int(pair[1].passed)].append(pair)
-    lines = ["| " + " | ".join(row) + " |" for row in rows] + ["", verdict(only[0], only[1])]
+    lines = [verdict(only[0], only[1])]
     for side, pairs in only.items():
         if pairs:
-            lines += ["", f"Only {both[side].model} passed:", ""]
+            lines += ["", f"Only {(ours, theirs)[side].model} got these right:", ""]
         for pair in pairs:
             failed = pair[1 - side]
-            lines.append(f"- {failed.scenario.id} ({failed.scenario.kind}): "
-                         f"the other had {'; '.join(failed.problems)}")
-    return "\n".join(lines)
+            lines.append(f"- {KINDS.get(failed.scenario.kind, 'A real call')} ({failed.scenario.id}). About the other one: "
+                         f"{'; '.join(problem(found) for found in failed.problems)}")
+    return lines
+
+
+def markdown(ours, theirs) -> str:
+    head, *body = rows(ours, theirs)
+    table = ["| " + " | ".join(row) + " |" for row in (head, ["---"] * 3, *body)]
+    return "\n".join([*table, "", *difference(ours, theirs)])

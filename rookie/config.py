@@ -11,6 +11,8 @@ SKILLS_DIR = ROOT / "skills"            # what Rookie knows now
 WORLD_DIR = ROOT / "world"              # the practice company
 DAY_ONE_DIR = WORLD_DIR / "day_one"     # what Rookie knows from the handbook alone
 
+PYTHON = "python" if os.name == "nt" else "python3"
+COMMAND = f"{PYTHON} -m rookie"         # what to type, in everything that says so
 TODAY = "2026-12-22"                    # fixed, so tests and saved answers repeat
 HEBREW = re.compile("[\u0590-\u05ff]")   # finds any Hebrew letter
 
@@ -26,6 +28,11 @@ DEFAULT_CUSTOMER_MODELS = {             # plays the caller in drills; a small mo
     "local": "qwen3.5:9b",              # a home computer has room for one model
     "standin": "stand-in",
 }
+
+
+class Trouble(Exception):
+    """Something a person has to know or do. It is shown as it is, never as a traceback.
+    After two spaces comes a command to type."""
 
 
 def state_dir() -> Path:
@@ -64,7 +71,7 @@ def load(provider: str | None = None, model: str | None = None) -> Settings:
     load_dotenv()
     provider = provider or os.environ.get("ROOKIE_PROVIDER") or "anthropic"
     if provider not in DEFAULT_MODELS:
-        raise SystemExit(f"Unknown provider {provider!r}. Use: {', '.join(DEFAULT_MODELS)}")
+        raise Trouble(f"There is no provider called {provider}. These are: {', '.join(DEFAULT_MODELS)}.")
     env_prefix = f"ROOKIE_{provider.upper()}"
     chosen = model or os.environ.get(f"{env_prefix}_MODEL") or DEFAULT_MODELS[provider]
     customer = os.environ.get(f"{env_prefix}_CUSTOMER_MODEL") or DEFAULT_CUSTOMER_MODELS[provider]

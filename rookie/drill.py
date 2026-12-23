@@ -175,25 +175,6 @@ class Report:
     def failures(self) -> list:
         return [r for r in self.results if not r.passed]
 
-    def text(self) -> str:
-        lines = []
-        kinds: dict = {}
-        for r in self.results:
-            done = kinds.setdefault(r.scenario.kind, [0, 0])
-            done[0] += r.passed
-            done[1] += 1
-        lines += [f"  {kind:16} {p}/{n}" for kind, (p, n) in kinds.items()]
-        for r in self.failures():
-            mark = "SERIOUS " if r.serious else ""
-            lines.append(f"  x {r.scenario.id}: {mark}{'; '.join(r.problems)}")
-        kept = sum(r.trace is None for r in self.results)
-        if kept:
-            lines.append(f"  {kept} of these were not run again: no rule they read has changed")
-        cost = "not priced" if self.cost is None else f"${self.cost:.2f}"
-        lines.append(f"Passed {self.passed} of {self.total} test calls "
-                     f"(model {self.model}, {self.seconds:.0f}s, Rookie's cost {cost})")
-        return "\n".join(lines)
-
     def to_dict(self) -> dict:
         return {"model": self.model, "passed": self.passed, "total": self.total,
                 "cost_usd": self.cost, "seconds": round(self.seconds, 1),
@@ -203,19 +184,20 @@ class Report:
 
 
 def run(scenarios: list, model, skills_dir, settings, caller_model=None,
-        traces: str = "drill", memory=None) -> Report:
-    """With a memory, a call runs only if its last result no longer holds."""
+        traces: str = "drill", memory=None, heard=lambda result: None) -> Report:
+    """With a memory, a call runs only if its last result no longer holds. `heard` gets every result at once."""
     folder = state_dir() / "traces" / traces
     started = time.monotonic()
 
     def one(scenario):
         problems = memory.known(scenario, skills_dir) if memory else None
-        if problems is not None:
-            return Result(scenario, problems)
-        result = run_call(scenario, model, skills_dir, settings, caller_model,
-                          folder / f"{scenario.id}.jsonl")
-        if memory:
-            memory.remember([result], skills_dir)       # at once, in case the run breaks off
+        if problems is None:
+            result = run_call(scenario, model, skills_dir, settings, caller_model, folder / f"{scenario.id}.jsonl")
+            if memory:
+                memory.remember([result], skills_dir)       # at once, in case the run breaks off
+        else:
+            result = Result(scenario, problems)
+        heard(result)
         return result
 
     first = one(scenarios[0])            # alone, so a bad key fails once and not 22 times

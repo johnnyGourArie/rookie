@@ -6,7 +6,6 @@ import tarfile
 import types
 import unittest
 import wave
-from pathlib import Path
 from unittest import mock
 
 from rookie import home_voice, voice

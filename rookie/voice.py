@@ -17,13 +17,15 @@ import re
 import wave
 
 from . import home_voice
-from .config import HEBREW
+from .config import HEBREW, PYTHON, Trouble
 
 EXTENSIONS = {"audio/webm": "webm", "audio/mp4": "mp4", "audio/ogg": "ogg",
               "audio/wav": "wav", "audio/mpeg": "mp3"}
+NAMES = {"elevenlabs": "ElevenLabs", "openai": "OpenAI", "gemini": "Gemini", "kokoro": "Kokoro"}
+SAMPLE = "שלום, כאן רוקי. החשבון שלך עלה בגלל קנס איחור של 25 שקלים. לבטל אותו?"
 
 
-class VoiceError(Exception):
+class VoiceError(Trouble):
     pass
 
 
@@ -74,9 +76,10 @@ def _call(service: str, request):
     try:
         return request()
     except ImportError:
-        raise VoiceError("Install the voice extras:  pip install -r requirements-voice.txt")
+        raise VoiceError(f"The package for {NAMES[service]} is missing. Get it with:  "
+                         f"{PYTHON} -m pip install -r requirements-voice.txt") from None
     except Exception as error:          # each SDK has its own error types
-        raise VoiceError(f"{service}: {error}")
+        raise VoiceError(f"{NAMES[service]} said: {error}") from error
 
 
 def transcribe(audio: bytes, mime: str, language: str | None = None, service: str | None = None) -> str:
@@ -97,7 +100,7 @@ def transcribe(audio: bytes, mime: str, language: str | None = None, service: st
             model=_setting("ROOKIE_OPENAI_STT_MODEL", "gpt-transcribe"), file=file, **hint).text
 
     if service not in ("elevenlabs", "openai"):
-        raise VoiceError("No speech-to-text key. Set ELEVENLABS_API_KEY or OPENAI_API_KEY in .env.")
+        raise VoiceError("Nothing here can listen. Put ELEVENLABS_API_KEY or OPENAI_API_KEY in a file called .env.")
     return _call(service, {"elevenlabs": elevenlabs, "openai": openai}[service]).strip()
 
 
@@ -130,30 +133,6 @@ def speak(text: str, service: str | None = None) -> tuple[bytes, str]:
         return wav(home_voice.speak(text), home_voice.RATE), "audio/wav"
 
     if service not in ("elevenlabs", "gemini", "kokoro"):
-        raise VoiceError("No voice for this. Set ELEVENLABS_API_KEY or GEMINI_API_KEY in .env.")
+        raise VoiceError("Nothing here can say that. Put ELEVENLABS_API_KEY or GEMINI_API_KEY in a file called .env.")
     return _call(service, {"elevenlabs": elevenlabs, "gemini": gemini, "kokoro": kokoro}[service])
 
-
-SAMPLE = "שלום, כאן רוקי. החשבון שלך עלה בגלל קנס איחור של 25 שקלים. לבטל אותו?"
-
-
-def compare(folder) -> None:
-    """Say the same Hebrew sentence with every voice, and let every set of ears read it back."""
-    folder.mkdir(parents=True, exist_ok=True)
-    if not voices(SAMPLE):
-        raise VoiceError("Nothing here speaks Hebrew. Set ELEVENLABS_API_KEY or GEMINI_API_KEY in .env.")
-    print(f"Said:  {SAMPLE}")
-    for voice in voices(SAMPLE):
-        try:
-            audio, mime = speak(SAMPLE, voice)
-        except VoiceError as error:
-            print(f"\n{error}")
-            continue
-        path = folder / f"{voice}.{EXTENSIONS[mime]}"
-        path.write_bytes(audio)
-        print(f"\n{voice}: listen to {path}")
-        for service in ears():
-            try:
-                print(f"  {service} heard: {transcribe(audio, mime, 'he', service)}")
-            except VoiceError as error:
-                print(f"  {error}")

@@ -6,7 +6,7 @@ import unittest
 from collections import Counter
 from unittest import mock
 
-from rookie import config, drill, fix, guard, models, pulls, shadow, skills
+from rookie import drill, fix, guard, models, pulls, shadow, skills
 from rookie.__main__ import main
 from rookie.config import state_dir
 from rookie.scenarios import regressions, suite

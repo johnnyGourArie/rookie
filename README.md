@@ -48,11 +48,11 @@ python3 -m venv .venv && source .venv/bin/activate   # Windows: py -m venv .venv
 pip install -r requirements.txt
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 python3 -m rookie check            # one small question, to see that the key works
-python3 -m rookie train            # typed; add --screen to do it in the browser
+python3 -m rookie train            # opens your browser; --typed keeps it in the terminal
 ```
 
 `train` works on a private copy under `state/train`, so nothing in the repo changes.
-To talk instead of typing, use `train --screen`: see [the screen and voice](#the-screen-and-voice).
+You can talk to it or type: see [the screen and voice](#the-screen-and-voice).
 The default model is `claude-opus-5-6`, which needs 30-day data retention on your account.
 Every call prints what it cost. Set a spending limit on the key before you start.
 
@@ -75,7 +75,7 @@ LM Studio and llama.cpp work too: put their address in `ROOKIE_LOCAL_URL` and th
 ## The screen and voice
 
 ```
-python3 -m rookie screen --open
+python3 -m rookie screen
 ```
 
 The page shows each call as it happens: the skill Rookie opened, where every rule in it came from, what the permission check allowed, the repair and the chart.
@@ -109,9 +109,10 @@ None yet. `python3 -m rookie fix --pr` opens one for a failed call: the call, th
 
 | `python3 -m rookie …` | |
 |---|---|
-| `replay` | play the saved session, or a call log |
+| `tour` | its recorded first day, in the browser, with sound |
+| `replay` | the short version, in the terminal |
 | `check` | are the keys, GitHub and the voices ready? |
-| `train` | your turn, on a private copy; `--screen` does it in the browser |
+| `train` | your turn, on a private copy, in the browser; `--typed` for the terminal |
 | `screen` | calls, questions, repair and chart in the browser |
 | `chat` | call Rookie by typing |
 | `learn` | read the calls and ask up to three questions |

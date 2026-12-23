@@ -1,5 +1,10 @@
 // Talks to server.py. A long job answers at once, and its end comes later as an event.
-import {app, toast} from "./core.js";
+import {app, open, toast} from "./core.js";
+
+// What went wrong. If there is nothing to think with yet, a small message is not enough.
+function tell({error}) {
+  if (error && app.state.lacks) open("lacks"); else if (error) toast(error);
+}
 
 export class Live {
   jobs = {};                                         // the long jobs, and what to do when they end
@@ -20,12 +25,12 @@ export class Live {
       answer = {error: "Rookie's program does not answer. Is it still running in the terminal?"};
     }
     delete this.jobs[path];
-    if (answer.error) toast(answer.error);
+    tell(answer);
     return answer;
   }
 
   jobEnded(path, answer) {
-    if (answer.error) toast(answer.error);
+    tell(answer);
     const next = this.jobs[path] || app.refresh;
     delete this.jobs[path];
     next(answer);

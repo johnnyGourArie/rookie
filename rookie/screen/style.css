@@ -435,6 +435,10 @@ i.taught { background: var(--yellow) !important; }
 .side p { font-size: 17px; line-height: 1.4; }
 .side p.small { font-size: 14px; }
 .side button { margin-top: auto; }
+.sides.three { grid-template-columns: 1fr 1.25fr 1.25fr; align-items: stretch; }
+.sides.three h3 { color: var(--ink); font-size: 17px; }
+.sides.three pre { margin: 2px 0; background: var(--card); }
+.sides .press { margin-top: 6px; justify-content: center; }
 
 #toast { position: fixed; z-index: 30; left: 50%; top: calc(var(--top) + 14px); transform: translateX(-50%); width: max-content; max-width: min(92vw, 640px); padding: 14px 22px; border-radius: 18px; background: #12141c; color: #fff; font-weight: 500; box-shadow: 0 10px 40px rgb(5 10 35 / .35); animation: rise-toast .3s ease-out; }
 :root[data-theme="dark"] #toast { background: #fff; color: #12141c; }
@@ -516,7 +520,7 @@ i.taught { background: var(--yellow) !important; }
   .ask .tag { justify-self: start; }
   .ask #q-close { grid-area: 1 / 3; }
   #q-text { grid-column: 1 / -1; font-size: 19px; }
-  .sides { grid-template-columns: 1fr; gap: 10px; margin: 18px 0 12px; }
+  .sides, .sides.three { grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 18px 0 12px; }
   .side { padding: 14px; }
   .big b { font-size: 54px; }
   .scores { overflow-x: auto; }
