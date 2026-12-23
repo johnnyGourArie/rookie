@@ -21,8 +21,8 @@ require('./open')(async ({ page, shot }) => {
   await page.evaluate(() => {                     // all along: does what Rookie says fit in its corner?
     window.cut = new Set();
     setInterval(() => {
-      const [corner, says] = ['#stage', '.says'].map((part) => document.querySelector(part).getBoundingClientRect());
-      if (says.top < corner.top - 1 || says.bottom > corner.bottom + 1) window.cut.add(document.querySelector('.says').innerText);
+      const [corner, date, says] = ['#stage', '#status', '.says'].map((part) => document.querySelector(part).getBoundingClientRect());
+      if (says.top < Math.max(corner.top, date.bottom) - 1 || says.bottom > corner.bottom + 1) window.cut.add(document.querySelector('.says').innerText);
     }, 20);
   });
 

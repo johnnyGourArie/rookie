@@ -7,6 +7,7 @@ module.exports = async (story, { mic = false, pretend = null, path = '/', ready 
   const [port, size = '1280x860', shots] = process.argv.slice(2);
   const [width, height] = size.split('x').map(Number);
   const browser = await chromium.launch({
+    ignoreDefaultArgs: width < 800 ? [] : ['--hide-scrollbars'],                    // a computer may show them all the time
     args: mic ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] : [] });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: shots ? 2 : 1, hasTouch: width < 800 });
   page.setDefaultTimeout(20000);
@@ -49,7 +50,7 @@ module.exports = async (story, { mic = false, pretend = null, path = '/', ready 
       tools.count += 1;
       const [wide, deep] = await page.evaluate(() => {
         const page = document.documentElement, end = document.querySelector('.shell').getBoundingClientRect().bottom + scrollY;
-        return [page.scrollWidth - innerWidth, Math.floor(page.scrollHeight - Math.max(end, innerHeight))];
+        return [page.scrollWidth - page.clientWidth, Math.floor(page.scrollHeight - Math.max(end, innerHeight))];
       });
       if (wide > 0) problems.push(`${name}: ${wide} pixels wider than the screen`);
       if (deep > 1) problems.push(`${name}: ${deep} empty pixels under the page`);

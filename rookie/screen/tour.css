@@ -3,6 +3,8 @@
 [data-mode="live"] #cover { display: none; }
 [data-mode="tour"] { --bar: 78px; --says: 0px; --stage-area: var(--top) 0 var(--bar) clamp(270px, 24vw, 340px); scroll-padding: calc(var(--top) + var(--says) + 20px) 0 calc(var(--bar) + 20px); }
 [data-mode="tour"] body:not([data-tour]) > :not(#cover, noscript) { visibility: hidden; }
+[data-mode="tour"]:has(#cover:not([hidden])) { overflow: hidden; }
+[data-mode="tour"] #status { gap: 8px; font-size: clamp(12.5px, 1.1vw, 14px); white-space: nowrap; }
 #watch { position: relative; z-index: 1; display: block; margin-top: 12px; color: #1c48d8; font-size: 15px; font-weight: 500; text-align: center; }
 .no-script { padding: 40px; font-size: 20px; }
 
@@ -22,8 +24,8 @@
 #begin-quietly:hover:not(:disabled) { border-color: #fff; background: rgb(255 255 255 / .12); }
 #cover .small { max-width: 44em; margin-top: 34px; color: #e8eeff; }
 #cover .figure { align-self: end; width: min(100%, 86dvh); margin: 0 auto; }
-#cover .waves { position: absolute; inset: -20% -40% 0; overflow: hidden; }          /* the circles end where the screen does */
-#cover .waves i { top: 49.2%; width: 44.4%; }
+#cover .waves { position: absolute; inset: -25% -40% 0; overflow: hidden; }          /* the circles end where the screen does */
+#cover .waves i { top: 51.2%; width: 44.4%; }
 #cover :focus-visible, #ending :focus-visible { outline-color: var(--yellow); }
 
 ::view-transition-group(*) { animation-duration: .75s; animation-timing-function: cubic-bezier(.3, .9, .3, 1); }
@@ -96,6 +98,7 @@
   .parts button { min-height: 44px; align-content: center; }
   .where-now { display: block; flex: none; width: 210px; font-weight: 600; font-size: 15px; }
   [data-mode="tour"] #call .columns { height: auto; }
+  [data-mode="tour"] .stay { max-height: none; }
 }
 @media (max-width: 820px) {
   [data-mode="tour"] { --bar: calc(74px + env(safe-area-inset-bottom)); --says: 104px; --stage-area: calc(var(--top) + var(--says)) 0 var(--bar); }
