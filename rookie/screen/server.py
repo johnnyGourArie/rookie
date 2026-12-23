@@ -31,6 +31,7 @@ ENGLISH = {"type": "object", "properties": {"english": {"type": "string"}}, "req
            "additionalProperties": False}
 MAX_BODY = 15_000_000
 SLOW = {"/study", "/fix", "/approve"}         # can take minutes, so the page hears the end as an event
+ON_THE_CARD = ("problems", "origin", "note", "changed_mind", "failed_at")      # what the page shows of a mistake
 
 
 class Refused(config.Trouble):
@@ -158,7 +159,7 @@ class Screen:
             "findings": findings, "score": shadow.score(findings) if findings else None,
             "chosen": chosen(findings),
             "answers": saved("answers.json", []),
-            "mistake": mistake and {k: mistake[k] for k in ("problems", "origin", "note", "failed_at")},
+            "mistake": mistake and {part: mistake.get(part) for part in ON_THE_CARD},
             "waiting": self.waiting(), "uncommitted": not self.private and pulls.learned(self.root),
             "scores": self.scores(),
         }
@@ -284,19 +285,17 @@ class Screen:
                      costs=finding["customer_pays_less"])
         self.speak(text)
 
-    def answer(self, choice: str, words: str) -> None:
+    def answer(self, choice: str, own: str) -> None:
         findings = json.loads((config.state_dir() / "findings.json").read_text(encoding="utf-8"))
         questions, answers = ask.pick(findings), ask.load()
         if len(answers) >= len(questions):
             raise Refused("All the questions are answered.")
         finding = questions[len(answers)]
-        if choice == "calls":
-            decision, rule, said = "calls", "", "Do what the representatives do."
-        elif choice == "handbook":
-            decision, rule, said = "handbook", "", "Follow the handbook."
-        elif words.strip():
-            decision, rule = ask.interpret(self.model, finding, words.strip())
-            said = words.strip()
+        if choice in words.SIDES:
+            decision, rule, said = choice, "", words.SIDES[choice]
+        elif own.strip():
+            decision, rule = ask.interpret(self.model, finding, own.strip())
+            said = own.strip()
         else:
             raise Refused("I did not catch an answer.")
         answer = ask.record(finding, decision, rule, said)

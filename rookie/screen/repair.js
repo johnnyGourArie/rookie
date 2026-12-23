@@ -17,7 +17,8 @@ export function showMistake(mistake) {
   approvedAt = null;
   $("mistake").replaceChildren(
     el("div", "", el("h2", "", "The call that went wrong"), ...mistake.problems.map((p) => el("p", "wrong", icon("cross"), problem(p) + ".")),
-       mistake.note ? el("p", "note", el("b", "", "The trainer: "), `“${mistake.note}”`) : null),
+       mistake.note ? el("p", "note", el("b", "", "The trainer: "), `“${mistake.note}”`) : null,
+       mistake.changed_mind ? el("p", "note quiet", "Before, you said: “Follow the handbook.” What you say now counts, for the test calls as well.") : null),
     el("div", "clock", el("b", ""), el("small", "", "since the mistake")));
   tick();
 }
@@ -195,7 +196,7 @@ function markdown(text) {
       const cells = line.split("|").slice(1, -1).map((cell) => cell.trim());
       if (!table) { table = el("table"); out.push(table); }
       if (!cells.every((cell) => /^-+$/.test(cell)))
-        table.append(el("tr", "", ...cells.map((cell) => el(table.rows.length ? "td" : "th", "", cell))));
+        table.append(el("tr", "", ...cells.map((cell) => el(table.rows.length || !cell ? "td" : "th", "", cell))));
     } else if (item && list) list.append(el("li", "", problem(item[1])));
     else if (item) out.push(list = el("ul", "", el("li", "", problem(item[1]))));
     else if (line.trim()) {

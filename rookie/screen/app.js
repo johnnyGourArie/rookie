@@ -1,5 +1,5 @@
 // Puts the page together: what the server says goes to the right view, and Rookie says what to do next.
-import {$, all, app, close, el, icon, open, remember, toast, wait} from "./core.js";
+import {$, all, app, close, el, focus, icon, open, remember, toast, wait} from "./core.js";
 import * as calls from "./calls.js";
 import * as learn from "./learn.js";
 import * as repair from "./repair.js";
@@ -34,7 +34,7 @@ function nextStep() {
   if (learn.isReading()) return ["read", "I'm reading. The handbook first, then all sixty calls."];
   if (app.repairing) return ["think", "I'm changing my rules. Every change has to pass the tests."];
   if (calls.toReview()) return ["worry", "How did I do? If I got something wrong, tell me. That's how I learn."];
-  if (S().waiting) return ["ask", "I wrote a repair, and it passed the tests. Read it before you say yes.", "Read the repair", () => app.show("repair")];
+  if (S().waiting) return ["ask", "I wrote a repair, and it passed the tests. Read it before you say yes.", "Read the repair", () => { app.show("repair"); focus($("main")); }];
   if (S().mistake && app.failed) return ["sad", "I found no safe repair, so nothing changed. Should I try again?", "Try again", runRepair];
   if (S().mistake) return ["sad", "I got one wrong. Let me repair my own rules. You decide if the change stays.", "Repair it", runRepair];
   if (app.callAgain) return ["proud", "Thank you. Now call me again with the same question.", "Call me again", () => { app.show("call"); calls.choose(); coach(); }];
@@ -171,6 +171,17 @@ document.addEventListener("keydown", (e) => {
   if (pressed("M")) $($("interview").hidden ? "mic" : "q-mic").click();
 });
 
+// The button that someone pressed is often gone a moment later. Then the keyboard goes on at the next step.
+let keys = false, held = null, lost = false;
+addEventListener("keydown", () => { keys = true; }, true);
+addEventListener("pointerdown", () => { keys = lost = false; }, true);
+addEventListener("focusin", (e) => { held = e.target; lost = false; });
+const there = (node) => node?.getClientRects().length > 0;
+function carryOn() {
+  lost ||= keys && held !== null && !there(held);
+  if (lost) focus(all("#next, #mic, #right, #choices input, #customers input:checked").find(there));
+}
+
 /* ---------- what the server says ---------- */
 
 const HANDLE = {
@@ -250,7 +261,6 @@ app.refresh = async () => {
     learn.showHandbook();
     learn.showCalls();
     learn.showFindings(findings, S().score, S().chosen, false);
-    learn.showAnswers(answers);
     app.show(findings.length ? "call" : "study");
     if (S().lacks) showLacks();
   }
@@ -261,6 +271,7 @@ app.refresh = async () => {
     }
     for (const path of Object.keys(app.link.jobs || {})) app.link.jobEnded(path, {});     // an ending was missed
   }
+  learn.showAnswers(answers);
   $("pr-choice").hidden = mine;
   $("commit").hidden = !S().uncommitted;
   $("run-study").hidden = !findings.length;
@@ -288,7 +299,7 @@ for (const send of all("[aria-label=Send]")) send.replaceChildren(icon("send"));
 for (const kind of ["click", "keydown"]) addEventListener(kind, unlock, {once: true, capture: true});
 setSound(sound.on);
 showTheme();
-setInterval(() => { calls.tick(); learn.tick(); repair.tick(); }, 200);
+setInterval(() => { calls.tick(); learn.tick(); repair.tick(); carryOn(); }, 200);
 window.rookie = {app, sound, play, setSpeed, toggleMic, browserVoice};      // for the browser's console, and for the tests
 
 if (document.documentElement.dataset.mode === "tour") {

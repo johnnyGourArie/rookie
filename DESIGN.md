@@ -48,6 +48,8 @@ A skill moves up after clean test calls in a row. *Alone* takes 35: with 35 of 3
 5. What survives goes on a branch, and a person says yes or no. A yes merges only if the guard accepts that exact commit and the tests on GitHub have passed.
 6. After a no, the lines the trainer means go, the rest stays as it was, and all of it is proved again. Every change that was tried is kept with the reason it fell, so none is tested twice.
 
+The test calls expect what the trainer decided. Someone who says "follow the handbook" and later corrects a call the other way would block every repair, so what they say last counts, for the test calls too, and Rookie says that it noticed.
+
 The guard stops a fix from touching tests, grading or permissions. It runs in CI and again before Rookie merges. Someone who merges on the website can still skip it, so protect `main` and require the test to pass.
 
 ## Changing the model
@@ -60,7 +62,7 @@ Speech to text and text to speech are separate services around the same loop as 
 
 ## The page and the tour
 
-The page is plain JavaScript, served by one small file that uses only Python's own library. Nothing has to be installed or built, so one command is enough to see it. What a model or a caller says is only ever put there as text, so it can't become part of the page.
+The page is plain JavaScript, served by one small file that uses only Python's own library. Nothing has to be installed or built, so one command is enough to see it. What a model or a caller says is only ever put there as text, so it can't become part of the page. Everything on it also works with the keyboard alone.
 
 The tour is not a film. It is the same page, fed with the real day: every answer of the model, every click and every test result of 22 December, in the same order and with the real times. The tour presses the buttons, and you can stop it anywhere, read, and look around. Long waits are shortened, and the page says so each time. What was added afterwards are the voices and what Rookie says between the calls. Its voice has no Hebrew, so you hear that call in English while the screen shows both. The tests compare what Rookie says about its day with what the recording holds.
 
@@ -86,7 +88,7 @@ What stays however good the model gets: the identity lock, the permission check,
 - It is slow. On the recorded day half of the answers took more than 35 seconds, on a small computer without a graphics card. How fast the default model answers has not been measured. And Rookie checks an answer before the caller hears any of it, which costs a moment every time.
 - Grading looks at account changes and the logged reason. A rude or wrong sentence passes.
 - Tests only see what the test callers do. In the first real repair, a change broke none of them and still held a rule nobody had given. The person who reads it has to catch that.
-- The tests take the trainer's answers as the truth. The third bar of the chart shows whether Rookie applies what it was told, not whether the trainer was right.
+- The tests take the trainer's answers as the truth. The third bar of the chart shows whether Rookie applies what it was told, not whether the trainer was right. Correcting a call can take back "follow the handbook", but not "do what the representatives do": that takes a new start.
 - Studying again, or `reset`, throws away the saved answers of past mistakes, because they were given with other skills. CI has nothing to replay until the next repair saves new ones.
 
 ## From here to a real phone line

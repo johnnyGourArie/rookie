@@ -20,7 +20,7 @@
 #begin .icon { font-size: 26px; margin: 0 2px 0 -8px; fill: currentColor; }
 #begin-quietly { border-color: rgb(255 255 255 / .55); background: none; }
 #begin-quietly:hover:not(:disabled) { border-color: #fff; background: rgb(255 255 255 / .12); }
-#cover .small { max-width: 44em; margin-top: 34px; color: #dbe4ff; }
+#cover .small { max-width: 44em; margin-top: 34px; color: #e8eeff; }
 #cover .figure { align-self: end; width: min(100%, 86dvh); margin: 0 auto; }
 #cover :focus-visible, #ending :focus-visible { outline-color: var(--yellow); }
 
@@ -84,7 +84,7 @@
 .goodbye .row button { border-color: rgb(255 255 255 / .55); background: none; color: #fff; }
 .press { display: inline-flex; align-items: center; min-height: 44px; padding: 9px 20px; border-radius: 999px; background: var(--yellow); color: #12141c; font-weight: 600; text-decoration: none; }
 .how { margin-top: 28px; padding: 16px 20px; border-radius: 18px; background: rgb(8 14 40 / .3); text-align: left; }
-.how p { color: #dbe4ff; }
+.how p { color: #e8eeff; }
 .how pre { margin-top: 6px; padding: 0; background: none; font-size: 14.5px; }
 
 /* ---------- smaller screens ---------- */

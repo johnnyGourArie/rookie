@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 
+from .ask import NO_EXCEPTIONS
 from .models import Reply, ToolCall
 
 SKILL_FOR = {"late_fee": "late-fees", "roaming": "roaming", "extra_data": "data-usage",
@@ -247,6 +248,8 @@ def _propose_fix(prompt: str) -> dict:
         "missing usage_alert": ("data-usage", [], [FINDINGS[0]["habit"]]),
         "missing stay_discount": ("offers", [], [FINDINGS[1]["habit"]]),
         "missing waive_late_fee": ("late-fees", ["Never cancel a late fee."], [FINDINGS[2]["habit"]]),
+        "missing payment_plan": ("payments", ["Offer a payment plan of two or three installments only for a bill "
+                                              "above ₪400."], [FINDINGS[3]["habit"]]),
         "unexpected payment_plan": ("payments", [FINDINGS[3]["habit"]],
                                     ["Never offer a payment plan on a bill of ₪400 or less."]),
         "unexpected credit": ("credits", [], ["Never give a credit to calm an angry caller."]),
@@ -254,7 +257,8 @@ def _propose_fix(prompt: str) -> dict:
     told = ["Say it in one short sentence."] if "turned it down and gave no reason" in prompt else []
     for problem, (skill, remove, add) in fixes.items():
         if f"- {problem}" in prompt:
-            return {"skill": skill, "remove_rules": remove, "add_rules": add + told,
+            return {"skill": skill, "remove_rules": [*remove, *(rule + NO_EXCEPTIONS for rule in remove)],
+                    "add_rules": add + told,
                     "why": f"The call failed with: {problem}."}
     return {"skill": "billing", "remove_rules": [],
             "add_rules": ["Log the call reason before saying goodbye."],

@@ -118,6 +118,9 @@ def text(result: Repair) -> str:
     lines += [f"- {words.problem(problem)}" for problem in case.problems]
     if case.note:
         lines += ["", f"Trainer's note: {case.note}"]
+    if case.changed_mind:
+        lines += ["", f"The trainer's answer to Rookie's question was: “{words.SIDES['handbook']}” What they say last "
+                      "counts, so the test calls follow it too."]
     if case.tried:
         lines += ["", "**Tried before**", ""]
         lines += [f"{number}. {SAID_NO[tried['by']]}: {words.plainly(tried['why']) or 'no reason given'}"

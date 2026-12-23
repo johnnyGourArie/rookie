@@ -20,7 +20,7 @@ from .config import HEBREW, ROOT, WORLD_DIR, Trouble, state_dir
 from .gate import Ledger, Policy
 from .memory import Memory
 from .models import ModelError, SavedModel
-from .scenarios import Scenario, regressions, suite
+from .scenarios import Scenario, overrule, regressions, suite
 from .tools import REASONS, customers
 
 MAX_NEW_RULES = 3
@@ -53,6 +53,7 @@ class Case:
     note: str = ""              # what the trainer said about it
     failed_at: float = field(default_factory=time.time)
     tried: list = field(default_factory=list)       # changes that did not make it, and why
+    changed_mind: bool = False  # the trainer had answered otherwise before
 
     def to_test(self) -> dict:
         return {"id": self.scenario.id, "added": time.strftime("%Y-%m-%d"), "from": self.origin,
@@ -147,6 +148,7 @@ def report_mistake(events: list, chosen: list, reason: str | None, handover: boo
     case.problems = [p for p in case.problems if p.split()[-1] not in blocked]
     if not case.problems:
         return case, [], blocked
+    case.changed_mind = overrule(case.scenario)
     ledger = Ledger(Policy(), model_name)
     serious = any(p.startswith(drill.SERIOUS) for p in case.problems)
     involved = {drill.SKILL_BEHIND.get(p.split()[-1]) for p in case.problems} - {None}

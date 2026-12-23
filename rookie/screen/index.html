@@ -94,7 +94,7 @@
         </div>
         <div class="card stay">
           <h2>The recorded calls</h2>
-          <div id="grid"></div>
+          <div id="grid" role="group" aria-label="The recorded calls"></div>
           <p class="key" id="grid-key">Press a call to read it.</p>
           <div id="transcript" aria-live="polite"></div>
         </div>
@@ -119,7 +119,7 @@
           </form>
           <div id="line" hidden>
             <div class="caller" id="caller"></div>
-            <div id="talk" aria-live="polite"></div>
+            <div id="talk" role="log" aria-label="What was said" tabindex="0"></div>
             <div id="approval" class="decide" role="alertdialog" aria-labelledby="approval-text" hidden>
               <span class="tag">You are the trainer</span>
               <p id="approval-text"></p>

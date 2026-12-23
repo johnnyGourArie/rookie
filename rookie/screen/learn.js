@@ -21,12 +21,23 @@ export function showCalls() {
     const tile = button(c.id.slice(1), "", () => readCall(c.id));
     tile.id = "call-" + c.id;
     tile.title = c.title;
-    tile.setAttribute("aria-label", c.title);
+    tile.setAttribute("aria-label", c.title.replace("C", "Call "));
     tile.style.setProperty("--n", Number(c.id.slice(1)));
     return tile;
   }));
   if (app.state.calls.length) readCall(app.state.calls[0].id);
 }
+
+// For the Tab key all the calls are one stop. The arrow keys go from call to call.
+$("grid").addEventListener("keydown", (e) => {
+  const tiles = [...$("grid").children], wide = getComputedStyle($("grid")).gridTemplateColumns.split(" ").length;
+  const next = tiles[tiles.indexOf(e.target) + {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -wide, ArrowDown: wide}[e.key]];
+  if (!next) return;
+  e.preventDefault();
+  e.stopPropagation();
+  next.focus();
+  next.click();
+});
 
 export function readCall(id) {
   const {title, lines} = call(id), [, rep, since, bill] = title.split(" · ");
@@ -43,7 +54,10 @@ export function readCall(id) {
     el("p", "", el("b", "", `Call ${id.slice(1)}. `), el("span", "quiet", `${rep.replace("rep ", "")} answers a ${since}. Bill: ${before ? before + ", now " : ""}${now}.`)),
     ...said,
     el("p", "record", ...record.split(" · ").map((part) => el("span", "", part.replace(/^reason: (\w+)$/, (_, r) => `filed as ${reasonName(r)}`)))));
-  for (const tile of $("grid").children) tile.setAttribute("aria-current", tile.id === "call-" + id);
+  for (const tile of $("grid").children) {
+    tile.setAttribute("aria-current", tile.id === "call-" + id);
+    tile.tabIndex = tile.id === "call-" + id ? 0 : -1;
+  }
 }
 
 function light(finding, card) {

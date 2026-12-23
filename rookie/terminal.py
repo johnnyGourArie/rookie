@@ -119,6 +119,9 @@ def review(events: list, account, model_name: str, root: Path = config.ROOT) -> 
         return
     for problem in case.problems:
         console.entry(red("✗"), words.problem(problem), left=2)
+    if case.changed_mind:
+        console.entry(yellow("!"), f"Before, you said: “{words.SIDES['handbook']}” What you say now counts, for the "
+                      "test calls as well.", left=2)
     show_levels_changed(lowered)
     if root == config.ROOT:
         out(f"\n  To let Rookie repair it:  {bold(COMMAND + ' fix')}")
@@ -218,9 +221,9 @@ def typed_answer(model):
         while not said:
             said = console.listen("Trainer")
         if said == "1":
-            return "calls", "", "Do what the representatives do."
+            return "calls", "", words.SIDES["calls"]
         if said == "2":
-            return "handbook", "", "Follow the handbook."
+            return "handbook", "", words.SIDES["handbook"]
         return (*ask.interpret(model, finding, said), said)
     return answer
 
@@ -228,7 +231,7 @@ def typed_answer(model):
 def scripted_answer(number, count, finding, text):
     """The trainer in the answer key, for runs that nobody sits next to."""
     decision = scenarios.decisions().get(ask.habit_of(finding), "handbook")
-    said = "Do what the representatives do." if decision == "calls" else "Follow the handbook."
+    said = words.SIDES[decision]
     ask_trainer(number, count, text)
     console.say("Trainer", said)
     return decision, "", said

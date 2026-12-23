@@ -119,7 +119,7 @@ def record(model, settings, customer: dict, path: Path = DEMO) -> int:
             answers = []
             for finding in ask.pick(findings):
                 decision = decisions().get(ask.habit_of(finding), "handbook")
-                said = "Do what the representatives do." if decision == "calls" else "Follow the handbook."
+                said = words.SIDES[decision]
                 add("question", text=ask.question(finding))
                 add("answer", text=said)
                 answers.append(ask.record(finding, decision, "", said))

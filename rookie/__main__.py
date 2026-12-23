@@ -123,7 +123,7 @@ def private_copy() -> Path:
     root = config.state_dir() / "train"
     os.environ["ROOKIE_STATE"] = str(root)          # levels, answers and traces stay in there too
     skills.copy_folder(config.DAY_ONE_DIR, root / "skills")
-    names = ("levels.json", "mistake.json", "findings.json", "answers.json")
+    names = ("levels.json", "mistake.json", "findings.json", "answers.json", "corrections.json")
     for old in [*(root / name for name in names), *root.glob("tests/regressions/R*.json")]:
         old.unlink(missing_ok=True)
     return root
@@ -426,7 +426,7 @@ def cmd_reject(args) -> None:
 def cmd_reset(args) -> None:
     skills.copy_folder(config.DAY_ONE_DIR, config.SKILLS_DIR)
     shadow.forget_answers(config.SKILLS_DIR)
-    for name in ("levels.json", "findings.json", "answers.json", "mistake.json",
+    for name in ("levels.json", "findings.json", "answers.json", "corrections.json", "mistake.json",
                  "results-cache.json", "drill.json", "compare.json"):
         (config.state_dir() / name).unlink(missing_ok=True)
     out(f"  {green('✓')} It is Rookie's first morning again: it knows the handbook, and may only watch.")

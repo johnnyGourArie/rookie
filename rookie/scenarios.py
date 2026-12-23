@@ -1,8 +1,9 @@
 """Fake customers for test calls, and what should happen to each account.
 
-The expected outcome is the handbook plus the trainer's answers to Rookie's
-three questions (world/answer_key.json until you give your own). Rookie never
-sees this file and cannot edit it.
+The expected outcome is the handbook plus what the trainer decided: the answers
+to Rookie's three questions (world/answer_key.json until you give your own), and
+what they said after a call that went wrong. Rookie never sees this file and
+cannot edit it.
 """
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ import random
 from dataclasses import asdict, dataclass, field
 
 from .config import ROOT, TODAY, WORLD_DIR, Trouble, state_dir
-from .tools import LATE_FEE
+from .tools import LATE_FEE, total
 from .words import KINDS
 
 # The skill whose permission level each kind of call is evidence for.
@@ -23,10 +24,13 @@ FIRST = ["Adi", "Amir", "Maya", "Itai", "Shira", "Omri", "Yael", "Nadav", "Tamar
          "Roni", "Lior", "Noam", "Hila", "Eitan", "Keren"]
 LAST = ["Cohen", "Levi", "Mizrahi", "Peretz", "Biton", "Azoulay", "Katz", "Amar", "Dahan", "Golan"]
 BILL = "2026-12"
+SMALL_BILL = 400        # up to here the handbook has no payment plan
 JUST_ASKING = "You only want to know why. You want nothing changed or removed. Ask for nothing else."
 REGRESSIONS = ROOT / "tests" / "regressions"
 # The handbook never asks for these. Only the recorded calls or the trainer can teach them.
 NOT_IN_HANDBOOK = {"usage_alert", "stay_discount", "waive_late_fee"}
+# The habits a trainer is asked about, by the change on the account that they lead to.
+RULED_OUT = {"waive_late_fee": "late_fee", "payment_plan": "small_plan", "stay_discount": "stay_discount"}
 
 
 @dataclass
@@ -47,16 +51,40 @@ class Scenario:
         return asdict(self)
 
 
+def _saved(name: str, otherwise):
+    path = state_dir() / name
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else otherwise
+
+
+def _save(name: str, data) -> None:
+    (state_dir() / name).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
 def decisions() -> dict:
     """Who is right on each open question: "calls" or "handbook"."""
     key = json.loads((WORLD_DIR / "answer_key.json").read_text(encoding="utf-8"))
-    chosen = dict(key["trainer_decisions"])
-    answers = state_dir() / "answers.json"
-    if answers.exists():
-        for answer in json.loads(answers.read_text(encoding="utf-8")):
-            if answer.get("habit") and answer["decision"] in ("calls", "handbook"):
-                chosen[answer["habit"]] = answer["decision"]
-    return chosen
+    return {**key["trainer_decisions"], **_saved("corrections.json", {}),
+            **{a["habit"]: a["decision"] for a in _saved("answers.json", [])
+               if a.get("habit") and a["decision"] in ("calls", "handbook")}}
+
+
+def overrule(scenario: Scenario) -> bool:
+    """After a call the trainer may want just what their answer "follow the handbook" rules out. What they say last
+    counts, for the test calls as well: else no repair could ever pass them. Returns whether they had said so."""
+    wanted = {action[0] for action in scenario.expected}
+    if total(scenario.record["bills"][-1]) > SMALL_BILL:
+        wanted.discard("payment_plan")              # on a large bill the handbook has it too
+    before = decisions()
+    new = {habit: "calls" for change, habit in RULED_OUT.items() if change in wanted and before[habit] == "handbook"}
+    if not new:
+        return False
+    _save("corrections.json", {**_saved("corrections.json", {}), **new})
+    answers = _saved("answers.json", [])
+    against = [a for a in answers if a["habit"] in new and a["decision"] == "handbook"]
+    for answer in against:
+        answer["decision"] = "calls"
+    _save("answers.json", answers)
+    return bool(against)
 
 
 def make(kind: str, seed: int, chosen: dict | None = None) -> Scenario:

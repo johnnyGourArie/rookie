@@ -6,14 +6,13 @@ import unittest
 from collections import Counter
 from unittest import mock
 
-from rookie import drill, fix, guard, models, pulls, shadow, skills
+from rookie import ask, drill, fix, guard, models, pulls, shadow, skills
 from rookie.__main__ import main
 from rookie.config import state_dir
-from rookie.scenarios import regressions, suite
+from rookie.scenarios import decisions, regressions, suite
 from rookie.standin import StandInModel
 
 from .helpers import RepoTest, git
-
 
 LIVE_CALL = [{"kind": "call_start", "call": "x", "phone": "050-000-0001"},
              {"kind": "caller", "text": "What is this extra charge?"},
@@ -233,3 +232,45 @@ class Blocked(unittest.TestCase):
         case, lowered, blocked = fix.report_mistake(events, ["waive_late_fee"], "late_fee", False,
                                                     "", "stand-in")
         self.assertEqual((case.problems, lowered, blocked), ([], [], ["waive_late_fee"]))
+
+
+class ChangedMind(RepoTest):
+    """The trainer answers "follow the handbook", and later wants on a call what that rules out. The test calls have
+    to follow, or no repair could ever pass them."""
+
+    def setUp(self):
+        super().setUp()
+        self.model = StandInModel()
+
+    def answer(self, skill, decision, rule=""):
+        finding = next(f for f in shadow.learn(self.model)[0] if f["skill"] == skill)
+        answer = ask.record(finding, decision, rule, "")
+        ask.apply([answer], self.root / "skills")
+        ask.save([answer])
+
+    def wants(self, change, phone="050-000-0001"):
+        start, *rest = LIVE_CALL
+        case, _, _ = fix.report_mistake([dict(start, phone=phone), *rest], [change], "late_fee", False, "",
+                                        "stand-in", self.root)
+        return case.changed_mind
+
+    def test_what_a_trainer_says_last_counts(self):
+        self.answer("late-fees", "handbook")
+        self.assertEqual(decisions()["late_fee"], "handbook")
+        self.assertTrue(self.wants("waive_late_fee"))
+        self.assertEqual((decisions()["late_fee"], ask.load()[0]["decision"]), ("calls", "calls"))
+        result = fix.repair(fix.saved_mistake(self.root), self.settings, self.model, None, root=self.root)
+        self.assertTrue(result.ok, result.check and result.check.failure)
+        self.assertIn("What they say last counts", pulls.text(result))
+        rules = [rule.text for rule in skills.load_all(result.work / "skills")["late-fees"].rules]
+        self.assertFalse([rule for rule in rules if rule.startswith("Never cancel")])
+
+    def test_also_without_an_earlier_answer_and_a_later_answer_counts_again(self):
+        self.assertEqual((self.wants("payment_plan"), decisions()["small_plan"]), (False, "calls"))
+        self.answer("payments", "handbook")
+        self.assertEqual(decisions()["small_plan"], "handbook")
+
+    def test_a_rule_of_their_own_stays_as_it_is(self):
+        self.answer("payments", "own", "Split every bill above ₪200.")
+        self.assertFalse(self.wants("payment_plan"))
+        self.assertEqual(ask.load()[0]["decision"], "own")

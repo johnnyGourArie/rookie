@@ -200,7 +200,7 @@ export function onTrace(ev) {
     current = {phone: ev.phone, language: chosenLanguage(), since: app.link.now(), said: 0, answers: 0, seconds: 0, cost: 0};
     lastReason = null;
     const c = customer(ev.phone);
-    $("caller").replaceChildren(face(c), el("div", "", el("b", "", `You are ${c.name}`), el("small", "", `Your ID ends in ${c.id_last4}`)), el("time", "", "0:00"),
+    $("caller").replaceChildren(face(c), el("div", "", el("h1", "", `You are ${c.name}`), el("small", "", `Your ID ends in ${c.id_last4}`)), el("time", "", "0:00"),
                                 button(el("span", "", "Hang up"), "red", () => app.hangUp()), button("New call", "", choose));
     const [hangup, another] = $("caller").querySelectorAll("button");
     hangup.prepend(icon("phone"));
@@ -256,7 +256,9 @@ export function tick() {
 
 /* ---------- the trainer's part ---------- */
 
+let typing = false;
 export function askTrainer(text, skill) {
+  typing = document.activeElement === $("words");
   $("approval-text").textContent = `May I ${bills(text)}?`;
   $("approval-skill").textContent = `The caller can't hear this. “${skillName(skill)}” is at “ask first”, so Rookie needs a yes.`;
   $("approval").hidden = false;
@@ -268,6 +270,7 @@ export function askTrainer(text, skill) {
 export function trainerAnswered() {
   $("approval").hidden = true;
   $("speak").hidden = !onTheLine();
+  if (typing) focus($("words"));
 }
 
 export function showLevels(levels) {
