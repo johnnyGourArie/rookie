@@ -172,13 +172,17 @@ const HANDLE = {
     if (event.kind === "caller") { feel("think"); app.speak?.(event.text, "caller"); }
     if (event.kind === "rookie") {
       feel("talk");
-      if (app.speak) app.speak(event.text, "rookie"); else if (!S().voices.length) play({text: event.text, who: "rookie"});
+      app.speak?.(event.text, "rookie");
     }
     if (event.kind === "tool") feel("think");
     if (event.kind === "call_end") { app.called = true; sign("hangup"); feel("worry"); }
   },
   english: ({line, text}) => calls.subtitle(line, text),
-  sound: ({url}) => { if (url) play({url, who: "rookie"}); if (calls.onTheLine() && mood === "talk") feel("listen"); },
+  async sound({url, text}) {
+    play({url, text, who: "rookie"});
+    await spoken();
+    if (calls.onTheLine() && mood === "talk") feel("listen");
+  },
   problem: ({text}) => toast(text),
   approval({id, text, skill}) { approvalId = id; calls.askTrainer(text, skill); sign("ask"); feel("ask"); },
   approval_done() { calls.trainerAnswered(); feel("think"); },
@@ -194,13 +198,14 @@ const HANDLE = {
   question(q) {
     stopRinging();
     learn.showQuestion(q);
-    if (app.speak) app.speak(q.text, "rookie"); else play({url: q.sound, text: S().voices.length ? "" : q.text, who: "rookie"});
+    app.speak?.(q.text, "rookie");
   },
   answered({answer}) { S().answers.push(answer); learn.showAnswers([answer]); },
-  async interview_done({text, sound: url}) {
+  async interview_done({text}) {
     learn.endInterview(text);
-    if (app.speak) app.speak(text, "rookie"); else play({url, text: S().voices.length ? "" : text, who: "rookie"});
-    await Promise.all([spoken(), wait(app.pace?.(2500) ?? 2500)]);
+    app.speak?.(text, "rookie");
+    await wait(app.pace?.(2500) ?? 2500);
+    await spoken();
     close("interview");
     app.refresh();
   },

@@ -17,7 +17,7 @@ class SetUp(GitHubTest):
         return said.getvalue().splitlines()
 
     def test_everything_in_place(self):
-        with mock.patch.multiple(voice, speak=lambda word: (b"sound", "audio/wav"), voices=lambda: ["gemini"],
+        with mock.patch.multiple(voice, speak=lambda word: (b"sound", "audio/wav"), voices=lambda text="": ["gemini"],
                                  ears=lambda: ["openai"], transcribe=lambda *a: "שלום."):
             calls, pull_requests, talking, _ = self.lines()
         self.assertTrue(self.ready)

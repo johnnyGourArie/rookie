@@ -51,7 +51,7 @@ class Client:
 class ScreenServer(Client, unittest.TestCase):
     def setUp(self):
         patches = [mock.patch.object(config, "SKILLS_DIR", config.DAY_ONE_DIR),
-                   mock.patch.object(voice, "voices", lambda: []),
+                   mock.patch.object(voice, "voices", lambda text="": []),
                    mock.patch.object(voice, "ears", lambda: ["fake"])]
         for patch in patches:
             patch.start()

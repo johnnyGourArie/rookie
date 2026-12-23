@@ -6,6 +6,7 @@ server-sent events.
 """
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json
 import queue
@@ -75,6 +76,9 @@ class Screen:
         self.busy = threading.Lock()
         self.listeners: set = set()
         self.sounds: list = []
+        self.to_say: queue.Queue = queue.Queue()
+        self.turn = 0                               # goes up when what is still to be said no longer matters
+        self.mouth: threading.Thread | None = None
         self.approvals: dict = {}
         self.call = self.finished = None
         self.language = "en"
@@ -91,8 +95,35 @@ class Screen:
         for inbox in list(self.listeners):
             inbox.put({"kind": kind, **data})
 
+    # ------------------------------------------------------------ the voice
+
+    def wake(self) -> None:
+        if self.mouth is None:
+            self.mouth = threading.Thread(target=self.talk, daemon=True)
+            self.mouth.start()
+
+    def speak(self, text: str) -> None:
+        """Rookie says this out loud. The sound is made on the side, so that nothing waits for it."""
+        self.wake()
+        self.to_say.put((self.turn, text))
+
+    def hush(self) -> None:
+        self.turn += 1
+
+    def talk(self) -> None:
+        with contextlib.suppress(voice.VoiceError):         # if it can't speak, the first line will say why
+            voice.warm_up(GREETING["en"])
+        while True:
+            turn, text = self.to_say.get()
+            for part in voice.breaths(text):
+                if turn == self.turn:
+                    url = self.sound(part)
+                if turn == self.turn:                # the caller may have said something in the meantime
+                    self.publish("sound", url=url, text=part)
+
     def sound(self, text: str) -> str | None:
-        if not text or not voice.voices():
+        """Where the page finds the sound, or None: then the browser says it with its own voice."""
+        if not voice.voices(text):
             return None
         try:
             audio = voice.speak(text)
@@ -115,7 +146,7 @@ class Screen:
         return {
             "private": self.private, "busy": self.busy.locked(),
             "model": self.settings.model, "stand_in": self.settings.provider == "standin",
-            "ears": voice.ears(), "voices": voice.voices(),
+            "ears": voice.ears(),
             "customers": customers(), "calls": recorded_calls(), "handbook": handbook(),
             "skills": [dataclasses.asdict(skill) for skill in skills.load_all(self.skills_dir).values()],
             "levels": {s: ledger.level(s) for s in policy.skills()}, "level_names": gate.LEVELS,
@@ -160,13 +191,13 @@ class Screen:
         self.call = Call(self.model, Account(record), gate.Gate(policy, ledger, self.ask_trainer),
                          trace, self.skills_dir, self.settings)
         self.language = language if language in GREETING else "en"
-        greeting = GREETING[self.language]
-        self.show({"kind": "rookie", "text": greeting})
-        self.publish("sound", url=self.sound(greeting))
+        self.show({"kind": "rookie", "text": GREETING[self.language]})
 
     def show(self, event: dict) -> None:
-        """Every step of the call goes to the page, and the English for a line in Hebrew follows."""
+        """Every step of the call goes to the page. The sound follows, and the English for a line in Hebrew."""
         self.publish("trace", event=event)
+        if event["kind"] == "rookie":
+            self.speak(event["text"])
         if event["kind"] in ("caller", "rookie") and config.HEBREW.search(event["text"]):
             threading.Thread(target=self.translate, args=(event["text"],), daemon=True).start()
 
@@ -184,10 +215,11 @@ class Screen:
     def say(self, text: str) -> None:
         if not self.call or self.call.over:
             raise Refused("Start a call first.")
-        reply = self.call.hear(text.strip())
-        self.publish("sound", url=self.sound(reply))
+        self.hush()
+        self.call.hear(text.strip())
 
     def hang_up(self) -> None:
+        self.hush()
         if not self.call:
             return
         self.call.wrap_up()
@@ -236,14 +268,17 @@ class Screen:
             raise Refused("Rookie has not studied the calls yet.")
         questions = ask.pick(json.loads(findings_file.read_text(encoding="utf-8")))
         done = len(ask.load())
+        self.hush()
         if done >= len(questions):
-            self.publish("interview_done", text=THANKS, sound=self.sound(THANKS))
+            self.publish("interview_done", text=THANKS)
+            self.speak(THANKS)
             return
         finding = questions[done]
         text = (OPENING if done == 0 else "") + ask.question(finding)
         self.publish("question", number=done + 1, total=len(questions), text=text, skill=finding["skill"],
                      handbook=ask.broken_line(finding), habit=finding["habit"], calls=finding["calls"],
-                     costs=finding["customer_pays_less"], sound=self.sound(text))
+                     costs=finding["customer_pays_less"])
+        self.speak(text)
 
     def answer(self, choice: str, words: str) -> None:
         findings = json.loads((config.state_dir() / "findings.json").read_text(encoding="utf-8"))
@@ -475,6 +510,7 @@ def serve(provider: str | None, model: str | None, port: int, open_browser: bool
     server = make_server(provider, model, port, root)
     url = f"http://127.0.0.1:{server.server_port}"
     print(f"Rookie's screen: {url}   (Ctrl+C to stop)")
+    server.RequestHandlerClass.screen.wake()
     if open_browser:
         webbrowser.open(url)
     try:

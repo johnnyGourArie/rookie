@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import (ask, chart, check, config, console, drill, fix, gate, models, pulls, replay,
+from . import (ask, chart, check, config, console, drill, fix, gate, home_voice, models, pulls, replay,
                scenarios, shadow, skills, swap, voice)
 from .loop import GREETING, Call
 from .memory import Memory
@@ -519,12 +519,35 @@ def cmd_check(args) -> None:
         raise SystemExit(1)
 
 
-def cmd_voice_test(args) -> None:
-    config.load(args.provider, args.model)          # reads .env
-    try:
-        voice.compare(config.state_dir() / "voice-test")
-    except voice.VoiceError as error:
-        raise SystemExit(str(error))
+def cmd_voice(args) -> None:
+    """Get the free voice, if it isn't here yet, and hear it."""
+    config.load_dotenv()
+    if args.compare:
+        voice.compare(config.state_dir() / "voices")
+        return
+    if not home_voice.installed():
+        raise SystemExit(f"""Rookie can have a natural voice that is free, needs no key and stays on this computer.
+It takes two steps:
+
+  python3 -m pip install "{home_voice.ENGINE}"
+  python3 -m rookie voice""")
+    if not home_voice.ready():
+        print(f"Getting Rookie's voice: Kokoro, an open model. {home_voice.SIZE // 1_000_000} MB, once.")
+        try:
+            home_voice.download(show_download)
+        except OSError as error:
+            raise SystemExit(f"\nThat did not work: {error}. Try again, or go on without: then the browser speaks.")
+    path = config.state_dir() / "hello.wav"
+    path.write_bytes(voice.speak(args.say or f"{GREETING['en']} It's my first week, so please be patient with me.",
+                                 "kokoro")[0])
+    print(f"This is what it sounds like: {path}\nIt speaks by itself from now on: python3 -m rookie screen")
+    home_voice.play(path)
+
+
+def show_download(done: int, size: int) -> None:
+    if sys.stdout.isatty():
+        print(f"\r  {done // 1_000_000} of {size // 1_000_000} MB" + ("\n  Unpacking..." if done == size else ""),
+              end="\n" if done == size else "", flush=True)
 
 
 def cmd_reset(args) -> None:
@@ -628,9 +651,10 @@ def build_parser() -> argparse.ArgumentParser:
     screen.add_argument("--open", action="store_true", help="open the browser")
     screen.set_defaults(run=cmd_screen)
 
-    voice_test = sub.add_parser("voice-test", parents=[common],
-                                help="compare the Hebrew speech services")
-    voice_test.set_defaults(run=cmd_voice_test)
+    speech = sub.add_parser("voice", help="a natural voice for live calls, free and on this computer")
+    speech.add_argument("--say", metavar="WORDS", help="what to say")
+    speech.add_argument("--compare", action="store_true", help="one Hebrew sentence from each speech service you have a key for")
+    speech.set_defaults(run=cmd_voice)
 
     reset = sub.add_parser("reset", help="forget everything learned")
     reset.set_defaults(run=cmd_reset)
@@ -644,7 +668,7 @@ def main(argv=None) -> None:
     args = build_parser().parse_args(argv)
     try:
         args.run(args)
-    except (models.ModelError, fix.FixError) as error:
+    except (models.ModelError, fix.FixError, voice.VoiceError) as error:
         raise SystemExit(str(error))
     except (EOFError, KeyboardInterrupt):
         raise SystemExit("\nStopped.")

@@ -1,4 +1,9 @@
-# To talk instead of typing (python -m rookie screen, voice-test). Install what you have keys for.
+# A better voice than your browser's own, for `python -m rookie screen`. One line is enough.
+
+# Free, no key, on your own computer. Then run: python -m rookie voice
+sherpa-onnx>=1.13,<2
+
+# The services you have a key for. The first two also listen, and the first and third speak Hebrew:
 elevenlabs>=2.85
 openai>=3.74
 google-genai>=3.12; python_version >= "3.11"

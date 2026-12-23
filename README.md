@@ -88,13 +88,8 @@ When Rookie has read the calls and something doesn't add up, it calls you. R mak
 Lines in Hebrew get English under them, written by the small model.
 
 With no speech keys, the page uses your browser's own voice and ears. Chrome, Edge and Safari have them, and may send what you say to their maker to write it down. Hebrew needs a Hebrew voice on your computer; a Mac has one.
-For a more natural voice, add a key. Speech to text uses ElevenLabs or OpenAI, and text to speech uses ElevenLabs or Google Gemini:
-
-```
-pip install -r requirements-voice.txt
-cp .env.example .env            # add the keys you have
-python3 -m rookie voice-test    # hear the same Hebrew sentence from each voice
-```
+For a more natural voice, free and without a key, run `python3 -m rookie voice`. It gets [Kokoro](https://github.com/hexgrad/kokoro), an open model that speaks English on your own computer (350 MB, once).
+Services with a key work too: ElevenLabs or OpenAI to listen, ElevenLabs or Google Gemini to speak, also in Hebrew. See `requirements-voice.txt` and `.env.example`.
 
 ## The choices that matter
 
@@ -125,7 +120,7 @@ None yet. `python3 -m rookie fix --pr` opens one for a failed call: the call, th
 | `exam SKILL` | 35 test calls on one skill, to earn *alone* |
 | `fix`, `approve`, `reject` | repair a mistake, then say yes or no |
 | `levels` | see or set what each skill may do |
-| `voice-test` | compare the Hebrew speech services |
+| `voice` | a natural voice for live calls, free and on this computer |
 | `reset` | forget everything learned |
 
 To try `train`, `screen`, `chat`, `learn`, `drill`, `exam` or `fix` with no key, add `--provider standin`. That is a scripted model: it shows how each step works and measures nothing.

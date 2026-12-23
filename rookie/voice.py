@@ -4,15 +4,19 @@ Not an all-in-one voice agent: what Rookie hears and says goes through the same
 code as typed words, so every step stays visible. The screen page records the
 microphone and plays the sound; this file only calls the services.
 
-    ears:  ElevenLabs Scribe or OpenAI      (ROOKIE_STT)
-    voice: ElevenLabs or Google Gemini TTS  (ROOKIE_TTS)
+    ears:  ElevenLabs Scribe or OpenAI                              (ROOKIE_STT)
+    voice: ElevenLabs, Google Gemini TTS, or one on this computer  (ROOKIE_TTS)
+
+With none of them the browser listens and speaks itself.
 """
 from __future__ import annotations
 
 import io
 import os
+import re
 import wave
 
+from . import home_voice
 from .config import HEBREW
 
 EXTENSIONS = {"audio/webm": "webm", "audio/mp4": "mp4", "audio/ogg": "ogg",
@@ -34,11 +38,36 @@ def ears() -> list[str]:
     return sorted(found, key=lambda name: name != os.environ.get("ROOKIE_STT"))
 
 
-def voices() -> list[str]:
-    """The text-to-speech services that have a key, preferred one first."""
+def voices(text: str = "") -> list[str]:
+    """What can say this out loud, preferred one first: the services that have a key, then the voice at home."""
     found = [name for name, key in (("elevenlabs", "ELEVENLABS_API_KEY"), ("gemini", "GEMINI_API_KEY"))
              if os.environ.get(key)]
+    if home_voice.ready() and not HEBREW.search(text):
+        found.append("kokoro")
     return sorted(found, key=lambda name: name != os.environ.get("ROOKIE_TTS"))
+
+
+def breaths(text: str) -> list[str]:
+    """What is said in one go. The voice at home makes its sound here, and takes about a quarter of the time
+    that it then speaks. So it gets one sentence at a time, and the first one starts sooner."""
+    return re.split(r"(?<=[.!?;])\s+", text) if voices(text)[:1] == ["kokoro"] else [text]
+
+
+def warm_up(first_words: str) -> None:
+    """The voice at home needs a few seconds to start. So it practices its first words before anyone calls."""
+    for part in breaths(first_words) if voices(first_words)[:1] == ["kokoro"] else ():
+        speak(part)
+
+
+def wav(samples: bytes, rate: int) -> bytes:
+    """A sound file around raw 16-bit samples."""
+    file = io.BytesIO()
+    with wave.open(file, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(samples)
+    return file.getvalue()
 
 
 def _call(service: str, request):
@@ -74,7 +103,7 @@ def transcribe(audio: bytes, mime: str, language: str | None = None, service: st
 
 def speak(text: str, service: str | None = None) -> tuple[bytes, str]:
     """Returns (audio, mime type)."""
-    service = service or next(iter(voices()), None)
+    service = service or next(iter(voices(text)), None)
 
     def elevenlabs():
         from elevenlabs.client import ElevenLabs
@@ -95,17 +124,14 @@ def speak(text: str, service: str | None = None) -> tuple[bytes, str]:
                 response_modalities=["AUDIO"],
                 speech_config=types.SpeechConfig(
                     voice_config=types.VoiceConfig(prebuilt_voice_config=voice))))
-        sound = io.BytesIO()
-        with wave.open(sound, "wb") as out:          # the service returns raw 24 kHz samples
-            out.setnchannels(1)
-            out.setsampwidth(2)
-            out.setframerate(24000)
-            out.writeframes(response.candidates[0].content.parts[0].inline_data.data)
-        return sound.getvalue(), "audio/wav"
+        return wav(response.candidates[0].content.parts[0].inline_data.data, 24000), "audio/wav"
 
-    if service not in ("elevenlabs", "gemini"):
-        raise VoiceError("No text-to-speech key. Set ELEVENLABS_API_KEY or GEMINI_API_KEY in .env.")
-    return _call(service, {"elevenlabs": elevenlabs, "gemini": gemini}[service])
+    def kokoro():
+        return wav(home_voice.speak(text), home_voice.RATE), "audio/wav"
+
+    if service not in ("elevenlabs", "gemini", "kokoro"):
+        raise VoiceError("No voice for this. Set ELEVENLABS_API_KEY or GEMINI_API_KEY in .env.")
+    return _call(service, {"elevenlabs": elevenlabs, "gemini": gemini, "kokoro": kokoro}[service])
 
 
 SAMPLE = "שלום, כאן רוקי. החשבון שלך עלה בגלל קנס איחור של 25 שקלים. לבטל אותו?"
@@ -114,10 +140,10 @@ SAMPLE = "שלום, כאן רוקי. החשבון שלך עלה בגלל קנס 
 def compare(folder) -> None:
     """Say the same Hebrew sentence with every voice, and let every set of ears read it back."""
     folder.mkdir(parents=True, exist_ok=True)
-    if not voices():
-        raise VoiceError("No text-to-speech key. Set ELEVENLABS_API_KEY or GEMINI_API_KEY in .env.")
+    if not voices(SAMPLE):
+        raise VoiceError("Nothing here speaks Hebrew. Set ELEVENLABS_API_KEY or GEMINI_API_KEY in .env.")
     print(f"Said:  {SAMPLE}")
-    for voice in voices():
+    for voice in voices(SAMPLE):
         try:
             audio, mime = speak(SAMPLE, voice)
         except VoiceError as error:

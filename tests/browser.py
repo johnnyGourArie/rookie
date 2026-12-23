@@ -179,7 +179,7 @@ class Voice(Story, RepoTest):
             heard.append((mime, language, audio[:4] == b"\x1a\x45\xdf\xa3"))        # how a webm file starts
             return SPOKEN[len(heard) - 1]
         with mock.patch.object(models, "load", lambda *a, **k: Hebrew()), \
-                mock.patch.multiple(voice, ears=lambda: ["fake"], voices=lambda: ["fake"],
+                mock.patch.multiple(voice, ears=lambda: ["fake"], voices=lambda text="": ["fake"],
                                     transcribe=transcribe, speak=hum):
             seen = self.play("hebrew.js", copy)
 
@@ -203,7 +203,7 @@ class Voice(Story, RepoTest):
 
 class OwnVoice(Story, RepoTest):
     def test_with_no_speech_keys_the_browser_talks_and_listens(self):
-        with mock.patch.multiple(voice, ears=lambda: [], voices=lambda: []):
+        with mock.patch.multiple(voice, ears=lambda: [], voices=lambda text="": []):
             seen = self.play("own_voice.js")
         self.assertEqual([b["text"] for b in seen["bubbles"] if b["who"] == "caller"],
                          ["Why did my bill go up?", "It's 3815."])

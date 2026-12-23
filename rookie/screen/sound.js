@@ -41,15 +41,29 @@ const SILENCE = URL.createObjectURL(new Blob([new Uint8Array([82, 73, 70, 70, 36
 const loaded = new Map();
 export function load(url) {
   if (!loaded.has(url)) {
-    const file = fetch(url).then((response) => { if (!response.ok) throw Error(response.status); return response.blob(); }).then((blob) => URL.createObjectURL(blob));
+    const file = fetch(url).then((response) => { if (!response.ok) throw Error(response.status); return response.blob(); })
+      .then((blob) => ({blob, src: URL.createObjectURL(blob)}));
     file.catch(() => loaded.delete(url));
     loaded.set(url, file);
   }
   return loaded.get(url);
 }
 
+// How loud a sound is, as 15 digits for every second. Rookie's mouth moves with it.
+async function measure(file) {
+  const sound = await new OfflineAudioContext(1, 1, 24000).decodeAudioData(await file.arrayBuffer());
+  const samples = sound.getChannelData(0), step = Math.round(sound.sampleRate / 15), levels = [];
+  for (let from = 0; from < samples.length; from += step) {
+    let sum = 0;
+    for (const sample of samples.subarray(from, from + step)) sum += sample * sample;
+    levels.push(Math.sqrt(sum / step));
+  }
+  const loud = [...levels].sort((a, b) => a - b)[Math.floor(0.92 * levels.length)] || 1;
+  return levels.map((level) => Math.min(9, Math.floor(9 * (level / loud) ** 0.8))).join("");
+}
+
 // line: {url, text, who, seconds, shape}. With no url, the browser's own voice reads the text.
-// A recorded line knows its `seconds` and its `shape`: how loud it is, as 15 digits for every second.
+// A recorded line knows its `seconds` and its `shape`, see above.
 export function play(line) {
   const voice = line.url || !sound.on ? null : browserVoice(line.text);
   if (sound.recorder || !(line.url || voice || line.seconds)) return;     // never talk over the person speaking
@@ -71,8 +85,9 @@ function next() {
   line.began = performance.now();
   line.stop = line.go = () => {};
   if (line.url) {
-    load(line.url).then((src) => {
+    load(line.url).then(({blob, src}) => {
       if (sound.line !== line) return;
+      if (!line.shape) measure(blob).then((shape) => { line.shape = shape; }).catch(() => {});
       Object.assign(player, {src, muted: !sound.on, onended: ended, onerror: quietly});
       player.playbackRate = sound.speed;
       line.stop = () => player.pause();
