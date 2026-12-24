@@ -15,7 +15,7 @@ There is no agent framework in here. The loop, the permissions, the learning and
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/first-day-still.webp">
-  <img src="docs/pictures/first-day.webp" width="100%" alt="Rookie's first day in 23 seconds. It reads the calls and refuses to copy a dangerous habit. It asks its trainer which rule to follow. On a call in Hebrew it asks before it cancels a late fee. It repairs a mistake in three attempts. Then 14, 16 and 18 of 22 test calls.">
+  <img src="docs/pictures/first-day.webp" width="100%" alt="Rookie's first day in 26 seconds. It reads the calls and refuses to copy a dangerous habit. It asks its trainer which rule to follow. On a call in Hebrew it asks before it cancels a late fee. It repairs a mistake in three attempts. Then 14, 16 and 18 of 22 test calls.">
 </picture>
 
 ## See it yourself

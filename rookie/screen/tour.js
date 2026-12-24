@@ -119,7 +119,10 @@ export async function say(text, what = null) {
 }
 export async function show(what, ms) { lookAt(what); await sleep(ms); lookAt(null); }
 export function follow(what) { bring(document.querySelector(what)); }      // brings it into sight, without a light
-export function offer(label, press) { $("next").hidden = !label; $("next").textContent = label || ""; $("next").onclick = press; }
+export function offer(label, press) {
+  Object.assign($("next"), {hidden: !label, textContent: label || "", onclick: press});
+  if (!label) hand.classList.remove("on");           // the hand goes with its button, or it would cover the next line
+}
 // Rookie's first question has four parts. This waits for part n of what is being said.
 export async function untilPart(n) {
   while (!sound.line?.marks) await sleep(30);

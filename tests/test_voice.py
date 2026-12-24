@@ -32,7 +32,8 @@ class Aloud(unittest.TestCase):
                               "That is ₪1,249.50 in all, NIS.": "That is 1,249.50 shekels in all, NIS.",
                               "You used 55 GB of 50GB.": "You used 55 gigabytes of 50 gigabytes.",
                               "It arrived on 2026-12-09.": "It arrived on December 9.",
-                              "Call 050-000-0004.": "Call 050-000-0004."}.items():
+                              "Call 050-000-0004.": "Call 050-000-0004.",
+                              "Is this Tamar? Hoopoe here.": "Is this tamaar? hoopoo here."}.items():
             self.assertEqual(home_voice.aloud(written), said)
 
 

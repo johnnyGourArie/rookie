@@ -25,11 +25,11 @@ from pathlib import Path
 
 from .config import ROOT, WORLD_DIR
 
-ENGINE = "sherpa-onnx>=1.13,<2"         # version 2 leaves out every word that is not in its word list
+ENGINE = "sherpa-onnx>=1.13,<2"         # version 2 leaves out words it doesn't know, and says "thee bill" and "ay fee"
 MODEL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2"
 SHA256 = "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4"
 SIZE = 349_886_476
-NEEDED = ("model.onnx", "voices.bin", "tokens.txt", "lexicon-us-en.txt", "espeak-ng-data/", "LICENSE")
+NEEDED = ("model.onnx", "voices.bin", "tokens.txt", "espeak-ng-data/", "LICENSE")
 FOLDER = ROOT / "state" / "voice"
 MICHAEL = 16                            # one of its voices, the one of the recorded first day
 RATE = 24000                            # samples a second
@@ -80,18 +80,18 @@ def _certificates():
 def engine():
     """Takes about a second to start, so it starts once."""
     import sherpa_onnx
-    names = (WORLD_DIR / "say.txt").read_text(encoding="utf-8")                # how to say what no dictionary knows
-    ours = {line.split(" ")[0] for line in names.splitlines()}
-    with (FOLDER / "lexicon-us-en.txt").open(encoding="utf-8") as known:
-        others = "".join(line for line in known if line.split(" ")[0] not in ours)
-    words = FOLDER / "words.txt"
-    words.write_text(names + others, encoding="utf-8")
     kokoro = sherpa_onnx.OfflineTtsKokoroModelConfig(
         model=str(FOLDER / "model.onnx"), voices=str(FOLDER / "voices.bin"), tokens=str(FOLDER / "tokens.txt"),
-        data_dir=str(FOLDER / "espeak-ng-data"), lexicon=str(words))
+        data_dir=str(FOLDER / "espeak-ng-data"), lang="en-us")
     threads = max(1, min(4, os.cpu_count() or 1))
     return sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(
         model=sherpa_onnx.OfflineTtsModelConfig(kokoro=kokoro, num_threads=threads), max_num_sentences=1))
+
+
+@cache
+def names() -> dict[str, str]:
+    """Names as they sound. Without this, Tamar is "Tammer"."""
+    return dict(line.split() for line in (WORLD_DIR / "say.txt").read_text(encoding="utf-8").splitlines())
 
 
 def aloud(text: str) -> str:
@@ -99,8 +99,9 @@ def aloud(text: str) -> str:
     text = re.sub(rf"₪\s?({NUMBER})|({NUMBER})\s?(?:₪|NIS\b)",
                   lambda m: f"{m[1] or m[2]} shekel{'' if (m[1] or m[2]) == '1' else 's'}", text)
     text = re.sub(r"(\d)\s?GB\b", r"\1 gigabytes", text)
-    return re.sub(r"\b\d{4}-(\d\d)-(\d\d)\b",
+    text = re.sub(r"\b\d{4}-(\d\d)-(\d\d)\b",
                   lambda m: f"{calendar.month_name[int(m[1])]} {int(m[2])}" if 1 <= int(m[1]) <= 12 else m[0], text)
+    return re.sub(r"[A-Za-z]+", lambda m: names().get(m[0].lower(), m[0]), text)
 
 
 @lru_cache(maxsize=50)                  # it says some lines again and again
