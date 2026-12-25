@@ -26,7 +26,7 @@ cd rookie
 python3 -m rookie tour
 ```
 
-That plays its first day in your browser, with sound, in under six minutes. It needs Python 3.9 or newer, which a Mac may already have. No packages, no key. On Windows, type `py` instead of `python3`.
+That plays its first day in your browser, with sound, in about six minutes. It needs Python 3.9 or newer, which a Mac may already have. No packages, no key. On Windows, type `py` instead of `python3`.
 
 - `python3 -m rookie replay` is the short version, to read in the terminal.
 - `python3 -m rookie train` makes **you** its trainer: answer its questions, then call it and try to break it. [It needs a model](#train-it-yourself), and that can be a free one.
@@ -140,7 +140,7 @@ Run `pip install openai`, put `ROOKIE_PROVIDER=openai` and `OPENAI_API_KEY` in a
 You can talk to Rookie or type. Press M to start and stop the microphone, and R to make it call you again.
 
 - **Out of the box** the page uses your browser's own voice and ears. Chrome, Edge and Safari have them, and may send what you say to their maker to write it down. Hebrew needs a Hebrew voice on your computer; a Mac has one.
-- **For a natural voice, free and without a key,** run `python3 -m rookie voice`. It gets [Kokoro](https://github.com/hexgrad/kokoro), an open model that speaks English on your own computer (350 MB, once). It is the voice you hear in the tour.
+- **For a natural voice, free and without a key,** run `python3 -m rookie voice`. It gets [Kokoro](https://github.com/hexgrad/kokoro), an open model that speaks English on your own computer (350 MB, once). The tour was recorded with a larger one, which needs longer to speak a sentence than the sentence lasts. That is too slow for a call.
 - **Services with a key** work too: ElevenLabs or OpenAI to listen, ElevenLabs or Google Gemini to speak, also in Hebrew. See [`requirements-voice.txt`](requirements-voice.txt) and [`.env.example`](.env.example).
 
 </details>
@@ -216,4 +216,4 @@ GitHub runs all three after every change to the code, and the first one on fresh
 
 ---
 
-Hoopoe Telecom, its customers and its calls are all made up. Claude wrote the code and the documents through Claude Code, from a written plan; the [design note](DESIGN.md#who-wrote-it) says more. The letters are [Rubik](https://github.com/googlefonts/rubik), the voices [Kokoro](https://github.com/hexgrad/kokoro).
+Hoopoe Telecom, its customers and its calls are all made up. Claude wrote the code and the documents through Claude Code, from a written plan; the [design note](DESIGN.md#who-wrote-it) says more. The letters are [Rubik](https://github.com/googlefonts/rubik), the voices [Caramel-2](https://github.com/naklecha/caramel-2) by [Cloudy](https://cloudy.so) in the tour and [Kokoro](https://github.com/hexgrad/kokoro) on a live call.

@@ -64,7 +64,7 @@ Speech to text and text to speech are separate services around the same loop as 
 
 The page is plain JavaScript, served by one small file that uses only Python's own library. Nothing has to be installed or built, so one command is enough to see it. What a model or a caller says is only ever put there as text, so it can't become part of the page. Everything on it also works with the keyboard alone.
 
-The tour is not a film. It is the same page, fed with the real day: every answer of the model, every click and every test result of 22 December, in the same order and with the real times. The tour presses the buttons, and you can stop it anywhere, read, and look around. Long waits are shortened, and the page says so each time. What was added afterwards are the voices and what Rookie says between the calls. Its voice has no Hebrew, so you hear that call in English while the screen shows both. The tests compare what Rookie says about its day with what the recording holds.
+The tour is not a film. It is the same page, fed with the real day: every answer of the model, every click and every test result of 22 December, in the same order and with the real times. The tour presses the buttons, and you can stop it anywhere, read, and look around. Long waits are shortened, and the page says so each time. What was added afterwards are the voices and what Rookie says between the calls. The voice in the tour has no Hebrew, so you hear that call in English while the screen shows both. The tests compare what Rookie says about its day with what the recording holds.
 
 ## Fallbacks
 
