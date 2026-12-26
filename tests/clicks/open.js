@@ -1,12 +1,14 @@
 // Opens Rookie's page, lets a story click through it, and prints what the story saw as JSON.
 // `problems` lists what the browser complained about, and any step wider than the screen or longer than the page.
 // tests/browser.py starts this:   node typed.js PORT [390x664] [FOLDER FOR PICTURES]
-const { chromium } = require('playwright');
+// BROWSER=webkit is what Safari is made of, and BROWSER=firefox is Firefox.
+const engine = process.env.BROWSER || 'chromium';
+const maker = require('playwright')[engine];
 
 module.exports = async (story, { mic = false, pretend = null, path = '/', ready = '#levels select' } = {}) => {
   const [port, size = '1280x860', shots] = process.argv.slice(2);
   const [width, height] = size.split('x').map(Number);
-  const browser = await chromium.launch({
+  const browser = await maker.launch(engine !== 'chromium' ? {} : {
     ignoreDefaultArgs: width < 800 ? [] : ['--hide-scrollbars'],                    // a computer may show them all the time
     args: mic ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] : [] });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: shots ? 2 : 1, hasTouch: width < 800 });

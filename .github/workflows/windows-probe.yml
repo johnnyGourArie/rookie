@@ -6,12 +6,22 @@ permissions:
   contents: read
 jobs:
   look:
-    runs-on: windows-latest
-    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [webkit, firefox]
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
-        with: {python-version: "3.x"}
-      - run: python .github/probe/ports.py
-      - run: python -m unittest --durations 12
-        timeout-minutes: 5
+        with: {python-version: "3.12"}
+      - run: |
+          npm install --no-save --silent playwright
+          npx playwright install --with-deps ${{ matrix.browser }} > install.log 2>&1 || tail -20 install.log
+          python -m pip install --quiet pillow
+          mkdir shots
+      - run: python -W ignore -m unittest -v tests.browser
+        continue-on-error: true
+        env: {BROWSER: "${{ matrix.browser }}", SHOTS: shots}
+      - run: python .github/probe/sheets.py shots
