@@ -43,6 +43,7 @@ jobs:
 
       - name: Tests
         run: python -m unittest
+        timeout-minutes: 6        # they take less than two
 
       - name: The packages install, and a call works after that
         run: |
