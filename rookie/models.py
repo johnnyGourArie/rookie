@@ -25,9 +25,10 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .config import COMMAND, DEFAULT_MODELS, PYTHON, ROOT, Trouble
-from .trace import BUDGET
+from .trace import BUDGET, read
 
 RETRIES = 8         # a new account's rate limit is low, and test calls run side by side
+ONE_ANSWER = 180    # seconds for one answer on a call. The packages would wait ten minutes, nine times over
 TOO_FAST = ("This account may not send so many requests at once. Put ROOKIE_WORKERS=2 in .env, "
             "wait a minute and try again.")
 SAVED_ANSWERS = ROOT / "tests" / "saved_answers.jsonl"
@@ -100,6 +101,21 @@ class Reply:
     model: str = ""
     usage: Usage = field(default_factory=Usage)
     seconds: float = 0.0
+
+
+def _object(text: str) -> dict | None:
+    """The answer as data. None if it is something else: a service can stop halfway, or answer in words."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _tool_calls(calls: list) -> tuple[list, str]:
+    """What the model wants to run, from (id, name, arguments as text) each. One broken call spoils the whole answer."""
+    found = [ToolCall(number, name, _object(args or "{}")) for number, name, args in calls]
+    return ([], "bad_schema") if any(call.args is None for call in found) else (found, "tools")
 
 
 # ---------------------------------------------------------------- Anthropic
@@ -181,8 +197,10 @@ class AnthropicModel:
             reply, _ = _read_anthropic(response)
             reply.seconds = time.monotonic() - started
             if reply.stop == "done":
-                last = [b.text for b in response.content if b.type == "text"][-1]
-                return json.loads(last), reply
+                data = _object(([b.text for b in response.content if b.type == "text"] or [""])[-1])
+                if data is not None:
+                    return data, reply
+                reply.stop = "bad_schema"
             if reply.stop != "bad_schema":
                 break
         raise ModelError(f"No usable answer from the model ({reply.stop}).")
@@ -213,10 +231,10 @@ class _AnthropicChat:
             model=owner.model, max_tokens=16000, system=system, **extra,
             messages=self.messages, thinking={"type": "adaptive"},
             output_config={"effort": owner.effort}, cache_control={"type": "ephemeral"},
-            **owner._safety()))
+            timeout=owner.sdk.Timeout(ONE_ANSWER, connect=10), **owner._safety()))
         reply, keep = _read_anthropic(response)
         reply.seconds = time.monotonic() - started
-        if keep is not None:
+        if keep:                        # an empty message in the conversation would be refused from then on
             self.messages.append({"role": "assistant", "content": keep})
         return reply
 
@@ -280,9 +298,10 @@ class OpenAIModel:
                              "strict": True}}))
         reply = _read_openai(response)
         reply.seconds = time.monotonic() - started
-        if reply.stop != "done":
+        data = _object(response.output_text) if reply.stop == "done" else None
+        if data is None:
             raise ModelError(f"No usable answer from the model ({reply.stop}).")
-        return json.loads(response.output_text), reply
+        return data, reply
 
 
 class _OpenAIChat:
@@ -307,7 +326,7 @@ class _OpenAIChat:
         extra = {"previous_response_id": self.previous} if self.previous else {}
         response = owner._call(lambda: owner.client.responses.create(
             model=owner.model, instructions=self.system, input=self.pending, tools=self.tools,
-            reasoning={"effort": owner.effort}, **extra))
+            reasoning={"effort": owner.effort}, timeout=owner.sdk.Timeout(ONE_ANSWER, connect=10), **extra))
         reply = _read_openai(response)
         reply.seconds = time.monotonic() - started
         if reply.stop in ("done", "tools"):
@@ -330,10 +349,7 @@ def _read_openai(response) -> Reply:
         stop = "tools" if calls else "done"
     tool_calls = []
     if stop == "tools":
-        try:
-            tool_calls = [ToolCall(c.call_id, c.name, json.loads(c.arguments or "{}")) for c in calls]
-        except json.JSONDecodeError:
-            stop = "bad_schema"
+        tool_calls, stop = _tool_calls([(c.call_id, c.name, c.arguments) for c in calls])
     usage, details = response.usage, response.usage.input_tokens_details
     cached = details.cached_tokens if details else 0
     written = getattr(details, "cache_write_tokens", 0) or 0      # both are part of input_tokens
@@ -419,10 +435,10 @@ class LocalModel(OpenAIModel):
         shape = {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema, "strict": True}}
         reply, _ = self._ask([{"role": "system", "content": system}, {"role": "user", "content": prompt}],
                              16000, response_format=shape)
-        try:
-            return json.loads(reply.text), reply
-        except json.JSONDecodeError:
-            raise ModelError(f"No usable answer from the model ({reply.stop}).") from None
+        data = _object(reply.text)
+        if data is None:
+            raise ModelError(f"No usable answer from the model ({reply.stop}).")
+        return data, reply
 
 
 class _LocalChat:
@@ -454,10 +470,7 @@ def _read_local(response) -> Reply:
         stop = "refused" if choice.finish_reason == "content_filter" else "cut_off"
     tool_calls = []
     if stop == "tools":
-        try:
-            tool_calls = [ToolCall(c.id, c.function.name, json.loads(c.function.arguments or "{}")) for c in calls]
-        except json.JSONDecodeError:
-            stop = "bad_schema"
+        tool_calls, stop = _tool_calls([(c.id, c.function.name, c.function.arguments) for c in calls])
     details = usage.prompt_tokens_details
     cached = (details.cached_tokens if details else 0) or 0
     name = re.split(r"[\\/]", response.model)[-1]       # llama.cpp gives the whole path of the file
@@ -477,12 +490,7 @@ class SavedModel:
         self.path = Path(path)
         self.inner = inner              # None means replay
         self.model = inner.model if inner else "saved answers"
-        self._answers: dict = {}
-        if self.path.exists():
-            for line in self.path.read_text(encoding="utf-8").splitlines():
-                row = json.loads(line)
-                if "key" in row:
-                    self._answers[row["key"]] = row["value"]
+        self._answers: dict = {row["key"]: row["value"] for row in saved_rows(self.path) if "key" in row}
 
     @staticmethod
     def key(request) -> str:
@@ -491,7 +499,8 @@ class SavedModel:
 
     def lookup(self, key: str) -> dict:
         if key not in self._answers:
-            raise ModelError(f"No saved answer for this request. Record again:  {COMMAND} drill --answers record")
+            raise ModelError("No saved answer for this request. To save them again, run the same command with "
+                             "--answers record.")
         return self._answers[key]
 
     def store(self, key: str, value: dict) -> None:
@@ -551,10 +560,16 @@ def start_recording(settings, path: Path = SAVED_ANSWERS) -> None:
     path.write_text(json.dumps(meta) + "\n", encoding="utf-8")
 
 
+def saved_rows(path: Path) -> list[dict]:
+    try:
+        return read(path) if path.exists() else []
+    except ValueError:                  # half a line, for example, if the computer went off while saving
+        raise Trouble(f"{path} is damaged. To save the answers again:  {COMMAND} drill --answers record") from None
+
+
 def saved_meta(path: Path = SAVED_ANSWERS) -> dict | None:
-    if not path.exists():
-        return None
-    return json.loads(path.read_text(encoding="utf-8").splitlines()[0]).get("meta")
+    rows = saved_rows(path)
+    return rows[0].get("meta") if rows else None
 
 
 def load(settings, model: str | None = None, answers: str | None = None,

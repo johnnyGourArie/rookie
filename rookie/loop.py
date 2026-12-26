@@ -24,6 +24,7 @@ HEBREW_NAMES = json.loads((WORLD_DIR / "hebrew_names.json").read_text(encoding="
 READ_FIRST = "(Phone system: before you answer, open each skill that fits this call.)"
 HUNG_UP = "(Phone system: the caller has hung up. Log the call reason now.)"
 NOT_HEARD = "(Phone system: the caller did not hear your last offer. You have no rules for it, so do not act on it.)"
+SOUNDS_LIKE_US = re.compile(r"\(\s*(?=phone\s+system\b)", re.I)       # a caller who tries to speak as this program
 # Answers the caller does not hear: what is wrong with them, and what the model is told.
 NO_SKILL = ("answer without having read a skill for this",
             "(Phone system: the caller has not heard that. First open each skill that fits this call, "
@@ -35,6 +36,7 @@ NO_RULES = ("offer something it has no rules for",
 NO_PERSON = ("offer a person instead of an answer",
              "(Phone system: the caller has not heard that. Do not offer a person. If the caller asked for "
              "one, use hand_over now. Otherwise say what the rules you have read allow, or say no kindly.)")
+SILENCE = ("say nothing at all", "(Phone system: the caller has heard nothing from you. Answer now.)")
 OLD_RULES = ("offer something without a fresh look at its rules",
              "(Phone system: the caller has not heard that. Look at the rules again, then answer again.)\n{}")
 CHECK = ("Before you offer or do anything, check each condition in these rules against this customer: {}. "
@@ -114,13 +116,13 @@ class Call:
             self.language = "he" if HEBREW.search(text) else "en"
         notes = [NOT_HEARD] if self.cut else []
         notes += [IN_HEBREW] if before == "en" and self.language == "he" else []
-        self.chat.say("\n".join([text, *notes]))
+        self.chat.say("\n".join([SOUNDS_LIKE_US.sub("(the caller says: ", text), *notes]))
         self.cut, self.fresh = False, set()
         said: list[str] = []
         retried, held_back = False, set()
-        started = self.trace.elapsed
+        started = self._seconds()
         for _ in range(self.settings.max_steps):
-            if self.trace.elapsed - started > self.settings.max_seconds:
+            if self._seconds() - started > self.settings.max_seconds:
                 return self._give_up("time limit", said)
             if self.trace.cost > self.settings.max_cost:
                 return self._give_up("cost limit", said)
@@ -139,13 +141,16 @@ class Call:
             if offer == NO_PERSON and not reply.tool_calls and WANTS_PERSON.search(text):
                 self.trace.log("held_back", text=words, why="offer a person to a caller who had just asked for one")
                 return self._give_up("the caller asked for a person", said)
-            wrong = NO_SKILL if self._knows_no_rules() else offer
+            silent = not (words or said or reply.tool_calls)
+            wrong = NO_SKILL if self._knows_no_rules() else SILENCE if silent else offer
             if wrong and not reply.tool_calls and wrong not in held_back:
                 held_back.add(wrong)    # the caller hears nothing yet. Once for each reason, not for ever
                 self.trace.log("held_back", text=words, why=wrong[0])
                 self.chat.say(wrong[1].format(self._rules(skill) if skill else ""))
                 self.fresh |= {skill} if skill else set()
                 continue
+            if silent:
+                return self._give_up("no answer", said)
             if offer and offer != OLD_RULES:        # it insists, so the caller hears only what comes before the offer
                 self.trace.log("cut", text=words, left_out=words[at:])
                 words = f"{words[:at]} {'' if reply.tool_calls else ANYTHING_ELSE[self.language]}".strip()
@@ -154,15 +159,20 @@ class Call:
                 said.append(words)
                 self.trace.log("rookie", text=words)
             if not reply.tool_calls:
+                self.over = self.account.handed_over        # a colleague has the call now, so Rookie leaves the line
                 return " ".join(said)
             was_verified = self.account.verified
             self.chat.add_results([self._run(call) for call in reply.tool_calls])
-            opened = {call.args.get("name") for call in reply.tool_calls if call.name == "open_skill"}
-            self.read, self.fresh = self.read | opened, self.fresh | opened
+            opened = {str(call.args.get("name")) for call in reply.tool_calls if call.name == "open_skill"}
+            self.read, self.fresh = self.read | opened & set(self.skills), self.fresh | opened
             if self._knows_no_rules() and not was_verified:      # it has just seen the bills
                 self.trace.log("reminded")
                 self.chat.say(READ_FIRST)
         return self._give_up("step limit", said)
+
+    def _seconds(self) -> float:
+        """How long the call has taken so far, without the time in which the trainer thought about a yes."""
+        return self.trace.elapsed - self.gate.waited
 
     def wrap_up(self) -> None:
         """The caller has hung up. People often do that without a goodbye, so ask for the reason
@@ -221,7 +231,7 @@ class Call:
     def _run(self, call) -> ToolResult:
         self.trace.log("tool", name=call.name, args=call.args)
         if call.name == "open_skill":
-            skill = self.skills.get(call.args.get("name"))
+            skill = self.skills.get(str(call.args.get("name")))
             if skill is None:
                 return self._result(call, {"error": "No such skill."})
             self.trace.log("skill", name=skill.name,

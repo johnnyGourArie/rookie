@@ -48,6 +48,25 @@ class Outage(unittest.TestCase):
                            config.load("standin"), NoCaller())
 
 
+    def test_a_caller_that_is_cut_off_is_asked_again_and_never_counts_as_a_hang_up(self):
+        def caller(*stops):
+            script = Script(*[Reply("Hi", stop=stop, model="stand-in") for stop in stops])
+            return drill.ModelCaller(script, suite("visible")[0])
+        self.assertEqual(caller("cut_off", "done").next("Hello?"), "Hi")
+        with self.assertRaisesRegex(ModelError, "plays the customer gave no answer .refused."):
+            caller("refused", "refused").next("Hello?")
+        for goodbye in ("", "[hangup]", "Bye. [HANGUP]"):
+            script = Script(Reply(goodbye, model="stand-in"))
+            self.assertIsNone(drill.ModelCaller(script, suite("visible")[0]).next("Hello?"))
+
+    def test_the_old_answers_stay_until_there_is_a_model_to_replace_them(self):
+        no_model = mock.patch.object(models, "load", side_effect=models.NoModel("No key."))
+        with no_model, mock.patch.object(models, "start_recording") as wiped, \
+                contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+            main(["drill", "--answers", "record", "--provider", "anthropic"])
+        wiped.assert_not_called()
+
+
 class Comparison(RepoTest):
     def test_no_call_is_paid_for_twice(self):
         (config.state_dir() / "findings.json").write_text(json.dumps([shadow.judge(f) for f in FINDINGS]),

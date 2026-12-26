@@ -28,6 +28,32 @@ class Accounts(unittest.TestCase):
         self.assertIn("error", account.run("create_payment_plan",
                                            {"bill_id": "2026-12", "installments": 3}))
 
+    def test_a_credit_has_one_cap_for_the_whole_call(self):
+        account = Account(customer())
+        account.run("verify_identity", {"id_last4": "3815"})
+        for amount in (True, 30.5, 30.0, "30", None, 0, -5, 101, float("nan")):
+            with self.subTest(amount):
+                self.assertIn("error", account.run("give_credit", {"amount_ils": amount, "why": "x"}))
+        for amount, given in ((60, True), (60, True), (41, False), (40, True), (1, False)):
+            self.assertEqual("done" in account.run("give_credit", {"amount_ils": amount, "why": "x"}), given)
+        self.assertEqual(account.actions, [["credit", 60], ["credit", 40]])        # the same one again is one credit
+
+    def test_a_plan_has_a_whole_number_of_payments(self):
+        account = Account(customer())
+        account.run("verify_identity", {"id_last4": "3815"})
+        for number in (2.0, 2.5, True, "2", None, 1, 4):
+            with self.subTest(number):
+                plan = {"bill_id": "2026-12", "installments": number}
+                self.assertIn("error", account.run("create_payment_plan", plan))
+        self.assertEqual(account.actions, [])
+
+    def test_a_new_customer_has_fewer_bills(self):
+        for count, words in ((3, "latest bill ₪144, the one before ₪119, late"), (1, "company, latest bill ₪144, late"),
+                             (0, "company, late fees")):
+            record = customer()
+            record["bills"] = record["bills"][-count:] if count else []
+            self.assertIn(words, Account(record).in_short())
+
     def test_other_is_a_reason_only_the_second_time(self):
         account = Account(customer())
         self.assertIn("add_on: a paid add-on", account.run("log_call_reason", {"reason": "other"})["error"])

@@ -12,7 +12,9 @@ import io
 import json
 import os
 import threading
+import time
 import unittest
+import wave
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
@@ -21,7 +23,7 @@ import elevenlabs.client
 
 from rookie import ask, check, config, fix, gate, models, scenarios, shadow, trace, voice
 from rookie.__main__ import main
-from rookie.loop import Call
+from rookie.loop import HANDOVER, SILENCE, Call
 from rookie.screen.server import Screen
 from rookie.standin import FINDINGS
 from rookie.tools import Account
@@ -93,10 +95,10 @@ def at_home(words="", *calls, reads=None):
 
 
 class Failure:
-    """An answer that goes wrong: an HTTP error, or a stream that stops halfway."""
+    """An answer that goes wrong: an HTTP error, a stream that stops halfway, or one that takes `seconds` to come."""
 
-    def __init__(self, status=200, kind="", halfway="", code=None):
-        self.status, self.halfway = status, halfway
+    def __init__(self, status=200, kind="", halfway="", code=None, seconds=0):
+        self.status, self.halfway, self.seconds = status, halfway, seconds
         self.error = {"type": "error", "error": {"type": kind, "message": "made up", "code": code,
                                                  "details": {"error_code": code}}}
 
@@ -112,6 +114,7 @@ class Services(ThreadingHTTPServer):
         self.asked = []         # (path, headers, body) of every request
         self.answers = []       # what the model says next. When it runs out: a short goodbye.
         self.room = None        # how many tokens the model at home reads, if it is Ollama
+        self.sound = ("audio/L16;codec=pcm;rate=24000", b"\x00\x01" * 2400)        # what Gemini says
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -151,9 +154,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path.startswith("/v1/text-to-speech/"):
             self.reply(b"ID3 a sound", "audio/mpeg")
         elif path.endswith(":generateContent"):
-            samples = {"mimeType": "audio/L16;codec=pcm;rate=24000",
-                       "data": base64.b64encode(b"\x00\x01" * 2400).decode()}
-            self.reply({"candidates": [{"content": {"role": "model", "parts": [{"inlineData": samples}]},
+            kind, sound = self.server.sound
+            sound = {"mimeType": kind, "data": base64.b64encode(sound).decode()}
+            self.reply({"candidates": [{"content": {"role": "model", "parts": [{"inlineData": sound}]},
                                         "finishReason": "STOP"}]})
         else:
             self.reply({}, status=404)
@@ -163,7 +166,10 @@ class Handler(BaseHTTPRequestHandler):
         default = {"/v1/messages": lambda: claude(text(goodbye), model=body["model"]),
                    "/v1/responses": lambda: gpt(says(goodbye)), "/v1/chat/completions": lambda: at_home(goodbye)}
         answer = self.server.answers.pop(0) if self.server.answers else default[path]()
-        if not isinstance(answer, Failure):
+        if isinstance(answer, Failure) and answer.seconds:
+            time.sleep(answer.seconds)
+            self.close_connection = True
+        elif not isinstance(answer, Failure):
             if path == "/v1/chat/completions" and answer["usage"]["prompt_tokens"] is None:
                 answer["usage"]["prompt_tokens"] = len(json.dumps(body)) // 4
             if body.get("stream"):
@@ -269,6 +275,32 @@ class Claude(ServiceTest):
         call, _ = self.phone("Hi")
         self.assertEqual([e for e in call.trace.events if e["kind"] == "tool"], [])
 
+    def test_an_empty_answer_leaves_no_empty_message_behind(self):
+        self.answer(claude(), claude(text("Hello.")), claude(text("Bye.")))
+        self.assertEqual(self.phone("Hi", "Bye")[1], ["Hello.", "Bye."])
+        history = self.asked(2)["messages"]
+        self.assertEqual([m["role"] for m in history], ["user", "user", "assistant", "user"])
+        self.assertEqual(history[1]["content"], SILENCE[1])
+        self.assertTrue(all(m["content"] for m in history))
+
+    def test_a_service_that_never_answers_does_not_hold_the_line(self):
+        with mock.patch.object(models, "RETRIES", 1), mock.patch.object(models, "ONE_ANSWER", 0.3):
+            model = models.load(self.settings)
+            self.answer(*[Failure(seconds=1.5)] * 2)
+            started = time.monotonic()
+            call, replies = self.phone("Hi", model=model)
+        self.assertLess(time.monotonic() - started, 4)
+        self.assertEqual((replies, call.over, len(self.service.asked)), ([HANDOVER["en"]], True, 2))
+
+    def test_an_answer_that_is_no_data_is_asked_again(self):
+        good = claude(text(json.dumps({"decision": "follow_calls", "rule": ""})))
+        for bad in ([], [THINKING], [text("Sure!")], [text('{"decision": ')], [text("[1]")]):
+            self.answer(claude(*bad), good)
+            self.assertEqual(ask.interpret(self.model, LATE_FEE, "yes"), ("calls", ""))
+        self.answer(*[claude(text("Sure!"))] * 3)
+        with self.assertRaisesRegex(models.ModelError, "No usable answer"):
+            ask.interpret(self.model, LATE_FEE, "yes")
+
     def test_the_long_read_and_a_spoken_answer(self):
         self.answer(claude(THINKING, text(STUDY[0])), *[claude(text(sure)) for sure in STUDY[1:]])
         _, dropped, score = shadow.study(self.model, self.root / "skills")
@@ -364,6 +396,18 @@ class OpenAI(ServiceTest):
         self.answer(*[gpt(says(words)) for words in STUDY])
         self.assertEqual(shadow.study(self.model, self.root / "skills")[2]["found"], 6)
 
+    def test_tool_arguments_that_are_no_data_are_asked_again(self):
+        for arguments in ("[1]", "null", '"billing"', '{"name": '):
+            self.answer(gpt(dict(function(1, "open_skill"), arguments=arguments)), gpt(says("Hello.")))
+            with self.subTest(arguments):
+                self.assertEqual(self.phone("Hi")[1], ["Hello."])
+
+    def test_an_answer_that_is_no_data_is_an_error_and_not_a_crash(self):
+        for words in ("Sure!", "[1]", ""):
+            self.answer(gpt(says(words)))
+            with self.subTest(words), self.assertRaisesRegex(models.ModelError, "No usable answer"):
+                ask.interpret(self.model, LATE_FEE, "yes")
+
 
 class AtHome(ServiceTest):
     provider = "local"
@@ -389,6 +433,12 @@ class AtHome(ServiceTest):
         self.answer(*map(at_home, STUDY))
         self.assertEqual(shadow.study(self.model, self.root / "skills")[2]["found"], 6)
         self.assertEqual(self.asked(0)["response_format"]["json_schema"]["schema"]["required"], ["findings"])
+
+    def test_tool_arguments_that_are_no_data_are_asked_again(self):
+        for wrong in ([1], None, "billing"):
+            self.answer(at_home("", (1, "open_skill", wrong)), at_home("Hello."))
+            with self.subTest(wrong):
+                self.assertEqual(self.phone("Hi")[1], ["Hello."])
 
     def test_every_list_it_writes_has_an_end(self):
         repair = json.dumps({"why": "", "skill": "credits", "remove_rules": [], "add_rules": []})
@@ -477,12 +527,21 @@ class Speech(ServiceTest):
                          f"ElevenLabs said “{check.WORDS['he']}”, and ElevenLabs heard “{HEARD}”.")
 
     def test_every_voice(self):
-        self.assertEqual(voice.voices(), ["elevenlabs", "gemini"])
+        with mock.patch.object(voice.home_voice, "ready", return_value=False):         # it may be on this computer
+            self.assertEqual(voice.voices(), ["elevenlabs", "gemini"])
         audio, kind = voice.speak(voice.SAMPLE, "elevenlabs")
         self.assertEqual((audio, kind), (b"ID3 a sound", "audio/mpeg"))
         self.assertEqual(self.asked(-1)["language_code"], "he")
-        audio, kind = voice.speak(voice.SAMPLE, "gemini")
-        self.assertEqual((audio[:4], len(audio), kind), (b"RIFF", 44 + 4800, "audio/wav"))
+
+    def test_gemini_sends_samples_or_a_finished_file(self):
+        samples = b"\x00\x01" * 2400
+        for sent, rate in ((("audio/L16;codec=pcm;rate=24000", samples), 24000),
+                           (("audio/L16;codec=pcm;rate=16000", samples), 16000),
+                           (("audio/wav", voice.wav(samples, 24000)), 24000)):
+            self.service.sound = sent
+            audio, kind = voice.speak(voice.SAMPLE, "gemini")
+            with self.subTest(sent[0]), wave.open(io.BytesIO(audio)) as file:
+                self.assertEqual((kind, file.getframerate(), file.readframes(9999)), ("audio/wav", rate, samples))
 
 
 if __name__ == "__main__":

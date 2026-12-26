@@ -127,7 +127,11 @@ def speak(text: str, service: str | None = None) -> tuple[bytes, str]:
                 response_modalities=["AUDIO"],
                 speech_config=types.SpeechConfig(
                     voice_config=types.VoiceConfig(prebuilt_voice_config=voice))))
-        return wav(response.candidates[0].content.parts[0].inline_data.data, 24000), "audio/wav"
+        sound = response.candidates[0].content.parts[0].inline_data
+        if sound.data.startswith(b"RIFF"):              # the newer voices send a finished file
+            return sound.data, "audio/wav"
+        rate = re.search(r"rate=(\d+)", sound.mime_type or "")          # the older ones only the samples
+        return wav(sound.data, int(rate[1]) if rate else 24000), "audio/wav"
 
     def kokoro():
         return wav(home_voice.speak(text), home_voice.RATE), "audio/wav"

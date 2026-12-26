@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import drill
+from . import drill, trace
 from . import skills as skill_files
 from .config import HEBREW, ROOT, WORLD_DIR, Trouble, read_json, state_dir, write_json
 from .gate import Ledger, Policy
@@ -104,8 +104,7 @@ def from_drill(report: dict, trace_dir: Path, settings, wanted: str | None = Non
             raise FixError(f"{wanted} is not failing. These are: {', '.join(r['id'] for r in failed)}")
         failed = [r for r in failed if r["id"] == wanted]
     result = failed[0]
-    path = Path(trace_dir) / f"{result['id']}.jsonl"
-    events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    events = trace.read(Path(trace_dir) / f"{result['id']}.jsonl")
     scenario = Scenario(**dict(result["scenario"], id=next_id(root)))
     return Case(scenario, result["problems"], transcript(events), f"test call {result['id']}")
 
@@ -293,8 +292,8 @@ class _Bench:
             name, scenario, skills_dir, record = job
             model = self.recording if record else self.model
             callers = self.recording_callers if record else self.callers
-            trace = state_dir() / "traces" / "fix" / f"{name[0]}-{scenario.id}.jsonl"
-            result = drill.run_call(scenario, model, skills_dir, self.settings, callers, trace)
+            log = state_dir() / "traces" / "fix" / f"{name[0]}-{scenario.id}.jsonl"
+            result = drill.run_call(scenario, model, skills_dir, self.settings, callers, log)
             self.memory.remember([result], skills_dir)
             return result
 

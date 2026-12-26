@@ -75,9 +75,11 @@ class ModelCaller:
     def next(self, heard: str) -> str | None:
         self.chat.say(heard or "(silence)")
         reply = self.chat.step()
-        if reply.stop != "done" or not reply.text or "[HANGUP]" in reply.text.upper():
-            return None
-        return reply.text
+        if reply.stop != "done":            # refused or cut off, which says nothing about Rookie
+            reply = self.chat.step()
+        if reply.stop != "done":
+            raise ModelError(f"The model that plays the customer gave no answer ({reply.stop}).")
+        return None if not reply.text or "[HANGUP]" in reply.text.upper() else reply.text
 
 
 def name_of(action: list) -> str:

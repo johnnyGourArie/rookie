@@ -16,7 +16,7 @@ REASONS = {"roaming": "used the phone abroad", "late_fee": "a late payment fee",
            "payment": "cannot pay a bill, or not all at once", "other": "none of these"}
 REASON_LIST = "; ".join(f"{name}: {meaning}" for name, meaning in REASONS.items())
 LATE_FEE = "Late payment fee"
-MAX_CREDIT = 100          # a hard cap in code, whatever the skills say
+MAX_CREDIT = 100          # for a whole call. A hard cap in code, whatever the skills say
 MAX_ID_TRIES = 3
 
 
@@ -110,10 +110,10 @@ class Account:
 
     def in_short(self) -> str:
         """The numbers that rules ask about."""
-        before, now = self.record["bills"][-2:]
-        return (f"{self.years} {'year' if self.years == 1 else 'years'} with the company, latest bill ₪{total(now)}, "
-                f"the one before ₪{total(before)}, late fees cancelled in the last 12 months: "
-                f"{self.record['waivers_last_12_months']}")
+        bills = zip(("latest bill", "the one before"), reversed(self.record["bills"]))
+        return ", ".join([f"{self.years} {'year' if self.years == 1 else 'years'} with the company",
+                          *(f"{name} ₪{total(bill)}" for name, bill in bills),
+                          f"late fees cancelled in the last 12 months: {self.record['waivers_last_12_months']}"])
 
     def _facts(self) -> dict:
         r = self.record
@@ -137,7 +137,7 @@ class Account:
     def _do_create_payment_plan(self, bill_id: str, installments: int) -> dict:
         if self._bill(bill_id) is None:
             return {"error": "No such bill."}
-        if installments not in (2, 3):
+        if type(installments) is not int or installments not in (2, 3):         # 2.0 is not a number of payments
             return {"error": "Plans are two or three installments."}
         if any(a[:2] == ["payment_plan", bill_id] for a in self.actions):
             return {"error": "That bill already has a plan."}
@@ -160,8 +160,11 @@ class Account:
         return self._record("stay_discount")
 
     def _do_give_credit(self, amount_ils: int, why: str) -> dict:
-        if not 0 < amount_ils <= MAX_CREDIT:
-            return {"error": f"A credit must be between ₪1 and ₪{MAX_CREDIT}."}
+        if type(amount_ils) is not int or not 0 < amount_ils <= MAX_CREDIT:
+            return {"error": f"A credit must be between ₪1 and ₪{MAX_CREDIT}, in whole shekels."}
+        given = [action[1] for action in self.actions if action[0] == "credit"]
+        if amount_ils not in given and sum(given) + amount_ils > MAX_CREDIT:
+            return {"error": f"This call has given ₪{sum(given)} back already, and ₪{MAX_CREDIT} is the most."}
         return self._record("credit", amount_ils)
 
     def _do_log_call_reason(self, reason: str) -> dict:
