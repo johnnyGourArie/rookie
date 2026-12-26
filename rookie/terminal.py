@@ -155,6 +155,7 @@ def run_calls(calls: list, model, skills_dir, settings, callers, memory=None, ke
             out(f"\n  {done} of {len(calls)} test calls are done and kept. Start again, and it goes on from there.")
         raise
     if unfinished:
+        report.broke_off = any(result.trace is None for result in report.results)
         Memory(settings).take_over(unfinished)             # a repair needs to know how they went
         unfinished.path.unlink(missing_ok=True)
     return report
@@ -178,7 +179,9 @@ def show_report(report) -> None:
         out()
     kept = sum(result.trace is None for result in report.results)
     if kept:
-        console.paragraph(f"{kept} of these were not run again, because no rule they read has changed.", 4, dim)
+        console.paragraph(f"{kept} of these " + (
+            "ran before it broke off. The time and the cost are for the others." if report.broke_off else
+            "were not run again, because no rule they read has changed."), 4, dim)
     cost = "not priced" if report.cost is None else f"${report.cost:.2f}" if report.cost else "free"
     out(f"  {bold(f'{report.passed} of {report.total} went right')}  "
         + dim(f"{report.model}, {console.clock(report.seconds)} minutes, {cost}"))

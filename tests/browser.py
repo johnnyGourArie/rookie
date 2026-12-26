@@ -115,6 +115,20 @@ class Twice(Story, RepoTest):
                                         "/say", "/hangup", "/review", "/fix", "/approve"])
 
 
+    def test_no_question_is_answered_before_it_can_be_read(self):
+        skills.copy_folder(config.SKILLS_DIR, self.root / "skills")
+        self.allow_everything()
+        seen = self.play("hasty.js")
+        how_was_it, may_i = "Did Rookie get that right?", "May I cancel the late fee on the December bill?"
+        self.assertEqual(seen["on"][:4], [how_was_it, may_i, "Yes, do it", how_was_it])
+        self.assertEqual((seen["changed"], seen["microphone"]), (0, 0))
+        self.assertEqual(seen["asked"], ["Question 1 of 3", "Question 2 of 3", "Question 3 of 3"])
+        self.assertTrue(all(words.endswith("?") for words in seen["on"][4:]), seen["on"])
+        call = ["/call", "/say", "/say"]
+        self.assertEqual([path for path in seen["sent"] if path != "/reviewed"],
+                         [*call, *call, "/approval", "/hangup", "/study", "/ring", "/answer", "/answer", "/answer"])
+
+
 class Newcomers(Story, RepoTest):
     def test_customers_with_one_bill_or_none(self):
         self.allow_everything()
@@ -280,14 +294,15 @@ class Voice(Story, RepoTest):
         skills.copy_folder(config.DAY_ONE_DIR, copy / "skills")
 
         def transcribe(audio, mime, language):
-            heard.append((language, audio.startswith(RECORDED[mime])))
+            heard.append((language, mime if audio.startswith(RECORDED[mime]) else (mime, "but it starts", audio[:4])))
             return SPOKEN[len(heard) - 1]
         with mock.patch.object(models, "load", lambda *a, **k: Hebrew()), \
                 mock.patch.multiple(voice, ears=lambda: ["fake"], voices=lambda text="": ["fake"],
                                     transcribe=transcribe, speak=hum):
             seen = self.play("hebrew.js", copy)
 
-        self.assertEqual(heard, [(None, True)] + [("he", True)] * 4)
+        kind = "audio/ogg" if os.environ.get("BROWSER") == "firefox" else "audio/webm"
+        self.assertEqual(heard, [(None, kind)] + [("he", kind)] * 4)       # a service may refuse a wrong name
         self.assertEqual(seen["firstTab"], "study")
         self.assertEqual(seen["suggests"], ["Study the calls", "Take a call"])
         self.assertEqual([b["text"] for b in seen["bubbles"] if b["who"] == "caller"], SPOKEN[1:])

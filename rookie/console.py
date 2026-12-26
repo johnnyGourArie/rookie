@@ -15,6 +15,11 @@ try:
     import readline                     # lets the arrow keys work while you type
 except ImportError:                     # Windows brings its own
     readline = None
+try:
+    import termios
+except ImportError:                     # Windows
+    import msvcrt
+    termios = None
 
 from . import words
 from .config import COMMAND
@@ -157,9 +162,22 @@ def say(who: str, text: str, slowly: bool = False) -> None:
         out()
 
 
-def _typed(prompt: str) -> str:
+def _forget_what_was_typed() -> None:
+    """A question has to be read before it is answered, so what was typed before it came can't be the answer."""
+    if not sys.stdin.isatty():
+        return
+    if termios:
+        termios.tcflush(sys.stdin, termios.TCIFLUSH)
+    else:
+        while msvcrt.kbhit():
+            msvcrt.getwch()
+
+
+def _typed(prompt: str, question: bool = True) -> str:
     global _ending
     out(end="")
+    if question:
+        _forget_what_was_typed()
     if readline and COLORS:             # it has to know which part of the line takes no room
         prompt = re.sub(r"(\033\[[\d;]*m)", "\001\\1\002", prompt)
     _ending = "?\n"                     # what is typed ends with Enter
@@ -167,8 +185,8 @@ def _typed(prompt: str) -> str:
 
 
 def listen(who: str) -> str:
-    """What somebody says, typed into their column."""
-    return _typed("  " + paint(VOICES.get(who, "1"), f"{who:<{COLUMN - 2}}"))
+    """What somebody says, typed into their column. A caller may already type while Rookie is still talking."""
+    return _typed("  " + paint(VOICES.get(who, "1"), f"{who:<{COLUMN - 2}}"), question=who == "Trainer")
 
 
 def ask(question: str, default: str = "", left: int = 2, color=bold) -> str:

@@ -185,18 +185,27 @@ document.addEventListener("keydown", (e) => {
   if (pressed("R") && open && $("interview").hidden && !calls.onTheLine()) { e.preventDefault(); ring(); }
 });
 
-// Many people double-click everything. The second click must not press what has only just come up in the same place:
-// another button, or the same one under the next question.
+// Many people double-click everything, and some hold a key a little too long. The second press must not hit what has only
+// just come up: another button in the same place, or the one where the keyboard goes on.
 let first = {};
 addEventListener("click", (e) => {
-  if (!e.isTrusted || !e.detail) return;             // the page pressed it, or somebody with the keyboard
-  const at = e.target.closest("label, button, a, summary") || e.target;
-  const again = e.timeStamp - first.time < 500 && Math.hypot(e.clientX - first.x, e.clientY - first.y) < 12;
-  if (again && (at !== first.at || at.closest("#q-sides"))) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-  first = {at, time: e.timeStamp, x: e.clientX, y: e.clientY};
+  if (!e.isTrusted) return;                          // the page pressed it
+  const at = e.target.closest("label, button, a, summary") || e.target, key = !e.detail;
+  const near = key === first.key && (key || Math.hypot(e.clientX - first.x, e.clientY - first.y) < 12);
+  if (near && at !== first.at && e.timeStamp - first.time < 500) {
+    first.time = e.timeStamp;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  } else first = {at, key, time: e.timeStamp, x: e.clientX, y: e.clientY};
+}, true);
+addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" && e.key !== " ") first = {};                                       // somebody went on by hand
+  if (e.key === "Enter" && e.repeat && e.target.closest("button, a, summary")) e.preventDefault();
+  if (e.key === " " && e.target.matches(".decide p, #q-sides")) e.preventDefault();         // it would scroll the question away
 }, true);
 
-// The button that someone pressed is often gone a moment later. Then the keyboard goes on at the next step.
+// What someone pressed or typed into is often gone a moment later. Then the keyboard goes on here, at the first one there is.
+const NEXT = ["#review-ask p", "#choices input", "#mic", "#next", "#customers input:checked"];
 let keys = false, held = null, lost = false;
 addEventListener("keydown", () => { keys = true; }, true);
 addEventListener("pointerdown", () => { keys = lost = false; }, true);
@@ -205,7 +214,7 @@ const there = (node) => node?.getClientRects().length > 0;
 function carryOn() {
   if (app.touring) return;
   lost ||= keys && held !== null && !there(held);
-  if (lost) focus(all("#next, #mic, #right, #choices input, #customers input:checked").find(there));
+  if (lost) focus(NEXT.map((one) => document.querySelector(one)).find(there));
 }
 
 /* ---------- what the server says ---------- */

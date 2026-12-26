@@ -164,6 +164,7 @@ class Report:
     model: str
     seconds: float = 0.0
     folder: Path | None = None        # the steps of every call, one file each
+    broke_off: bool = False           # started twice: a call without a trace is from this run too, and no old result
 
     @property
     def passed(self) -> int:
@@ -255,7 +256,8 @@ def update_levels(report: Report, ledger) -> list[str]:
         if any(p.startswith("used the account") for p in result.problems):
             skills, clean = list(ledger.data), False      # skipping the ID check costs trust everywhere
         for name in skills:
-            new = ledger.record(name, clean, result.serious, result.scenario.id, kept=result.trace is None)
+            old = result.trace is None and not report.broke_off
+            new = ledger.record(name, clean, result.serious, result.scenario.id, kept=old)
             if new:
                 changes.append(f"{name} -> {new}")
     ledger.save()

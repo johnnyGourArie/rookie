@@ -63,6 +63,14 @@ export function icon(name) {
 // Puts the keyboard where it is needed next. While the tour plays, the page presses its own buttons, so it stays where it is.
 export const focus = (node) => { if (document.body.dataset.tour !== "playing") node?.focus({preventScroll: true}); };
 
+// A question has to be read before it is answered. So the keyboard lands on its words and not on a button, which somebody
+// who is still typing would press. And like a browser's own questions, it takes no answer in the first half second.
+export function ask(words, ...answers) {
+  for (const one of answers) one.inert = true;
+  setTimeout(() => { for (const one of answers) one.inert = false; }, 500);
+  if (words) focus(words);
+}
+
 // Something that lies over the page. The page behind it can't be reached until it closes.
 let cameFrom = null;
 export function open(id, first) {

@@ -1,5 +1,5 @@
 // The Calls view: who is calling, the conversation, and everything behind it.
-import {$, GAP, all, app, button, el, focus, icon, minutes, toast} from "./core.js";
+import {$, GAP, all, app, ask, button, el, focus, icon, minutes, toast} from "./core.js";
 import {bills, done, does, initials, month, origin, plural, reasonName, skillName, years} from "./words.js";
 
 let current = null;         // the call on the line: {phone, language, since, verified, said, model calls, seconds, cost}
@@ -261,6 +261,7 @@ export function onTrace(ev, now = app.link.now(), language = chosenLanguage()) {
     $("another").hidden = $("review-ask").hidden = false;
     $("review").hidden = !current.said;                // a call without a word can't have gone wrong
     $("mistake-form").hidden = true;
+    ask(null, $("right"), $("wrong"));
     scrollDown();
     $("review").scrollIntoView({block: "nearest", behavior: "smooth"});
   }
@@ -279,7 +280,7 @@ export function askTrainer(text, skill) {
   $("approval").hidden = false;
   showSpeak();                                       // the caller waits
   $("approval").scrollIntoView({block: "nearest"});
-  focus($("allow"));
+  ask($("approval-text"), $("allow"), $("deny"));
   scrollDown();
 }
 export function trainerAnswered() {

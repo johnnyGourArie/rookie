@@ -10,6 +10,7 @@ from unittest import mock
 
 from rookie import config, drill, memory, models, shadow, trace
 from rookie.__main__ import main
+from rookie.gate import Ledger, Policy
 from rookie.models import ModelError, Reply, Usage
 from rookie.scenarios import suite
 from rookie.standin import FINDINGS, StandInModel
@@ -134,8 +135,8 @@ class BrokenOff(RepoTest):
     """A long run stops: the service is gone, the money has run out, or somebody has pressed Ctrl+C."""
 
     def run_twice(self, command, stops_after):
-        """It stops once, and is started again. Returns the calls of both runs, and what was said when it stopped."""
-        real, first, second, said = drill.run_call, [], [], io.StringIO()
+        """It stops once, and is started again. Returns the calls of both starts, and what each of them printed."""
+        real, first, second, texts = drill.run_call, [], [], [io.StringIO(), io.StringIO()]
         ran = first
 
         def run_call(scenario, model, *rest):
@@ -143,12 +144,13 @@ class BrokenOff(RepoTest):
                 raise ModelError("API error 529: Overloaded")
             ran.append((model.model, scenario.id))
             return real(scenario, model, *rest)
-        with mock.patch.object(drill, "run_call", run_call), contextlib.redirect_stdout(said):
-            with self.assertRaisesRegex(SystemExit, "Overloaded"):
+        with mock.patch.object(drill, "run_call", run_call):
+            with contextlib.redirect_stdout(texts[0]), self.assertRaisesRegex(SystemExit, "Overloaded"):
                 main([*command, "--provider", "standin"])
-            stopped, ran = " ".join(said.getvalue().split()), second
-            main([*command, "--provider", "standin"])
-        return first, second, stopped
+            ran = second
+            with contextlib.redirect_stdout(texts[1]):
+                main([*command, "--provider", "standin"])
+        return first, second, *(" ".join(text.getvalue().split()) for text in texts)
 
     def assert_nothing_ran_twice(self, first, second, total):
         self.assertEqual(sorted(first + second), sorted(set(first + second)))
@@ -163,9 +165,10 @@ class BrokenOff(RepoTest):
                 {skill: (row["level"], row["streak"], row["counted"]) for skill, row in levels.items()})
 
     def test_the_calls_before_it_are_not_lost(self):
-        first, second, stopped = self.run_twice(["drill"], 15)
+        first, second, stopped, went_on = self.run_twice(["drill"], 15)
         self.assert_nothing_ran_twice(first, second, 22)
         self.assertRegex(stopped, r"1\d of 22 test calls are done and kept\. Start again, and it goes on from there\.")
+        self.assertIn(f"{len(first)} of these ran before it broke off. The time and the cost are for the", went_on)
         problems, trust = self.outcome()
         known = memory.Memory(config.load("standin")).known              # a repair asks for them
         self.assertEqual({call.id: known(call, config.SKILLS_DIR) for call in suite("visible")}, problems)
@@ -179,15 +182,32 @@ class BrokenOff(RepoTest):
                 main(["drill", "--provider", "standin"])
         self.assertEqual(calls.call_count, 22)                           # a run that has ended is not gone on with
 
+    def test_a_mistake_before_the_break_costs_a_level_too(self):
+        def again(second_drill):
+            """The same serious mistake in two drills costs two levels."""
+            Ledger(Policy(), "stand-in").set("roaming", "alone")
+            with contextlib.redirect_stdout(io.StringIO()):
+                main(["drill", "--provider", "standin"])
+                second_drill()
+            level = Ledger(Policy(), "stand-in").level("roaming")
+            for file in config.state_dir().glob("*.json"):
+                file.unlink()
+            return level
+        real = drill.grade
+        with mock.patch.object(drill, "grade", lambda call, account: ["unexpected credit"] if call.id == "roaming-0"
+                               else real(call, account)):
+            self.assertEqual(again(lambda: main(["drill", "--provider", "standin"])), "suggest")
+            self.assertEqual(again(lambda: self.run_twice(["drill"], 15)), "suggest")
+
     def test_an_exam_and_a_model_swap_go_on_too(self):
-        first, second, _ = self.run_twice(["exam", "late-fees"], 30)
+        first, second, *_ = self.run_twice(["exam", "late-fees"], 30)
         self.assert_nothing_ran_twice(first, second, 35)
 
         class Other(StandInModel):
             model = "other"
         load = models.load
         with mock.patch.object(models, "load", lambda s, **more: Other() if s.model == "other" else load(s, **more)):
-            first, second, _ = self.run_twice(["swap", "standin:other"], 60)
+            first, second, *_ = self.run_twice(["swap", "standin:other"], 60)
         self.assertEqual({model for model, _ in second}, {"stand-in"})   # the other one had finished
         self.assert_nothing_ran_twice(first, second, 88)
 
@@ -195,7 +215,7 @@ class BrokenOff(RepoTest):
         file, start = self.root / "tests" / "saved_answers.jsonl", models.start_recording
         with mock.patch.object(models, "SAVED_ANSWERS", file), \
                 mock.patch.object(models, "start_recording", lambda settings: start(settings, file)):
-            _, second, stopped = self.run_twice(["drill", "--answers", "record"], 15)
+            _, second, stopped, _ = self.run_twice(["drill", "--answers", "record"], 15)
         self.assertEqual(len(second), 22)
         self.assertNotIn("kept", stopped)
 
