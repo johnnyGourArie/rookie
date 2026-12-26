@@ -105,6 +105,16 @@ class Typed(Story, RepoTest):
         self.story("390x664")            # what Safari leaves free of an iPhone's screen
 
 
+class Twice(Story, RepoTest):
+    def test_a_double_click_is_one_click(self):
+        self.allow_everything()
+        seen = self.play("twice.js")
+        self.assertEqual(seen["asked"], ["Question 2 of 3", "Question 3 of 3", "All answered"])     # none was skipped
+        self.assertEqual(sorted("handbook" in answer for answer in seen["answers"]), [False, False, True])
+        self.assertEqual(seen["sent"], ["/study", "/ring", "/answer", "/answer", "/answer", "/commit", "/call", "/say",
+                                        "/say", "/hangup", "/review", "/fix", "/approve"])
+
+
 class Newcomers(Story, RepoTest):
     def test_customers_with_one_bill_or_none(self):
         self.allow_everything()

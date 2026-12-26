@@ -172,6 +172,8 @@ Add `--provider standin` to `train`, `screen`, `chat`, `learn`, `drill`, `exam` 
 | `swap openai` | every test again on another model, side by side |
 | `reset` | forget everything learned |
 
+Test calls take a while. If a run breaks off or reaches its spending limit, start it again, and it goes on where it was.
+
 `fix --pr` puts the wrong call, the change and the test scores before and after into a pull request. If GitHub doesn't answer, the repair waits, and the same command tries again. `approve` waits for the tests on GitHub and merges it. `reject --why "..."` closes it, and on the next `fix` Rookie takes out the lines you mean and proves the rest again. This needs the [GitHub CLI](https://cli.github.com).
 
 <details>
@@ -212,7 +214,7 @@ python3 -m unittest tests.services     # the real AI and speech packages against
 python3 -m unittest tests.browser      # clicks and talks through the page in a real browser
 ```
 
-GitHub runs all three after every change to the code, and the first one on fresh Windows and Linux computers too.
+GitHub runs all three after every change to the code: the first one on fresh Windows and Linux computers too, and the last one in the engines of Chrome, Safari and Firefox.
 
 ---
 

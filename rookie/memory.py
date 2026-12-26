@@ -57,11 +57,17 @@ class Memory:
 
     def remember(self, results: list, skills_dir) -> None:
         skills = skill_files.load_all(skills_dir)
+        self._add({self._place(r.scenario, skills): [{
+            "opened": {e["name"]: _rules(skills[e["name"]]) for e in r.trace.events if e["kind"] == "skill"},
+            "problems": r.problems}] for r in results})
+
+    def take_over(self, other: Memory) -> None:
+        self._add(other._load())
+
+    def _add(self, found: dict) -> None:
         with _one_at_a_time:
             saved = self._load()
-            for r in results:
-                opened = {e["name"]: _rules(skills[e["name"]]) for e in r.trace.events if e["kind"] == "skill"}
-                place = self._place(r.scenario, skills)
-                others = [old for old in saved.get(place, []) if old["opened"] != opened]
-                saved[place] = [{"opened": opened, "problems": r.problems}, *others]       # newest first
-            write_json(self.path, saved, indent=None)
+            for place, new in found.items():
+                opened = [one["opened"] for one in new]
+                saved[place] = [*new, *(old for old in saved.get(place, []) if old["opened"] not in opened)]
+            write_json(self.path, saved, indent=None)                      # newest first

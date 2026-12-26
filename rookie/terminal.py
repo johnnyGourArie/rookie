@@ -9,6 +9,7 @@ from . import ask, config, console, drill, fix, gate, models, pulls, scenarios, 
 from .config import COMMAND
 from .console import bold, dim, green, out, red, yellow
 from .loop import GREETING, Call
+from .memory import Memory
 from .tools import Account, customers, total
 from .trace import Trace
 
@@ -137,14 +138,26 @@ def show_levels_changed(changes: list) -> None:
 
 # ------------------------------------------------------------ many calls
 
-def run_calls(calls: list, model, skills_dir, settings, callers, **more) -> drill.Report:
-    """Test calls, with a count that goes up while they run."""
-    right = []
-    with console.busy(f"{len(calls)} test calls with {model.model}") as line:
-        def heard(result):
-            right.append(result.passed)
-            line.text = f"{len(right)} of {len(calls)} test calls, {sum(right)} right"
-        return drill.run(calls, model, skills_dir, settings, callers, heard=heard, **more)
+def run_calls(calls: list, model, skills_dir, settings, callers, memory=None, keep: bool = True,
+              **more) -> drill.Report:
+    """Test calls, with a count that goes up while they run. If it breaks off, the next start goes on from there."""
+    unfinished = Memory(settings, "unfinished.json") if keep and memory is None else None
+    memory, right = memory or unfinished, []
+    try:
+        with console.busy(f"{len(calls)} test calls with {model.model}") as line:
+            def heard(result):
+                right.append(result.passed)
+                line.text = f"{len(right)} of {len(calls)} test calls, {sum(right)} right"
+            report = drill.run(calls, model, skills_dir, settings, callers, memory=memory, heard=heard, **more)
+    except (models.ModelError, KeyboardInterrupt):
+        done = sum(memory.known(call, skills_dir) is not None for call in calls) if memory else 0
+        if done:
+            out(f"\n  {done} of {len(calls)} test calls are done and kept. Start again, and it goes on from there.")
+        raise
+    if unfinished:
+        Memory(settings).take_over(unfinished)             # a repair needs to know how they went
+        unfinished.path.unlink(missing_ok=True)
+    return report
 
 
 def show_report(report) -> None:

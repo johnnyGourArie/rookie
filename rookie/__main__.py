@@ -256,9 +256,9 @@ def cmd_drill(args) -> None:
     if args.compare:
         compare(model, settings, callers)
         return
-    report = terminal.run_calls(calls, model, config.SKILLS_DIR, settings, callers)
+    report = terminal.run_calls(calls, model, config.SKILLS_DIR, settings, callers, keep=not args.answers)
     terminal.show_report(report)
-    if args.answers != "replay":
+    if args.answers == "record":                 # these are never half a run: every answer has to be new
         Memory(settings).remember(report.results, config.SKILLS_DIR)
     practice = args.split == "visible" and not args.regressions
     if args.split == "visible" and args.answers != "replay":
@@ -370,11 +370,13 @@ def cmd_swap(args) -> None:
     callers, reports = terminal.caller_model(ours), {}
     sides = [(s, models.load(s)) for s in (theirs, ours)]     # the newcomer first: its key may be bad
     for settings, model in sides:
-        report = terminal.run_calls(calls, model, config.SKILLS_DIR, settings, callers,
-                                    traces="swap-" + re.sub(r"[^\w.-]", "-", settings.model))
         same_callers = dataclasses.replace(settings, customer_model=ours.customer_model)
-        Memory(same_callers).remember(report.results, config.SKILLS_DIR)
-        reports[settings.provider, settings.model] = report
+        memory = Memory(same_callers, "swap.json")       # one file for both, so that it goes on where it broke off
+        reports[settings.provider, settings.model] = terminal.run_calls(
+            calls, model, config.SKILLS_DIR, same_callers, callers, memory,
+            traces="swap-" + re.sub(r"[^\w.-]", "-", settings.model))
+        Memory(same_callers).take_over(memory)
+    memory.path.unlink()
     pair = reports[ours.provider, ours.model], reports[theirs.provider, theirs.model]
     console.table("The same calls on two models", swap.rows(*pair))
     out()
@@ -459,7 +461,8 @@ def cmd_reject(args) -> None:
 def cmd_reset(args) -> None:
     unsaved = pulls.learned()
     shadow.start_from_the_handbook(config.SKILLS_DIR)
-    for name in (*LEARNED, "mistake.json", "results-cache.json", "drill.json", "compare.json"):
+    for name in (*LEARNED, "mistake.json", "results-cache.json", "drill.json", "compare.json", "swap.json",
+                 "unfinished.json"):
         (config.state_dir() / name).unlink(missing_ok=True)
     out(f"  {green('✓')} It is Rookie's first morning again: it knows the handbook, and may only watch.")
     tell_where_the_old_rules_are(unsaved)
