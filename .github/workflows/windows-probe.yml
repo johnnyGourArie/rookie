@@ -1,0 +1,18 @@
+name: windows probe
+on:
+  push:
+    branches: [windows-probe]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.x"}
+      - run: python .github/probe/ports.py
+      - run: |
+          python -c "import subprocess, sys, tempfile, os; f = os.path.join(tempfile.mkdtemp(), 'said'); p = subprocess.Popen([sys.executable, '.github/probe/ctrl_c.py', f], creationflags=subprocess.CREATE_NEW_CONSOLE); p.wait(90); print('Ctrl+C:', open(f).read())"
+      - run: python .github/probe/probe.py
