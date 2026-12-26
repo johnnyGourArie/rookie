@@ -86,6 +86,7 @@ class RuleFiles(unittest.TestCase):
         skills.copy_folder(config.DAY_ONE_DIR, folder)
         skills.add_rule(folder, "credits", " \n ", "trainer")
         self.assertEqual(len(skills.load_all(folder)["credits"].rules), 1)
+        self.assertNotIn("trainer", (folder / "credits.md").read_text(encoding="utf-8"))
 
 
 class FromTheSettings(unittest.TestCase):

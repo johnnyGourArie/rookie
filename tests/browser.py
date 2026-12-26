@@ -5,7 +5,7 @@ Not part of `python -m unittest`, because it needs Node and a browser:
     npm install --no-save playwright && npx playwright install chromium
     python -m unittest tests.browser
 
-SHOTS=folder keeps a picture of every step.
+SHOTS=folder keeps a picture of every step. BROWSER=webkit takes what Safari is made of, and BROWSER=firefox Firefox.
 """
 import functools
 import http.server
@@ -30,6 +30,7 @@ from rookie.standin import StandInModel
 from .helpers import PASSED, RUNNING, GitHubTest, RepoTest, git, newcomers
 from .test_fix import LIVE_CALL
 
+RECORDED = {"audio/webm": b"\x1a\x45\xdf\xa3", "audio/ogg": b"OggS"}        # how such a file starts
 CLICKS = Path(__file__).with_name("clicks")
 SCORES = config.ROOT / "results" / "scores.json"
 
@@ -261,6 +262,7 @@ def hum(text):
     return head + sound, "audio/wav"
 
 
+@unittest.skipIf(os.environ.get("BROWSER") == "webkit", "Playwright's WebKit has no microphone")
 class Voice(Story, RepoTest):
     def test_a_call_in_hebrew_on_a_private_copy(self):
         self.allow_everything()
@@ -268,14 +270,14 @@ class Voice(Story, RepoTest):
         skills.copy_folder(config.DAY_ONE_DIR, copy / "skills")
 
         def transcribe(audio, mime, language):
-            heard.append((mime, language, audio[:4] == b"\x1a\x45\xdf\xa3"))        # how a webm file starts
+            heard.append((language, audio.startswith(RECORDED[mime])))
             return SPOKEN[len(heard) - 1]
         with mock.patch.object(models, "load", lambda *a, **k: Hebrew()), \
                 mock.patch.multiple(voice, ears=lambda: ["fake"], voices=lambda text="": ["fake"],
                                     transcribe=transcribe, speak=hum):
             seen = self.play("hebrew.js", copy)
 
-        self.assertEqual(heard, [("audio/webm", None, True)] + [("audio/webm", "he", True)] * 4)
+        self.assertEqual(heard, [(None, True)] + [("he", True)] * 4)
         self.assertEqual(seen["firstTab"], "study")
         self.assertEqual(seen["suggests"], ["Study the calls", "Take a call"])
         self.assertEqual([b["text"] for b in seen["bubbles"] if b["who"] == "caller"], SPOKEN[1:])

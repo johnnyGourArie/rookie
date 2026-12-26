@@ -286,10 +286,10 @@ class Claude(ServiceTest):
     def test_a_service_that_never_answers_does_not_hold_the_line(self):
         with mock.patch.object(models, "RETRIES", 1), mock.patch.object(models, "ONE_ANSWER", 0.3):
             model = models.load(self.settings)
-            self.answer(*[Failure(seconds=1.5)] * 2)
+            self.answer(*[Failure(seconds=4)] * 2)
             started = time.monotonic()
             call, replies = self.phone("Hi", model=model)
-        self.assertLess(time.monotonic() - started, 4)
+        self.assertLess(time.monotonic() - started, 4)          # both tries together, and it waits for neither
         self.assertEqual((replies, call.over, len(self.service.asked)), ([HANDOVER["en"]], True, 2))
 
     def test_an_answer_that_is_no_data_is_asked_again(self):
