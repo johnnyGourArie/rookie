@@ -1,20 +1,29 @@
 // Opens Rookie's page, lets a story click through it, and prints what the story saw as JSON.
 // `problems` lists what the browser complained about, and any step wider than the screen or longer than the page.
 // tests/browser.py starts this:   node typed.js PORT [390x664] [FOLDER FOR PICTURES]
-const { chromium } = require('playwright');
+// BROWSER=webkit runs the story in what Safari is made of, and BROWSER=firefox in Firefox.
+const engine = process.env.BROWSER || 'chromium';
+const LAUNCH = {
+  chromium: (width, mic) => ({
+    ignoreDefaultArgs: width < 800 ? [] : ['--hide-scrollbars'],                    // a computer may show them all the time
+    args: mic ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] : [] }),
+  firefox: (width, mic) => ({ firefoxUserPrefs: mic ? { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true } : {} }),
+  webkit: () => ({}),                                             // it has no microphone, not even a pretend one
+};
 
 module.exports = async (story, { mic = false, pretend = null, path = '/', ready = '#levels select' } = {}) => {
   const [port, size = '1280x860', shots] = process.argv.slice(2);
   const [width, height] = size.split('x').map(Number);
-  const browser = await chromium.launch({
-    ignoreDefaultArgs: width < 800 ? [] : ['--hide-scrollbars'],                    // a computer may show them all the time
-    args: mic ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] : [] });
+  const browser = await require('playwright')[engine].launch(LAUNCH[engine](width, mic));
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: shots ? 2 : 1, hasTouch: width < 800 });
   page.setDefaultTimeout(20000);
   if (pretend) await page.addInitScript(pretend);               // runs in the page before its own code
   const problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
-  page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) problems.push(m.text()); });
+  page.on('console', (m) => {
+    const mine = engine === 'webkit' && shots && m.text().startsWith('Refused to apply a stylesheet');     // for the picture
+    if (['error', 'warning'].includes(m.type()) && !mine) problems.push(m.text());
+  });
 
   const answered = (path) => page.waitForResponse((r) => new URL(r.url()).pathname === path, { timeout: 60000 });
   const tools = {
@@ -27,9 +36,11 @@ module.exports = async (story, { mic = false, pretend = null, path = '/', ready 
     async say(line) {
       await page.waitForSelector('#speak:not(.waiting)');       // Rookie has finished its answer
       await page.fill('#words', line);
-      const done = answered('/say');
+      const done = answered('/say'), said = await page.locator('.bubble.caller').count();
       await page.press('#words', 'Enter');
-      await done;
+      await done;                                               // the bubbles come by another way, and may be a little later
+      await page.waitForFunction((said) => document.querySelectorAll('.bubble.caller').length > said
+        && [...document.querySelectorAll('.bubble')].at(-1).matches('.rookie:not(.thinking)'), said);
     },
     // Says something that makes Rookie ask the trainer first, and lets it.
     async sayAndAllow(line, before = async () => {}) {

@@ -70,6 +70,9 @@ button.blue:hover:not(:disabled), button.green:hover:not(:disabled), button.red:
 button.round { width: 44px; padding: 0; flex: none; font-size: 18px; }
 button.red .icon { transform: rotate(135deg); }
 input:not([type=radio], [type=checkbox]), select, textarea { min-height: 44px; min-width: 0; padding: 8px 16px; border: 2px solid var(--line); border-radius: 999px; background: var(--card); }
+select { appearance: none; padding-right: 36px; cursor: pointer;                 /* or Safari draws a box of its own inside this one */
+  background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 19px center / 5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 50%, currentColor 50%) right 14px center / 5px 5px no-repeat, var(--card); }
 textarea { display: block; width: 100%; max-height: 40dvh; border-radius: 18px; line-height: 1.4; resize: none; field-sizing: content; }
 input:not([type=radio], [type=checkbox]) { flex: 1; width: 100%; }
 ::placeholder { color: var(--quiet); opacity: 1; }
@@ -631,6 +634,7 @@ i.taught { background: var(--yellow) !important; }
 @media (forced-colors: active) {
   :is(.customer, .switch label):has(:checked), nav [aria-current=page], #grid [aria-current=true] { outline: 3px solid Highlight; outline-offset: -3px; }
   button, .card, .dialog, .bubble, .said, .chip, .overlay { border: 1px solid; }
+  select { appearance: auto; }                       /* its arrow is a drawing, and those are left out here */
   .bar i, .sources i, #source-key span::before, .meter i, .key i, .group i, .scores i, .rookie, .parts i, .parts i::after, .step > .icon, .gate::before { forced-color-adjust: none; }
   .sources i, #source-key span::before { outline: 1px solid CanvasText; }        /* one of them is white */
 }

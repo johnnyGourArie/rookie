@@ -7,15 +7,26 @@ from __future__ import annotations
 from math import comb
 from statistics import median
 
+from .trace import read
 from .words import KINDS, problem
+
+
+def steps(report) -> list[list[dict]]:
+    """What happened in each call. One that ran before the swap broke off has left it in its file."""
+    found = []
+    for result in report.results:
+        file = None if result.trace else report.folder / f"{result.scenario.id}.jsonl"
+        if result.trace or file.exists():
+            found.append(result.trace.events if result.trace else read(file))
+    return found
 
 
 def waits(report) -> list[float]:
     """Seconds from the end of each thing the caller said to Rookie's first words."""
     found = []
-    for result in report.results:
+    for events in steps(report):
         waited = None
-        for event in result.trace.events:
+        for event in events:
             if event["kind"] == "caller":
                 waited = 0.0
             elif event["kind"] == "model" and waited is not None:
@@ -24,6 +35,13 @@ def waits(report) -> list[float]:
                 found.append(waited)
                 waited = None
     return found
+
+
+def cost(report) -> str:
+    """Of one call, on average."""
+    calls = steps(report)
+    costs = [event["cost_usd"] for events in calls for event in events if event["kind"] == "model"]
+    return "not priced" if None in costs else f"${sum(costs) / max(1, len(calls)):.3f}"
 
 
 def luck(a: int, b: int) -> float:
@@ -51,7 +69,7 @@ def rows(ours, theirs) -> list[list[str]]:
         ["", *(r.model for r in both)],
         ["test calls that went right", *(f"{r.passed} of {r.total}" for r in both)],
         ["calls with a serious mistake", *(str(sum(x.serious for x in r.results)) for r in both)],
-        ["cost of a call", *("not priced" if r.cost is None else f"${r.cost / r.total:.3f}" for r in both)],
+        ["cost of a call", *(cost(r) for r in both)],
         ["typical wait for an answer", *(f"{median(waits(r) or [0]):.1f} s" for r in both)],
     ]
 

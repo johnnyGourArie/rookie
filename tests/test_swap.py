@@ -49,6 +49,14 @@ class ModelSwap(RepoTest):
         report = SimpleNamespace(results=[SimpleNamespace(trace=trace)])
         self.assertEqual(swap.waits(report), [3.5, 1])
 
+    def test_a_call_from_before_the_break_counts_too(self):
+        report = drill.run(suite("visible", 1)[:3], StandInModel(), config.DAY_ONE_DIR, self.settings)
+        waits, rows = swap.waits(report), swap.rows(report, report)
+        for result in report.results[:2]:
+            result.trace = None                           # known from the run that broke off
+        self.assertEqual((swap.waits(report), swap.rows(report, report)), (waits, rows))
+        self.assertEqual(len(waits), sum(e["kind"] == "caller" for events in swap.steps(report) for e in events))
+
     def test_a_small_gap_is_not_called_a_win(self):
         self.assertAlmostEqual(swap.luck(3, 1), 0.625)
         self.assertAlmostEqual(swap.luck(6, 0), 0.03125)

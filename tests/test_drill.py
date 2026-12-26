@@ -8,7 +8,7 @@ import unittest
 from collections import Counter
 from unittest import mock
 
-from rookie import config, drill, models, shadow, trace
+from rookie import config, drill, memory, models, shadow, trace
 from rookie.__main__ import main
 from rookie.models import ModelError, Reply, Usage
 from rookie.scenarios import suite
@@ -38,14 +38,14 @@ class Unreliable(StandInModel):
 
 class Outage(unittest.TestCase):
     def test_an_outage_stops_the_run_and_is_not_graded(self):
-        with self.assertRaisesRegex(ModelError, "nothing was graded.*Overloaded"):
+        with self.assertRaisesRegex(ModelError, "it was not graded.*Overloaded"):
             drill.run(suite("visible"), Unreliable(40), config.DAY_ONE_DIR, config.load("standin"))
 
     def test_a_caller_that_fails_is_not_rookies_mistake(self):
         class NoCaller(Script):
             def step(self):
                 raise ModelError("API error 500")
-        with self.assertRaisesRegex(ModelError, "nothing was graded"):
+        with self.assertRaisesRegex(ModelError, "it was not graded"):
             drill.run_call(suite("visible")[0], StandInModel(), config.DAY_ONE_DIR,
                            config.load("standin"), NoCaller())
 
@@ -128,6 +128,76 @@ class Comparison(RepoTest):
         self.assertFalse((config.state_dir() / "compare.json").exists())      # the next one starts fresh
         picture = (config.state_dir() / "results" / "scores.svg").read_text(encoding="utf-8")
         self.assertIn("+ the recorded calls: 18 of 22, with 2 of the 6 that need teaching", picture)
+
+
+class BrokenOff(RepoTest):
+    """A long run stops: the service is gone, the money has run out, or somebody has pressed Ctrl+C."""
+
+    def run_twice(self, command, stops_after):
+        """It stops once, and is started again. Returns the calls of both runs, and what was said when it stopped."""
+        real, first, second, said = drill.run_call, [], [], io.StringIO()
+        ran = first
+
+        def run_call(scenario, model, *rest):
+            if ran is first and len(ran) >= stops_after:
+                raise ModelError("API error 529: Overloaded")
+            ran.append((model.model, scenario.id))
+            return real(scenario, model, *rest)
+        with mock.patch.object(drill, "run_call", run_call), contextlib.redirect_stdout(said):
+            with self.assertRaisesRegex(SystemExit, "Overloaded"):
+                main([*command, "--provider", "standin"])
+            stopped, ran = " ".join(said.getvalue().split()), second
+            main([*command, "--provider", "standin"])
+        return first, second, stopped
+
+    def assert_nothing_ran_twice(self, first, second, total):
+        self.assertEqual(sorted(first + second), sorted(set(first + second)))
+        self.assertEqual(len(first + second), total)
+        self.assertEqual([p.name for p in config.state_dir().glob("*.json") if p.stem in ("unfinished", "swap")], [])
+
+    def outcome(self):
+        """What a drill leaves behind: how each call went, and how far each skill is trusted."""
+        report = config.read_json(config.state_dir() / "drill.json", dict)
+        levels = config.read_json(config.state_dir() / "levels.json", dict)
+        return ({call["id"]: call["problems"] for call in report["results"]},
+                {skill: (row["level"], row["streak"], row["counted"]) for skill, row in levels.items()})
+
+    def test_the_calls_before_it_are_not_lost(self):
+        first, second, stopped = self.run_twice(["drill"], 15)
+        self.assert_nothing_ran_twice(first, second, 22)
+        self.assertRegex(stopped, r"1\d of 22 test calls are done and kept\. Start again, and it goes on from there\.")
+        problems, trust = self.outcome()
+        known = memory.Memory(config.load("standin")).known              # a repair asks for them
+        self.assertEqual({call.id: known(call, config.SKILLS_DIR) for call in suite("visible")}, problems)
+
+        for name in ("drill.json", "levels.json", "results-cache.json"):
+            (config.state_dir() / name).unlink()
+        with contextlib.redirect_stdout(io.StringIO()):
+            main(["drill", "--provider", "standin"])
+            self.assertEqual((problems, trust), self.outcome())          # as if it had never stopped
+            with mock.patch.object(drill, "run_call", wraps=drill.run_call) as calls:
+                main(["drill", "--provider", "standin"])
+        self.assertEqual(calls.call_count, 22)                           # a run that has ended is not gone on with
+
+    def test_an_exam_and_a_model_swap_go_on_too(self):
+        first, second, _ = self.run_twice(["exam", "late-fees"], 30)
+        self.assert_nothing_ran_twice(first, second, 35)
+
+        class Other(StandInModel):
+            model = "other"
+        load = models.load
+        with mock.patch.object(models, "load", lambda s, **more: Other() if s.model == "other" else load(s, **more)):
+            first, second, _ = self.run_twice(["swap", "standin:other"], 60)
+        self.assertEqual({model for model, _ in second}, {"stand-in"})   # the other one had finished
+        self.assert_nothing_ran_twice(first, second, 88)
+
+    def test_recorded_answers_are_never_half_a_set(self):
+        file, start = self.root / "tests" / "saved_answers.jsonl", models.start_recording
+        with mock.patch.object(models, "SAVED_ANSWERS", file), \
+                mock.patch.object(models, "start_recording", lambda settings: start(settings, file)):
+            _, second, stopped = self.run_twice(["drill", "--answers", "record"], 15)
+        self.assertEqual(len(second), 22)
+        self.assertNotIn("kept", stopped)
 
 
 class Money(unittest.TestCase):

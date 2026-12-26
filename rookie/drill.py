@@ -153,7 +153,7 @@ def run_call(scenario, model, skills_dir, settings, caller_model=None,
         trace.log("error", error=str(error))
     failed = [e["error"] for e in trace.events if e["kind"] == "error"]
     if failed:
-        raise ModelError(f"Test call {scenario.id} could not finish, so nothing was graded. "
+        raise ModelError(f"Test call {scenario.id} could not finish, so it was not graded. "
                          f"{failed[0]}")
     return Result(scenario, grade(scenario, account), trace, account.actions)
 
@@ -163,6 +163,7 @@ class Report:
     results: list
     model: str
     seconds: float = 0.0
+    folder: Path | None = None        # the steps of every call, one file each
 
     @property
     def passed(self) -> int:
@@ -208,7 +209,7 @@ def run(scenarios: list, model, skills_dir, settings, caller_model=None,
         for scenario, result in side_by_side(one, jobs, settings.workers):
             results[scenario.id] = result
             heard(result)
-    return Report([results[scenario.id] for scenario in scenarios], model.model, time.monotonic() - started)
+    return Report([results[scenario.id] for scenario in scenarios], model.model, time.monotonic() - started, folder)
 
 
 def side_by_side(do, jobs: list, workers: int):

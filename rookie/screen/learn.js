@@ -105,7 +105,7 @@ export async function showFindings(findings, score, chosen, slowly) {
     const card = findingCard(finding);
     $("found-" + finding.verdict).append(card);
     for (const id of finding.calls) $("call-" + id)?.classList.add("marked");
-    if (finding.verdict !== "copy") $(finding.handbook_rule)?.classList.add("broken");
+    if (finding.verdict !== "copy" && finding.handbook_rule) $(finding.handbook_rule)?.classList.add("broken");
     if (!slowly) continue;
     light(finding, card);
     card.scrollIntoView({block: "nearest", behavior: "smooth"});

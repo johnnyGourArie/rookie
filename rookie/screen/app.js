@@ -185,6 +185,17 @@ document.addEventListener("keydown", (e) => {
   if (pressed("R") && open && $("interview").hidden && !calls.onTheLine()) { e.preventDefault(); ring(); }
 });
 
+// Many people double-click everything. The second click must not press what has only just come up in the same place:
+// another button, or the same one under the next question.
+let first = {};
+addEventListener("click", (e) => {
+  if (!e.isTrusted || !e.detail) return;             // the page pressed it, or somebody with the keyboard
+  const at = e.target.closest("label, button, a, summary") || e.target;
+  const again = e.timeStamp - first.time < 500 && Math.hypot(e.clientX - first.x, e.clientY - first.y) < 12;
+  if (again && (at !== first.at || at.closest("#q-sides"))) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  first = {at, time: e.timeStamp, x: e.clientX, y: e.clientY};
+}, true);
+
 // The button that someone pressed is often gone a moment later. Then the keyboard goes on at the next step.
 let keys = false, held = null, lost = false;
 addEventListener("keydown", () => { keys = true; }, true);
