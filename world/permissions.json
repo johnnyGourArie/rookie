@@ -1,5 +1,5 @@
 {
-  "note": "Which skill governs which action, and how a skill earns trust. Rookie cannot edit this file.",
+  "note": "Which skill governs which action, and how a skill earns trust. `free` needs no level, because it changes no account. What is on neither list is not allowed. Rookie cannot edit this file.",
   "actions": {
     "waive_late_fee": "late-fees",
     "create_payment_plan": "payments",
@@ -9,6 +9,7 @@
     "apply_stay_discount": "offers",
     "give_credit": "credits"
   },
+  "free": ["verify_identity", "log_call_reason", "hand_over"],
   "start_level": "watch",
   "clean_calls_needed": {"suggest": 3, "ask_first": 8, "alone": 35}
 }

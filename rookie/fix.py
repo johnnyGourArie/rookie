@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 from . import drill
 from . import skills as skill_files
-from .config import HEBREW, ROOT, WORLD_DIR, Trouble, state_dir
+from .config import HEBREW, ROOT, WORLD_DIR, Trouble, read_json, state_dir, write_json
 from .gate import Ledger, Policy
 from .memory import Memory
 from .models import ModelError, SavedModel
@@ -154,20 +154,18 @@ def report_mistake(events: list, chosen: list, reason: str | None, handover: boo
     involved = {drill.SKILL_BEHIND.get(p.split()[-1]) for p in case.problems} - {None}
     lowered = []
     for skill in sorted(involved):
-        level = ledger.record(skill, False, serious)
+        level = ledger.record(skill, False, serious, case.origin, kept=True)    # reported twice, it counts once
         if level:
             lowered.append(f"{skill} -> {level}")
     ledger.save()
-    (state_dir() / "mistake.json").write_text(
-        json.dumps(asdict(case), indent=2, ensure_ascii=False), encoding="utf-8")
+    write_json(state_dir() / "mistake.json", asdict(case))
     return case, lowered, blocked
 
 
 def saved_mistake(root: Path = ROOT) -> Case | None:
-    path = state_dir() / "mistake.json"
-    if not path.exists():
+    data = read_json(state_dir() / "mistake.json", dict)
+    if data is None:
         return None
-    data = json.loads(path.read_text(encoding="utf-8"))
     data["scenario"] = Scenario(**dict(data["scenario"], id=next_id(root)))
     return Case(**data)
 
@@ -182,11 +180,10 @@ def not_this(failed_at: float, change: dict, by: str, why: str) -> dict:
     """Write down a change that did not make it, so that the next attempt knows, today or tomorrow."""
     tried = dict(change, by=by, why=why)
     mistake = state_dir() / "mistake.json"
-    if mistake.exists():
-        data = json.loads(mistake.read_text(encoding="utf-8"))
-        if data["failed_at"] == failed_at:
-            data.setdefault("tried", []).append(tried)
-            mistake.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    data = read_json(mistake, dict)
+    if data and data["failed_at"] == failed_at:
+        data.setdefault("tried", []).append(tried)
+        write_json(mistake, data)
     return tried
 
 

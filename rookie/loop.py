@@ -240,7 +240,7 @@ class Call:
                 self.trace.log("gate", action=call.name, skill=decision.skill,
                                level=decision.level, allowed=decision.allowed)
             if not decision.allowed:
-                return self._result(call, {"blocked": decision.message})
+                return self._result(call, {"blocked" if decision.skill else "error": decision.message})
         return self._result(call, self.account.run(call.name, call.args))
 
     def _was_said(self, digits: str) -> bool:

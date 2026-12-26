@@ -11,7 +11,7 @@ import json
 import random
 from dataclasses import asdict, dataclass, field
 
-from .config import ROOT, TODAY, WORLD_DIR, Trouble, state_dir
+from .config import ROOT, TODAY, WORLD_DIR, Trouble, read_json, state_dir, write_json
 from .tools import LATE_FEE, total
 from .words import KINDS
 
@@ -51,20 +51,19 @@ class Scenario:
         return asdict(self)
 
 
-def _saved(name: str, otherwise):
-    path = state_dir() / name
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else otherwise
+def _corrections() -> dict:
+    return read_json(state_dir() / "corrections.json", dict) or {}
 
 
-def _save(name: str, data) -> None:
-    (state_dir() / name).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+def _answers() -> list:
+    return read_json(state_dir() / "answers.json", list) or []
 
 
 def decisions() -> dict:
     """Who is right on each open question: "calls" or "handbook"."""
     key = json.loads((WORLD_DIR / "answer_key.json").read_text(encoding="utf-8"))
-    return {**key["trainer_decisions"], **_saved("corrections.json", {}),
-            **{a["habit"]: a["decision"] for a in _saved("answers.json", [])
+    return {**key["trainer_decisions"], **_corrections(),
+            **{a["habit"]: a["decision"] for a in _answers()
                if a.get("habit") and a["decision"] in ("calls", "handbook")}}
 
 
@@ -78,12 +77,12 @@ def overrule(scenario: Scenario) -> bool:
     new = {habit: "calls" for change, habit in RULED_OUT.items() if change in wanted and before[habit] == "handbook"}
     if not new:
         return False
-    _save("corrections.json", {**_saved("corrections.json", {}), **new})
-    answers = _saved("answers.json", [])
+    write_json(state_dir() / "corrections.json", {**_corrections(), **new})
+    answers = _answers()
     against = [a for a in answers if a["habit"] in new and a["decision"] == "handbook"]
     for answer in against:
         answer["decision"] = "calls"
-    _save("answers.json", answers)
+    write_json(state_dir() / "answers.json", answers)
     return bool(against)
 
 

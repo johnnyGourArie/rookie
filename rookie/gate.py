@@ -8,15 +8,18 @@ file, world/permissions.json or the ledger of levels.
 
 A skill moves up after enough clean test calls in a row, and one serious mistake
 moves it down. "Alone" needs 35 in a row: with 35 successes out of 35, the exact
-95% confidence interval for the success rate starts at about 90% (89.997%).
+95% confidence interval for the success rate starts at about 90% (89.997%). That
+is only true for 35 different calls, so the same call again does not count.
 """
 from __future__ import annotations
 
 import json
+import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import WORLD_DIR, state_dir
+from .config import WORLD_DIR, Trouble, read_json, state_dir, write_json
 
 LEVELS = ["watch", "suggest", "ask_first", "alone"]
 
@@ -30,6 +33,7 @@ class Policy:
     def __init__(self, path: Path = WORLD_DIR / "permissions.json"):
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         self.actions: dict[str, str] = data["actions"]
+        self.free: list[str] = data["free"]
         self.start_level: str = data["start_level"]
         self.needed: dict[str, int] = data["clean_calls_needed"]
 
@@ -41,20 +45,25 @@ class Ledger:
     """The level each skill has earned, and its current run of clean calls.
 
     Trust belongs to the model that earned it: swap the model and it starts again.
-    A level a person sets by hand applies to any model.
+    A level a person sets by hand applies to any model, until test calls change it.
     """
 
     def __init__(self, policy: Policy, model: str = "", path: Path | None = None):
         self.policy = policy
         self.model = model
         self.path = Path(path) if path else state_dir() / "levels.json"
-        saved = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+        saved = read_json(self.path, dict) or {}
         self.data = {}
         for skill in policy.skills():
-            row = saved.get(skill)
-            keep = row and (not model or row.get("set_by_trainer") or row.get("model") == model)
-            self.data[skill] = row if keep else {"level": policy.start_level, "streak": 0,
-                                                 "model": model}
+            # `counted` holds the test calls since the start of the run: {call: was it clean?}
+            row = self.data[skill] = {"level": policy.start_level, "streak": 0, "model": model, "counted": {}}
+            old = saved.get(skill, {})
+            if not model or old.get("model") == model:
+                row.update(old)
+            elif old.get("set_by_trainer"):
+                row.update(level=old["level"], set_by_trainer=True)
+            if row["level"] not in LEVELS:
+                raise Trouble(f"{self.path} has {skill} at “{row['level']}”. Levels are: {', '.join(LEVELS)}.")
 
     def level(self, skill: str) -> str:
         return self.data[skill]["level"]
@@ -64,29 +73,51 @@ class Ledger:
         if level not in LEVELS:
             raise ValueError(f"Levels are: {', '.join(LEVELS)}")
         self.data[skill].update(level=level, set_by_trainer=True)
+        self.start_over(skill)          # or one clean call would bring an old level back
         self.save()
 
-    def record(self, skill: str, clean: bool, serious: bool = False) -> str | None:
-        """Count one graded test call. Returns the new level if it changed."""
+    def start_over(self, skill: str) -> None:
+        """What was counted so far no longer speaks for this skill. Its level stays."""
+        self.data[skill].update(streak=0, counted={})
+
+    def new_rules(self) -> None:
+        """It has studied again, and nothing it learned has been tested yet. So nothing stays at "alone" by itself."""
+        for skill, row in self.data.items():
+            self.start_over(skill)
+            if row["level"] == "alone" and not row.get("set_by_trainer"):
+                row["level"] = "ask_first"
+        self.save()
+
+    def record(self, skill: str, clean: bool, serious: bool = False, call: str | None = None,
+               kept: bool = False) -> str | None:
+        """Count one graded test call. Returns the new level if it changed.
+
+        Each `call` counts once, or a few of them, run again and again, would add up to 35. `kept` is an
+        old result that still holds: one mistake costs a level once, however often its result is read.
+        """
         row = self.data[skill]
         row["model"] = self.model
-        row.pop("set_by_trainer", None)
-        before = row["level"]
-        if clean:
+        before, counted = row["level"], row["counted"]
+        call = call or uuid.uuid4().hex
+        if clean and not counted.get(call):
+            counted[call] = True
             row["streak"] += 1
             for level in LEVELS[1:]:
                 earned = row["streak"] >= self.policy.needed[level]
                 if earned and LEVELS.index(level) > LEVELS.index(row["level"]):
                     row["level"] = level
-        else:
-            row["streak"] = 0
-            if serious:
+        elif not clean:
+            known = kept and counted.get(call) is False
+            row.update(streak=0, counted={**{old: ok for old, ok in counted.items() if not ok}, call: False})
+            if serious and not known:
                 row["level"] = LEVELS[max(0, LEVELS.index(row["level"]) - 1)]
-        return row["level"] if row["level"] != before else None
+        if row["level"] == before:
+            return None
+        row.pop("set_by_trainer", None)
+        return row["level"]
 
     def save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
+        write_json(self.path, self.data)
 
 
 @dataclass
@@ -104,18 +135,23 @@ class Gate:
         self.ledger = ledger
         self.approver = approver     # approver(action, args, skill) -> bool
         self.exam = exam             # test calls run on copies, so everything may run
+        self.waited = 0.0            # seconds in which the caller waited for the trainer, not for Rookie
 
     def check(self, action: str, args: dict) -> Decision:
         skill = self.policy.actions.get(action)
-        if skill is None:
-            return Decision(True, "free")
+        if skill is None:            # what stands on neither list is not allowed
+            free = action in self.policy.free
+            return Decision(free, "free" if free else "unknown", None, f"There is no tool called {action}.")
         if self.exam:
             return Decision(True, "exam", skill)
         level = self.ledger.level(skill) if self.ledger else self.policy.start_level
         if level == "alone":
             return Decision(True, level, skill)
         if level == "ask_first":
-            if self.approver and self.approver(action, args, skill):
+            asked = time.monotonic()
+            approved = self.approver and self.approver(action, args, skill)
+            self.waited += time.monotonic() - asked
+            if approved:
                 return Decision(True, level, skill, "Approved by the trainer.")
             return Decision(False, level, skill,
                             "The trainer said no. Tell the caller it was not done.")

@@ -5,7 +5,6 @@ import argparse
 import dataclasses
 import datetime
 import difflib
-import json
 import os
 import re
 import sys
@@ -20,6 +19,8 @@ from .loop import GREETING
 from .memory import Memory
 from .tools import customers
 from .trace import BUDGET
+
+LEARNED = ("levels.json", "findings.json", "answers.json", "corrections.json")       # what teaching it leaves behind
 
 # Every command, in the order in which a visitor needs them.
 COMMANDS = {
@@ -108,25 +109,33 @@ def cmd_train(args) -> None:
     stand_in_warning(settings)
     if args.typed:
         model = models.load(settings)
-        terminal.train(settings, model, private_copy())
+        terminal.train(settings, model, *private_copy())
         return
     from .screen import server
-    root = private_copy()
-    ledger = gate.Ledger(gate.Policy(), settings.model)
-    for skill in ledger.data:
-        ledger.set(skill, "ask_first")
+    root, taught = private_copy()
+    if not taught:
+        ledger = gate.Ledger(gate.Policy(), settings.model)
+        for skill in ledger.data:
+            ledger.set(skill, "ask_first")
     server.serve(args.provider, args.model, args.port, not args.no_browser, root)
 
 
-def private_copy() -> Path:
-    """A Rookie of your own under state/train, on its first day. Nothing in the repo changes."""
+def private_copy() -> tuple[Path, bool]:
+    """A Rookie of your own under state/train, on its first day. Nothing in the repo changes.
+    One that you taught before is never thrown away. Returns (folder, do you go on with that one?)."""
     root = config.state_dir() / "train"
+    taught = (root / "findings.json").exists()
+    if taught and not console.yes("You taught a Rookie here before. Go on with that one?"):
+        aside = root.with_name(f"train-{datetime.datetime.now():%Y%m%d-%H%M%S}")
+        root.rename(aside)
+        out(dim(f"  It has moved to {aside}."))
+        taught = False
     os.environ["ROOKIE_STATE"] = str(root)          # levels, answers and traces stay in there too
-    skills.copy_folder(config.DAY_ONE_DIR, root / "skills")
-    names = ("levels.json", "mistake.json", "findings.json", "answers.json", "corrections.json")
-    for old in [*(root / name for name in names), *root.glob("tests/regressions/R*.json")]:
-        old.unlink(missing_ok=True)
-    return root
+    if not taught:
+        skills.copy_folder(config.DAY_ONE_DIR, root / "skills")
+        for name in (*LEARNED, "mistake.json"):
+            (root / name).unlink(missing_ok=True)
+    return root, taught
 
 
 def cmd_chat(args) -> None:
@@ -175,9 +184,10 @@ def cmd_voice(args) -> None:
 def cmd_learn(args) -> None:
     settings = config.load(args.provider, args.model)
     stand_in_warning(settings)
-    model = models.load(settings)
+    model, unsaved = models.load(settings), pulls.learned()
     out()
     findings, dropped, result = terminal.study(model, config.SKILLS_DIR)
+    tell_where_the_old_rules_are(unsaved)
     terminal.show_findings(findings)
     if dropped:
         out()
@@ -190,6 +200,13 @@ def cmd_learn(args) -> None:
     rules = sum(len(skill.rules) for skill in skills.load_all(config.SKILLS_DIR).values())
     out(f"\n  {green('✓')} Rookie now knows {rules} rules. They are in skills/, and each names its source.")
     offer_commit(ask_first=not args.auto)
+
+
+def tell_where_the_old_rules_are(unsaved: bool) -> None:
+    """Git has every rule that was committed. The others would be lost."""
+    if unsaved:
+        console.paragraph(f"What it knew before was not in git yet. In case you want it back: {shadow.before()}",
+                          color=dim)
 
 
 def offer_commit(ask_first: bool) -> None:
@@ -223,11 +240,11 @@ def cmd_drill(args) -> None:
         settings = config.load(meta["provider"], meta["model"])
     else:
         settings = config.load(args.provider, args.model)
-        if args.answers == "record":
-            models.start_recording(settings)
     stand_in_warning(settings)
     model = models.load(settings, answers=args.answers)
     callers = terminal.caller_model(settings, args.answers)
+    if args.answers == "record":                 # only now: without a model the old answers stay
+        models.start_recording(settings)
     calls = scenarios.suite(args.split, args.per_kind)
     if args.regressions:
         calls = scenarios.regressions()
@@ -244,8 +261,7 @@ def cmd_drill(args) -> None:
     practice = args.split == "visible" and not args.regressions
     if args.split == "visible" and args.answers != "replay":
         # Repairs choose their call from this file, so a hidden call never goes in.
-        (config.state_dir() / "drill.json").write_text(
-            json.dumps(report.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+        config.write_json(config.state_dir() / "drill.json", report.to_dict())
     if practice and not args.answers:
         ledger = gate.Ledger(gate.Policy(), model.model)
         terminal.show_levels_changed(drill.update_levels(report, ledger))
@@ -257,10 +273,9 @@ def cmd_drill(args) -> None:
 
 def compare(model, settings, callers) -> None:
     """The hidden calls with each step of knowledge, and a chart of the three scores."""
-    findings_file = config.state_dir() / "findings.json"
-    if not findings_file.exists():
+    findings = shadow.load()
+    if findings is None:
         raise Trouble(f"Rookie has not learned anything yet. First:  {COMMAND} learn")
-    findings = json.loads(findings_file.read_text(encoding="utf-8"))
     calls, runs = scenarios.suite("hidden"), {}
     # Its own file, so that each comparison starts fresh, unless the last one broke off.
     memory = Memory(settings, "compare.json")
@@ -281,7 +296,7 @@ def compare(model, settings, callers) -> None:
         out(f"    {label:<24} {bar}  {right} of {len(calls)}")
     out(f"\n    {blue('█')} everyday calls    {yellow('█')} calls that need something the handbook doesn't say")
     results = results_folder(settings.provider == "standin")
-    (results / "scores.json").write_text(json.dumps(runs, indent=2, ensure_ascii=False), "utf-8")
+    config.write_json(results / "scores.json", runs)
     memory.path.unlink()
     subtitle = (f"{len(calls)} hidden test calls, graded by account changes. "
                 f"Model: {model.model}, {datetime.date.today():%d %b %Y}.")
@@ -308,7 +323,7 @@ def cmd_exam(args) -> None:
     ledger = gate.Ledger(gate.Policy(), model.model)
     drill.update_levels(report, ledger)
     out(f"\n  {bold(args.skill)} is now at “{ledger.level(args.skill).replace('_', ' ')}”, with "
-        f"{ledger.data[args.skill]['streak']} clean calls in a row.")
+        f"{ledger.data[args.skill]['streak']} different clean calls in a row.")
 
 
 def cmd_levels(args) -> None:
@@ -330,7 +345,7 @@ def cmd_levels(args) -> None:
         row, level = ledger.data[name], ledger.level(name)
         higher = gate.LEVELS[gate.LEVELS.index(level) + 1:][:1]
         by = f"{row['streak']} clean calls in a row" + "".join(f", {policy.needed[up]} for “{up}”" for up in higher)
-        by = "you decided this" if row.get("set_by_trainer") else by
+        by = f"you decided this{f', {by}' if row['streak'] else ''}" if row.get("set_by_trainer") else by
         out(f"    {name:<14}{colors[level](f'{level:<12}'.replace('_', ' '))}{dim(by.replace('_', ' '))}")
     out()
 
@@ -373,11 +388,10 @@ def pick_case(args, settings) -> fix.Case:
         case = fix.saved_mistake()
         if case:
             return case
-    report = config.state_dir() / "drill.json"
-    if not report.exists():
+    report = config.read_json(config.state_dir() / "drill.json", dict)
+    if report is None:
         raise Trouble(f"There is nothing to repair yet. Make a call first, or run the test calls:  {COMMAND} drill")
-    return fix.from_drill(json.loads(report.read_text(encoding="utf-8")),
-                          config.state_dir() / "traces" / "drill", settings, args.case)
+    return fix.from_drill(report, config.state_dir() / "traces" / "drill", settings, args.case)
 
 
 def cmd_fix(args) -> None:
@@ -424,12 +438,12 @@ def cmd_reject(args) -> None:
 # ------------------------------------------------------------ start over
 
 def cmd_reset(args) -> None:
-    skills.copy_folder(config.DAY_ONE_DIR, config.SKILLS_DIR)
-    shadow.forget_answers(config.SKILLS_DIR)
-    for name in ("levels.json", "findings.json", "answers.json", "corrections.json", "mistake.json",
-                 "results-cache.json", "drill.json", "compare.json"):
+    unsaved = pulls.learned()
+    shadow.start_from_the_handbook(config.SKILLS_DIR)
+    for name in (*LEARNED, "mistake.json", "results-cache.json", "drill.json", "compare.json"):
         (config.state_dir() / name).unlink(missing_ok=True)
     out(f"  {green('✓')} It is Rookie's first morning again: it knows the handbook, and may only watch.")
+    tell_where_the_old_rules_are(unsaved)
     if scenarios.regressions():
         console.paragraph("The tests from repaired mistakes are still in tests/regressions. When it learns again, "
                           "their rules come back.", 4, dim)
@@ -438,15 +452,29 @@ def cmd_reset(args) -> None:
 def cmd_record_demo(args) -> None:
     settings = config.load(args.provider, args.model)
     stand_in_warning(settings)
-    path = Path(args.out) if args.out else replay.DEMO
+    # The real recording is part of the repo. The stand-in's never overwrites it.
+    path = config.state_dir() / "demo.jsonl" if settings.provider == "standin" else replay.DEMO
+    path = Path(args.out) if args.out else path
     with console.busy("Recording"):
         count = replay.record(models.load(settings), settings, customers()[0], path)
     out(f"  {green('✓')} {count} events in {path}")
+    if path != replay.DEMO:
+        out(console.message(f"To play it:  {COMMAND} replay {path}", 4))
 
 
 # ------------------------------------------------------------ what was typed
 
+def number(least: int, most: int):
+    """A whole number between these two. Anything else is refused before the command starts."""
+    def read(text: str) -> int:
+        if not (text.isascii() and text.isdigit() and least <= int(text) <= most):
+            raise argparse.ArgumentTypeError(f"{text} is not a whole number from {least} to {most}")
+        return int(text)
+    return read
+
+
 def build_parser() -> argparse.ArgumentParser:
+    port, calls = number(0, 65535), number(1, 1000)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--provider", choices=list(config.DEFAULT_MODELS),
                         help="anthropic (the default), openai, local (a free model on this computer) "
@@ -463,7 +491,7 @@ def build_parser() -> argparse.ArgumentParser:
         return new
 
     tour = command("tour", cmd_tour)
-    tour.add_argument("--port", type=int, default=8322)
+    tour.add_argument("--port", type=port, default=8322)
     tour.add_argument("--no-browser", action="store_true", help="don't open the browser")
     tour.add_argument("--save", metavar="FOLDER", help="save it as a folder of files, for a web server")
     tour.add_argument("--address", default="",
@@ -474,11 +502,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     command("check", cmd_check, model=True)
     screen = command("screen", cmd_screen, model=True)
-    screen.add_argument("--port", type=int, default=8321)
+    screen.add_argument("--port", type=port, default=8321)
     screen.add_argument("--no-browser", action="store_true", help="don't open the browser")
     train = command("train", cmd_train, model=True)
     train.add_argument("--typed", action="store_true", help="here in the terminal, not in the browser")
-    train.add_argument("--port", type=int, default=8321)
+    train.add_argument("--port", type=port, default=8321)
     train.add_argument("--no-browser", action="store_true", help="don't open the browser")
     chat = command("chat", cmd_chat, model=True)
     chat.add_argument("--customer", metavar="NUMBER", default="050-000-0001",
@@ -495,7 +523,7 @@ def build_parser() -> argparse.ArgumentParser:
     drills = command("drill", cmd_drill, model=True)
     drills.add_argument("--split", choices=["visible", "hidden"], default="visible",
                         help="practice calls, or the ones repairs never see")
-    drills.add_argument("--per-kind", metavar="N", type=int, default=2, help="calls of each kind")
+    drills.add_argument("--per-kind", metavar="N", type=calls, default=2, help="calls of each kind")
     drills.add_argument("--compare", action="store_true",
                         help="the handbook, the calls and the trainer's answers, step by step, with a chart")
     drills.add_argument("--regressions", action="store_true", help="only the calls that once went wrong")
@@ -505,7 +533,7 @@ def build_parser() -> argparse.ArgumentParser:
     drills.add_argument("--strict", action="store_true", help="end with an error if a call goes wrong")
     exam = command("exam", cmd_exam, model=True)
     exam.add_argument("skill")
-    exam.add_argument("--calls", metavar="N", type=int, default=35)
+    exam.add_argument("--calls", metavar="N", type=calls, default=35)
     levels = command("levels", cmd_levels)
     levels.add_argument("change", nargs="*", help=f"set <skill or all> <{' | '.join(gate.LEVELS)}>")
     other = command("swap", cmd_swap, model=True)
@@ -551,6 +579,10 @@ def main(argv=None) -> None:
         raise SystemExit("\n  Stopped.") from None
     except BrokenPipeError:                      # piped into head, or a pager that was closed
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    except OSError as error:                     # a full disk, or a folder where Rookie may not write
+        if not error.filename:
+            raise
+        raise SystemExit(f"\n{console.message(f'{error.filename}: {error.strerror}.')}\n") from error
     finally:
         if BUDGET.spent:
             cost = f"  This cost ${BUDGET.spent:.2f} in all. It stops by itself at ${BUDGET.limit:.2f}."

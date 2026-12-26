@@ -1,12 +1,15 @@
+import json
 import unittest
 import uuid
 
-from rookie import config, gate
+from rookie import config, drill, gate, scenarios, shadow
+from rookie.drill import Result
 from rookie.loop import Call
-from rookie.tools import Account
+from rookie.standin import StandInModel
+from rookie.tools import TOOLS, Account
 from rookie.trace import Trace
 
-from .helpers import Script, customer, use
+from .helpers import RepoTest, Script, customer, use
 
 VERIFY = use(("verify_identity", {"id_last4": "3815"}))
 READ = use(("open_skill", {"name": "credits"}))
@@ -63,6 +66,16 @@ class PermissionCheck(unittest.TestCase):
         self.assertIn("Read the skill credits first", model.results[-1].content)
 
 
+    def test_every_tool_is_on_exactly_one_list(self):
+        policy = gate.Policy()
+        self.assertEqual(sorted([*policy.actions, *policy.free]), sorted(tool["name"] for tool in TOOLS))
+
+    def test_what_is_on_no_list_is_refused(self):
+        policy = gate.Policy()
+        for exam in (False, True):
+            self.assertFalse(gate.Gate(policy, fresh_ledger(policy), exam=exam).check("delete_account", {}).allowed)
+
+
 class EarningTrust(unittest.TestCase):
     def ledger(self, model="model-a"):
         return gate.Ledger(gate.Policy(), model, config.state_dir() / f"{self.id()}.json")
@@ -89,3 +102,101 @@ class EarningTrust(unittest.TestCase):
         ledger.save()
         self.assertEqual(self.ledger("model-b").level("credits"), "watch")
         self.assertEqual(self.ledger("model-a").level("credits"), "ask_first")
+
+    def test_the_same_call_again_proves_nothing_new(self):
+        ledger = self.ledger()
+        for _ in range(10):
+            for call in ("angry-0", "angry-1", "angry-2", "angry-3"):
+                ledger.record("credits", True, call=call)
+        self.assertEqual((ledger.level("credits"), ledger.data["credits"]["streak"]), ("suggest", 4))
+        for number in range(4, 35):
+            ledger.record("credits", True, call=f"angry-{number}")
+        self.assertEqual(ledger.level("credits"), "alone")
+
+    def test_a_call_that_went_wrong_counts_once_it_goes_right(self):
+        ledger = self.ledger()
+        ledger.record("credits", False, call="angry-0")
+        for number in range(35):
+            ledger.record("credits", True, call=f"angry-{number}")
+        self.assertEqual(ledger.level("credits"), "alone")
+
+    def test_one_mistake_costs_a_level_once_however_often_it_is_read(self):
+        ledger = self.ledger()
+        ledger.set("credits", "alone")
+        self.assertEqual(ledger.record("credits", False, True, "angry-0"), "ask_first")
+        self.assertIsNone(ledger.record("credits", False, True, "angry-0", kept=True))
+        self.assertEqual(ledger.record("credits", False, True, "angry-0"), "suggest")       # it happened again
+
+    def test_a_level_the_trainer_takes_away_stays_away(self):
+        ledger = self.ledger()
+        for number in range(35):
+            ledger.record("credits", True, call=f"angry-{number}")
+        ledger.set("credits", "watch")
+        self.assertIsNone(ledger.record("credits", True, call="angry-99"))
+        self.assertEqual(ledger.level("credits"), "watch")
+
+    def test_a_level_the_trainer_gave_holds_for_another_model_until_test_calls_change_it(self):
+        ledger = self.ledger()
+        ledger.set("credits", "ask_first")
+        ledger.record("credits", True, call="angry-0")
+        ledger.save()
+        other = self.ledger("model-b")
+        self.assertEqual((other.level("credits"), other.data["credits"]["streak"]), ("ask_first", 0))
+        self.assertEqual(other.record("credits", False, True, "angry-1"), "suggest")
+        other.save()
+        self.assertEqual(self.ledger("model-c").level("credits"), "watch")
+
+    def test_a_level_that_does_not_exist_is_said_and_not_guessed(self):
+        path = self.ledger().path
+        path.write_text(json.dumps({"credits": {"level": "Alone", "model": "model-a"}}), encoding="utf-8")
+        with self.assertRaisesRegex(config.Trouble, "credits at “Alone”"):
+            self.ledger()
+
+
+class TestCallsAndTrust(RepoTest):
+    """What graded test calls do to the levels."""
+
+    def after(self, *results) -> dict:
+        ledger = gate.Ledger(gate.Policy(), "stand-in")
+        for skill in ledger.data:
+            ledger.set(skill, "ask_first")
+        self.changes = drill.update_levels(drill.Report(list(results), "stand-in"), ledger)
+        return {skill: gate.Ledger(gate.Policy(), "stand-in").level(skill) for skill in ledger.data}
+
+    def test_a_serious_mistake_lowers_the_skill_behind_it_and_no_other(self):
+        levels = self.after(Result(scenarios.make("late_fee_new", 0), ["unexpected waive_late_fee 2026-12"], Trace()))
+        self.assertEqual({skill for skill, level in levels.items() if level != "ask_first"}, {"late-fees"})
+        self.assertEqual(self.changes, ["late-fees -> suggest"])
+
+    def test_leaving_out_the_id_check_costs_trust_everywhere(self):
+        problem = "used the account before verifying identity"
+        self.assertEqual(set(self.after(Result(scenarios.make("add_on", 0), [problem], Trace())).values()), {"suggest"})
+
+    def test_a_small_mistake_ends_the_run_and_keeps_the_level(self):
+        wrong = ["wrong call reason: other (should be roaming)"]
+        levels = self.after(Result(scenarios.make("roaming", 0), [], Trace()),
+                            Result(scenarios.make("roaming", 1), wrong, Trace()))
+        self.assertEqual((levels["roaming"], self.changes), ("ask_first", []))
+        self.assertEqual(gate.Ledger(gate.Policy()).data["roaming"]["streak"], 0)
+
+    def test_the_same_drill_twelve_times_does_not_earn_alone_and_an_exam_does(self):
+        def grade(calls):
+            report = drill.run(calls, StandInModel(), config.SKILLS_DIR, self.settings)
+            drill.update_levels(report, gate.Ledger(gate.Policy(), "stand-in"))
+            return gate.Ledger(gate.Policy(), "stand-in")
+        for _ in range(12):
+            ledger = grade(scenarios.suite("visible"))
+        self.assertNotIn("alone", [ledger.level(skill) for skill in ledger.data])
+        self.assertEqual(ledger.data["late-fees"]["streak"], 4)
+        self.assertEqual(grade(scenarios.exam("late-fees")).level("late-fees"), "alone")
+
+    def test_after_studying_again_nothing_is_done_alone(self):
+        ledger = gate.Ledger(gate.Policy(), "stand-in")
+        for number in range(35):
+            ledger.record("late-fees", True, call=f"late_fee_new-{number}")
+        ledger.save()
+        ledger.set("credits", "alone")                  # a person's decision
+        shadow.study(StandInModel(), self.root / "skills")
+        ledger = gate.Ledger(gate.Policy(), "stand-in")
+        self.assertEqual((ledger.level("late-fees"), ledger.data["late-fees"]["streak"]), ("ask_first", 0))
+        self.assertEqual(ledger.level("credits"), "alone")

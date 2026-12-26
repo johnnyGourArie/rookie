@@ -216,7 +216,7 @@ def update_levels(report: Report, ledger) -> list[str]:
         if any(p.startswith("used the account") for p in result.problems):
             skills, clean = list(ledger.data), False      # skipping the ID check costs trust everywhere
         for name in skills:
-            new = ledger.record(name, clean, result.serious)
+            new = ledger.record(name, clean, result.serious, result.scenario.id, kept=result.trace is None)
             if new:
                 changes.append(f"{name} -> {new}")
     ledger.save()

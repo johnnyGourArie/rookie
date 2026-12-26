@@ -360,23 +360,26 @@ def compare_voices(folder: Path) -> None:
 
 # ------------------------------------------------------------ your turn
 
-def train(settings, model, root: Path) -> None:
-    """You are the trainer, from its first morning on."""
+def train(settings, model, root: Path, taught: bool = False) -> None:
+    """You are the trainer, from its first morning on. Or you go on with a Rookie that you `taught` before."""
     skills_dir = root / "skills"
-    console.title("You are the trainer. Rookie starts today.", "Everything you do here stays in a copy of your own.")
+    console.title(f"You are the trainer. Rookie {'still knows what you taught it' if taught else 'starts today'}.",
+                  "Everything you do here stays in a copy of your own.")
     out()
-    findings, _, _ = study(model, skills_dir)
+    findings = shadow.load() if taught else study(model, skills_dir)[0]
     show_findings(findings)
-    questions = len(ask.pick(findings))
-    console.title(f"Before its first call it has {questions} question{'s' * (questions != 1)} for you")
-    answers = ask.interview(findings, typed_answer(model))
-    ask.save(answers)
-    ask.apply(answers, skills_dir)
-    out()
-    if console.yes("May Rookie change accounts, if you say yes each time?"):
-        ledger = gate.Ledger(gate.Policy(), model.model)
-        for skill in ledger.data:
-            ledger.set(skill, "ask_first")
+    before = ask.load()
+    questions = len(ask.pick(findings)) - len(before)
+    if questions > 0 or not taught:
+        console.title(f"Before its first call it has {questions} question{'s' * (questions != 1)} for you")
+        answers = ask.interview(findings, typed_answer(model), len(before))
+        ask.save(before + answers)
+        ask.apply(answers, skills_dir)
+        out()
+        if console.yes("May Rookie change accounts, if you say yes each time?"):
+            ledger = gate.Ledger(gate.Policy(), model.model)
+            for skill in ledger.data:
+                ledger.set(skill, "ask_first")
 
     everyone = customers()
     while True:

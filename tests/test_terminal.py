@@ -11,7 +11,8 @@ import unittest
 from unittest import mock
 
 from rookie import __main__ as command
-from rookie import config, console, gate, models, replay, skills, terminal, words
+from rookie import ask, config, console, gate, models, replay, shadow, skills, terminal, words
+from rookie.screen import pages
 from rookie.standin import StandInModel
 
 from .helpers import RepoTest, customer, git
@@ -87,6 +88,23 @@ class FirstVisit(Terminal):
                 shown = console.message(f"Something is missing here. Get it with:  {command}")
             self.assertIn(command, [line.split("  ")[-1] for line in shown.splitlines()])
 
+    def test_a_number_that_makes_no_sense_is_refused(self):
+        for argv, why in ((("drill", "--per-kind", "0"), "0 is not a whole number from 1 to 1000"),
+                          (("drill", "--per-kind", "-1"), "-1 is not a whole number"),
+                          (("exam", "credits", "--calls", "0"), "0 is not a whole number from 1 to 1000"),
+                          (("tour", "--port", "99999"), "99999 is not a whole number from 0 to 65535"),
+                          (("screen", "--port", "x"), "x is not a whole number")):
+            with self.subTest(argv), contextlib.redirect_stderr(io.StringIO()) as said:
+                self.rookie(*argv)
+                self.assertEqual(self.ended, 2)
+                self.assertIn(why, said.getvalue())
+
+    def test_a_port_that_is_taken_is_said_and_not_a_crash(self):
+        with pages.make_tour(0) as first:
+            for argv in (("tour",), ("screen", "--provider", "standin")):
+                shown = self.rookie(*argv, "--no-browser", "--port", str(first.server_port))
+                self.assertIn(f"Port {first.server_port} is not free", shown)
+
     def test_the_page_and_the_terminal_use_the_same_words(self):
         page = (config.ROOT / "rookie" / "screen" / "words.js").read_text(encoding="utf-8")
 
@@ -117,6 +135,28 @@ class RecordedDay(Terminal):
             replay.play(path)
         self.assertIn("with the stand-in, a script", self.shown)
 
+    def test_the_stand_in_never_overwrites_the_real_recording(self):
+        before = replay.DEMO.read_bytes()
+        shown = self.rookie("record-demo", "--provider", "standin")
+        self.assertEqual(replay.DEMO.read_bytes(), before)
+        self.assertIn(str(config.state_dir() / "demo.jsonl"), shown.replace("\n", ""))
+
+    def test_a_file_that_is_no_recording_is_named(self):
+        for name, content in (("empty", b""), ("text", b"hello"), ("list", b"[1]\n"), ("other", b'{"a": 1}\n'),
+                              ("noise", bytes(range(256)))):
+            path = self.folder() / name
+            path.write_bytes(content)
+            with self.subTest(name):
+                self.assertRegex(self.rookie("replay", str(path)), r"is\s+neither\s+a\s+recording\s+nor")
+        self.assertIn("There is no recording at", self.rookie("replay", str(self.folder())))
+
+    def test_the_tour_is_not_saved_over_something(self):
+        path = self.folder() / "notes.txt"
+        path.write_text("mine", encoding="utf-8")
+        self.assertRegex(self.rookie("tour", "--save", str(path)), r"is\s+a\s+file")
+        self.assertRegex(self.rookie("tour", "--save", str(path.parent)), r"is\s+not\s+empty")
+        self.assertEqual(path.read_text(encoding="utf-8"), "mine")
+
 
 class Trainer(Terminal):
     """You are the customer first, and the trainer after that."""
@@ -134,6 +174,36 @@ class Trainer(Terminal):
         self.assertRegex(shown, r"Account +late fee cancelled")
         self.assertRegex(shown, r"Filed as +a late fee")
         self.assertEqual(shown.count("Who is calling?"), 2)                # it asks again, until you stop
+
+    def test_a_rookie_you_taught_is_still_there_tomorrow(self):
+        copy = config.state_dir() / "train"
+
+        def train(*typed):
+            with mock.patch.dict(os.environ):           # the command moves there for good
+                return self.rookie("train", "--typed", "--provider", "standin", typed=typed)
+
+        def rules(folder):
+            return (folder / "skills" / "late-fees.md").read_text(encoding="utf-8")
+        train("1", "2", "1", "y", "")
+        taught = rules(copy)
+        shown = train("y", "")
+        self.assertIn("Rookie still knows what you taught it", shown)
+        self.assertNotIn("Question 1 of 3", shown)
+        self.assertEqual(rules(copy), taught)
+        train("n", "2", "2", "2", "n", "")              # or a new one, and the old one moves aside
+        self.assertNotEqual(rules(copy), taught)
+        [aside] = config.state_dir().glob("train-*")
+        self.assertEqual(rules(aside), taught)
+
+    def test_after_a_break_only_the_open_questions_are_asked(self):
+        with mock.patch.object(terminal, "typed_answer", lambda model: lambda number, *_: seen.append(number)
+                               or ("calls", "", "yes")):
+            seen, root = [], self.root
+            shadow.study(StandInModel(), root / "skills")
+            ask.save([ask.record(ask.pick(shadow.load())[0], "calls", "", "yes")])
+            with self.typing("n", ""):
+                terminal.train(config.load("standin"), StandInModel(), root, taught=True)
+        self.assertEqual((seen, len(ask.load())), ([2, 3], 3))
 
     def test_a_mistake_is_repaired_on_the_private_copy(self):
         copy = self.folder()
@@ -187,7 +257,12 @@ class FromTheCommandLine(RepoTest):
         self.assertIn("Approved", rookie("approve"))
         self.assertIn("mistake R", "".join(path.read_text(encoding="utf-8") for path in (home / "skills").glob("*.md")))
         self.assertEqual(git(home, "status", "--porcelain").strip(), "")
+        rule = "- A rule that is not in git yet. [trainer]\n"
+        with (home / "skills" / "credits.md").open("a", encoding="utf-8") as file:
+            file.write(rule)
         self.assertIn("Rookie's first morning again", rookie("reset"))
+        self.assertNotIn(rule, (home / "skills" / "credits.md").read_text(encoding="utf-8"))
+        self.assertIn(rule, (shadow.before() / "credits.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

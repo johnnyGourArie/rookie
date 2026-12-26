@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import guard, words
-from .config import COMMAND, ROOT, state_dir
+from .config import COMMAND, ROOT, read_json, state_dir, write_json
 from .fix import Case, FixError, Repair, not_this, test_file
 from .gate import Ledger, Policy
 
@@ -183,8 +183,7 @@ def publish(result: Repair, root: Path = ROOT, open_pr: bool = False) -> dict:
 # ------------------------------------------------------------- the answer
 
 def _save(record: dict) -> None:
-    (state_dir() / "pr" / f"{record['id']}.json").write_text(
-        json.dumps(record, indent=2), encoding="utf-8")
+    write_json(state_dir() / "pr" / f"{record['id']}.json", record)
 
 
 def _refuse(problems: list) -> None:
@@ -193,7 +192,7 @@ def _refuse(problems: list) -> None:
 
 
 def pending() -> list[dict]:
-    found = [json.loads(p.read_text(encoding="utf-8")) for p in (state_dir() / "pr").glob("R*.json")]
+    found = [read_json(path, dict) for path in (state_dir() / "pr").glob("R*.json")]
     return sorted((r for r in found if not r["approved_at"] and not r["rejected_at"]),
                   key=lambda r: r["proposed_at"])
 
@@ -227,11 +226,11 @@ def approve(rid: str | None = None, root: Path = ROOT,
     record["approved_at"] = approved_at
     _save(record)
     mistake = state_dir() / "mistake.json"
-    if mistake.exists() and json.loads(mistake.read_text("utf-8"))["failed_at"] == record["failed_at"]:
+    if (read_json(mistake, dict) or {}).get("failed_at") == record["failed_at"]:
         mistake.unlink()
     ledger = Ledger(Policy())
     if record["skill"] in ledger.data:          # the rules changed, so the clean run starts over
-        ledger.data[record["skill"]]["streak"] = 0
+        ledger.start_over(record["skill"])
         ledger.save()
     return record
 

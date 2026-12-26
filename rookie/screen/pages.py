@@ -67,13 +67,25 @@ class Tour(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def make_tour(port: int) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer(("127.0.0.1", port), type("Tour", (Tour,), {"files": page_files()}))
-    server.daemon_threads = True
-    return server
+class Server(ThreadingHTTPServer):
+    """Answers this computer only. Several pages at once are fine."""
+
+    daemon_threads = True
+    request_queue_size = 64
+
+    def __init__(self, port: int, handler: type):
+        try:
+            super().__init__(("127.0.0.1", port), handler)
+        except OSError as error:
+            raise config.Trouble(f"Port {port} is not free: {error.strerror}. Maybe Rookie runs in another window "
+                                 "already. Close that one, or add another port:  --port 8400") from error
 
 
-def stay(what: str, server: ThreadingHTTPServer, open_browser: bool) -> None:
+def make_tour(port: int) -> Server:
+    return Server(port, type("Tour", (Tour,), {"files": page_files()}))
+
+
+def stay(what: str, server: Server, open_browser: bool) -> None:
     """Says where the page is, opens it, and serves it until Ctrl+C."""
     url = f"http://127.0.0.1:{server.server_port}"
     console.title(what, "It stops when you press Ctrl+C.")
@@ -90,8 +102,8 @@ def play(port: int, open_browser: bool = True) -> None:
 
 def save(folder: Path, address: str = "") -> int:
     """The recorded day as a folder of files, for a web server. Returns how many there are."""
-    if folder.exists() and any(folder.iterdir()):
-        raise config.Trouble(f"{folder} is not empty. Name a new folder.")
+    if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
+        raise config.Trouble(f"{folder} is {'not empty' if folder.is_dir() else 'a file'}. Name a new folder.")
     files = {path: file for path, (file, _) in page_files().items() if path != "/"}
     files["/social.png"] = config.ROOT / "docs" / "pictures" / "social.png"
     for path, file in files.items():

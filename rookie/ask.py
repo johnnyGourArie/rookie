@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 
 from . import skills as skill_files
-from .config import WORLD_DIR, state_dir
+from .config import WORLD_DIR, read_json, state_dir, write_json
 from .shadow import IN_DOUBT, handbook_lines
 
 NO_EXCEPTIONS = " No exceptions."       # the trainer was asked about one, and said no
@@ -59,7 +59,7 @@ def interpret(model, finding: dict, said: str) -> tuple[str, str]:
               f"Trainer said: \"{said}\"")
     data, _ = model.structured(system, prompt, schema, effort="low")
     decision = {"follow_calls": "calls", "follow_handbook": "handbook"}.get(data["decision"], "new_rule")
-    return decision, (data["rule"] or said) if decision == "new_rule" else ""
+    return decision, (data["rule"].strip() or said) if decision == "new_rule" else ""
 
 
 def record(finding: dict, decision: str, rule: str, said: str) -> dict:
@@ -67,11 +67,11 @@ def record(finding: dict, decision: str, rule: str, said: str) -> dict:
             "question": question(finding), "finding": finding}
 
 
-def interview(findings: list, answer_one) -> list:
-    """answer_one(number, total, finding, text) -> (decision, rule, words said)."""
+def interview(findings: list, answer_one, answered: int = 0) -> list:
+    """The questions that are still open. answer_one(number, total, finding, text) -> (decision, rule, words said)."""
     chosen = pick(findings)
     answers = []
-    for number, finding in enumerate(chosen, 1):
+    for number, finding in enumerate(chosen[answered:], answered + 1):
         decision, rule, said = answer_one(number, len(chosen), finding, question(finding))
         answers.append(record(finding, decision, rule, said))
     return answers
@@ -103,10 +103,8 @@ def apply(answers: list, skills_dir) -> None:
 
 
 def save(answers: list) -> None:
-    (state_dir() / "answers.json").write_text(
-        json.dumps(answers, indent=2, ensure_ascii=False), encoding="utf-8")
+    write_json(state_dir() / "answers.json", answers)
 
 
 def load() -> list:
-    path = state_dir() / "answers.json"
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    return read_json(state_dir() / "answers.json", list) or []

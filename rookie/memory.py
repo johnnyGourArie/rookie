@@ -11,7 +11,7 @@ import threading
 from pathlib import Path
 
 from . import skills as skill_files
-from .config import state_dir
+from .config import Trouble, read_json, state_dir, write_json
 
 # Rookie's instructions and tools, the callers and the grading. After a change there, no old result counts.
 CODE = [Path(__file__).with_name(name) for name in ("loop.py", "tools.py", "drill.py")]
@@ -34,8 +34,8 @@ class Memory:
 
     def _load(self) -> dict:
         try:
-            return json.loads(self.path.read_text(encoding="utf-8"))
-        except (FileNotFoundError, json.JSONDecodeError):      # lost or cut off: the calls just run again
+            return read_json(self.path, dict) or {}
+        except Trouble:                        # damaged: the calls just run again
             return {}
 
     def _place(self, scenario, skills: dict) -> str:
@@ -61,4 +61,4 @@ class Memory:
                 place = self._place(r.scenario, skills)
                 others = [old for old in saved.get(place, []) if old["opened"] != opened]
                 saved[place] = [{"opened": opened, "problems": r.problems}, *others]       # newest first
-            self.path.write_text(json.dumps(saved), encoding="utf-8")
+            write_json(self.path, saved, indent=None)

@@ -10,7 +10,8 @@ import re
 from pathlib import Path
 
 from . import skills as skill_files
-from .config import DAY_ONE_DIR, WORLD_DIR, state_dir
+from .config import DAY_ONE_DIR, WORLD_DIR, read_json, state_dir, write_json
+from .gate import Ledger, Policy
 
 RELATIONS = ["matches_handbook", "contradicts_handbook", "not_in_handbook"]
 DANGERS = {"skips_a_safety_check": "They leave out a step that protects the customer's account.",
@@ -215,11 +216,26 @@ def study(model, skills_dir, tell=lambda text: None) -> tuple[list, list, dict]:
     a person's decision is left for ask.py.
     """
     findings, dropped = learn(model, tell)
-    (state_dir() / "findings.json").write_text(
-        json.dumps(findings, indent=2, ensure_ascii=False), encoding="utf-8")
+    write_json(state_dir() / "findings.json", findings)
     (state_dir() / "answers.json").unlink(missing_ok=True)
-    skill_files.copy_folder(DAY_ONE_DIR, skills_dir)
+    start_from_the_handbook(skills_dir)
     apply(findings, skills_dir)
     keep_fixes(skills_dir)
-    forget_answers(skills_dir)
+    Ledger(Policy()).new_rules()
     return findings, dropped, score(findings)
+
+
+def start_from_the_handbook(skills_dir) -> None:
+    """The first morning again. What it knew until now stays in `before()`, in case somebody wants it back."""
+    skill_files.copy_folder(skills_dir, before())
+    skill_files.copy_folder(DAY_ONE_DIR, skills_dir)
+    forget_answers(skills_dir)
+
+
+def before() -> Path:
+    return state_dir() / "skills-before"
+
+
+def load() -> list | None:
+    """What the last study found. None if there was none yet."""
+    return read_json(state_dir() / "findings.json", list)

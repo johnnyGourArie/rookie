@@ -15,7 +15,7 @@ import threading
 import time
 import traceback
 from functools import cached_property
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -23,7 +23,7 @@ from .. import ask, config, drill, fix, gate, models, pulls, shadow, skills, voi
 from ..loop import GREETING, Call
 from ..tools import REASONS, Account, customers
 from ..trace import Trace
-from .pages import page_files, stay, tour_page
+from .pages import Server, page_files, stay, tour_page
 
 OPENING = "Hi, it's Rookie. My first shift starts in an hour and something doesn't add up. "
 THANKS = "Thank you. I wrote that down."
@@ -500,12 +500,8 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(*self.screen.work(*job))
 
 
-def make_server(provider: str | None, model: str | None, port: int,
-                root: Path | None = None) -> ThreadingHTTPServer:
-    handler = type("Handler", (Handler,), {"screen": Screen(provider, model, root), "files": page_files()})
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
-    server.daemon_threads = True
-    return server
+def make_server(provider: str | None, model: str | None, port: int, root: Path | None = None) -> Server:
+    return Server(port, type("Handler", (Handler,), {"screen": Screen(provider, model, root), "files": page_files()}))
 
 
 def serve(provider: str | None, model: str | None, port: int, open_browser: bool,

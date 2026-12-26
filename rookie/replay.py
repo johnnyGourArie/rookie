@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import ask, console, gate, shadow, skills, terminal, words
+from . import ask, console, gate, shadow, skills, terminal, trace, words
 from .config import DAY_ONE_DIR, ROOT, Trouble
 from .console import bold, dim, out, yellow
 from .loop import GREETING, Call
@@ -28,10 +28,16 @@ STORY = ["There's an extra charge on my bill. What is it?", "It's 3815.",
 def play(path: Path = DEMO, fast: bool = False) -> None:
     """A recorded session, or the log of one call."""
     path = Path(path)
-    if not path.exists():
+    if not path.is_file():
         raise Trouble(f"There is no recording at {path}.")
-    events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
-    session, slowly = events[0]["kind"] == "start", console.WATCHED and not fast
+    try:
+        events = trace.read(path)
+        kinds = [event["kind"] for event in events]
+    except (ValueError, LookupError, TypeError):
+        kinds = []
+    if not kinds:
+        raise Trouble(f"{path} is neither a recording nor the log of a call.")
+    session, slowly = kinds[0] == "start", console.WATCHED and not fast
     asked = [event for event in events if event["kind"] == "question"]
     chapter = 0
     for event in events:
