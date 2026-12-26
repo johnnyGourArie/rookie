@@ -347,9 +347,7 @@ function begin(on) {
   const reveal = () => { document.body.dataset.tour = "playing"; $("cover").hidden = true; };
   const first = Math.min(CHAPTERS.length, Math.max(1, parseInt(location.hash.slice(1), 10) || 1)) - 1;
   if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) { reveal(); start(first); return; }
-  const change = document.startViewTransition(reveal);
-  change.ready.catch(() => {});                      // somebody left the page at that very moment
-  change.finished.then(() => start(first), () => start(first));
+  document.startViewTransition(reveal).finished.then(() => start(first), () => start(first));
 }
 function finish() {
   document.body.dataset.tour = "over";

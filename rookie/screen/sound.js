@@ -31,7 +31,7 @@ const waiting = [], atRest = [];
 const player = new Audio();
 export function unlock() {
   if (!sound.line) { player.src = SILENCE; player.play().catch(() => {}); }
-  if (window.AudioContext) { tones ||= new AudioContext(); tones.resume(); }
+  if (window.AudioContext) wake();
 }
 // The shortest sound file there is: 44 bytes that say what it is, and then nothing.
 const SILENCE = URL.createObjectURL(new Blob([new Uint8Array([82, 73, 70, 70, 36, 1, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 1, 0,
@@ -142,9 +142,9 @@ Rookie.loud = () => {
 /* ---------- the phone, and small signs that something happened ---------- */
 
 let tones = null, ringer = null;
+function wake() { tones ||= new AudioContext(); tones.resume().catch(() => {}); }      // it stays silent if the page is left first
 function note([hz, after, length], volume = 0.05) {
-  tones ||= new AudioContext();
-  tones.resume();
+  wake();
   const start = tones.currentTime + after, tone = tones.createOscillator(), level = tones.createGain();
   tone.type = "triangle";
   tone.frequency.value = hz;

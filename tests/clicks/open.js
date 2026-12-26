@@ -36,9 +36,11 @@ module.exports = async (story, { mic = false, pretend = null, path = '/', ready 
     async say(line) {
       await page.waitForSelector('#speak:not(.waiting)');       // Rookie has finished its answer
       await page.fill('#words', line);
-      const done = answered('/say');
+      const done = answered('/say'), said = await page.locator('.bubble.caller').count();
       await page.press('#words', 'Enter');
-      await done;
+      await done;                                               // the bubbles come by another way, and may be a little later
+      await page.waitForFunction((said) => document.querySelectorAll('.bubble.caller').length > said
+        && [...document.querySelectorAll('.bubble')].at(-1).matches('.rookie:not(.thinking)'), said);
     },
     // Says something that makes Rookie ask the trainer first, and lets it.
     async sayAndAllow(line, before = async () => {}) {

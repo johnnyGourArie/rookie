@@ -17,15 +17,22 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with: {python-version: "3.12"}
-      - run: |
+      - name: install
+        run: |
           npm install --no-save --silent playwright
-          npx playwright install --with-deps ${{ matrix.browser }} > install.log 2>&1 || tail -20 install.log
-          sudo apt-get install -y -qq pulseaudio pulseaudio-utils > /dev/null 2>&1
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=card
-          pactl set-default-sink card; pactl info | grep -i "default sink"
+          timeout 200 npx playwright install --with-deps ${{ matrix.browser }} > install.log 2>&1 || tail -20 install.log
           mkdir shots
+      - name: card
+        timeout-minutes: 3
+        run: |
+          date +%T; dpkg -l | grep -i "pulse\|pipewire" | awk '{print $2}' | tr '\n' ' '
+          timeout 60 sudo apt-get install -y -qq pulseaudio pulseaudio-utils > apt.log 2>&1 || echo "apt: $?"; tail -3 apt.log
+          date +%T; timeout 20 pulseaudio --start --exit-idle-time=-1; echo "start: $?"
+          date +%T; timeout 20 pactl load-module module-null-sink sink_name=card; echo "card: $?"
+          timeout 20 pactl set-default-sink card; timeout 20 pactl info | grep -i "default sink\|server name"
+        continue-on-error: true
       - name: listen
+        timeout-minutes: 2
         run: |
           python -m rookie tour --no-browser --port 8400 > tour.log 2>&1 &
           python -m rookie screen --provider standin --no-browser --port 8401 > screen.log 2>&1 &
