@@ -34,7 +34,7 @@ function nextStep() {
   if (learn.isReading()) return ["read", "I'm reading. The handbook first, then all sixty calls."];
   if (app.repairing) return ["think", "I'm changing my rules. Every change has to pass the tests."];
   if (calls.toReview()) return ["worry", "How did I do? If I got something wrong, tell me. That's how I learn."];
-  if (S().waiting) return ["ask", "I wrote a repair, and it passed the tests. Read it before you say yes.", "Read the repair", () => { app.show("repair"); focus($("main")); }];
+  if (S().waiting) return ["ask", "I wrote a repair, and it passed the tests. Read it before you say yes.", "Read the repair", () => { app.show("repair"); repair.read(); }];
   if (S().mistake && app.failed) return ["sad", "I found no safe repair, so nothing changed. Should I try again?", "Try again", runRepair];
   if (S().mistake) return ["sad", "I got one wrong. Let me repair my own rules. You decide if the change stays.", "Repair it", runRepair];
   if (app.callAgain) return ["proud", "Thank you. Now call me again with the same question.", "Call me again", () => { app.show("call"); calls.choose(); coach(); }];

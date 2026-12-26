@@ -77,7 +77,7 @@ class Typed(Story, RepoTest):
         shutil.copy(SCORES, results)
         seen = self.play("typed.js", size=size)
         self.assertEqual(seen["firstTab"], "study")
-        self.assertEqual(seen["suggests"], ["Study the calls", "Repair it", "Call me again",
+        self.assertEqual(seen["suggests"], ["Study the calls", "Repair it", "Read the repair", "Call me again",
                                             "Study the calls", "Answer my questions"])
         self.assertIn("Late payment fee", seen["fee"])
         self.assertIn("Only once every 12 months.", seen["secondFix"])
@@ -104,6 +104,10 @@ class Typed(Story, RepoTest):
     def test_the_same_on_a_phone(self):
         self.story("390x664")            # what Safari leaves free of an iPhone's screen
 
+    def test_every_answer_is_in_sight_on_a_small_screen(self):
+        self.allow_everything()
+        self.assertEqual(self.play("small.js", size="390x664"), {"sizes": 8, "problems": []})
+
 
 class Twice(Story, RepoTest):
     def test_a_double_click_is_one_click(self):
@@ -113,7 +117,6 @@ class Twice(Story, RepoTest):
         self.assertEqual(sorted("handbook" in answer for answer in seen["answers"]), [False, False, True])
         self.assertEqual(seen["sent"], ["/study", "/ring", "/answer", "/answer", "/answer", "/commit", "/call", "/say",
                                         "/say", "/hangup", "/review", "/fix", "/approve"])
-
 
     def test_no_question_is_answered_before_it_can_be_read(self):
         skills.copy_folder(config.SKILLS_DIR, self.root / "skills")
