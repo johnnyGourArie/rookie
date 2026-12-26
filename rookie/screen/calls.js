@@ -107,6 +107,14 @@ export function hold(on) {
   if (current) current.waiting = on;
   $("speak").classList.toggle("waiting", on);
 }
+export const maySpeak = () => onTheLine() && !current.waiting;
+// The caller hangs up. Rookie may still have to finish something, and to file what the call was about.
+export function leave(on) {
+  if (!onTheLine()) return;
+  current.leaving = $("hangup").disabled = on;
+  showSpeak();
+}
+const showSpeak = () => { $("speak").hidden = !onTheLine() || current.leaving || !$("approval").hidden; };
 
 /* ---------- what is behind it ---------- */
 
@@ -194,14 +202,17 @@ function permission({skill, level, allowed}) {
 
 /* ---------- one call, event by event ---------- */
 
-export function onTrace(ev) {
+const pick = (name, value) => { document.querySelector(`[name="${name}"][value="${value}"]`).checked = true; };
+export function onTrace(ev, now = app.link.now(), language = chosenLanguage()) {
   if (ev.kind === "call_start") {
     choose();
-    current = {phone: ev.phone, language: chosenLanguage(), since: app.link.now(), said: 0, answers: 0, seconds: 0, cost: 0};
+    pick("customer", ev.phone);
+    pick("language", language);
+    current = {phone: ev.phone, language, since: now, said: 0, answers: 0, seconds: 0, cost: 0};
     lastReason = null;
     const c = customer(ev.phone);
     $("caller").replaceChildren(face(c), el("div", "", el("h1", "", `You are ${c.name}`), el("small", "", `Your ID ends in ${c.id_last4}`)), el("time", "", "0:00"),
-                                button(el("span", "", "Hang up"), "red", () => app.hangUp()), button("New call", "", choose));
+                                button(el("span", "", "Hang up"), "red", () => app.hangUp()), button("New call", "", () => app.newCall()));
     const [hangup, another] = $("caller").querySelectorAll("button");
     hangup.prepend(icon("phone"));
     hangup.id = "hangup";
@@ -244,7 +255,8 @@ export function onTrace(ev) {
     document.body.dataset.call = "over";
     lastReason = ev.reason;
     $("hangup").hidden = $("speak").hidden = true;
-    $("another").hidden = $("review").hidden = $("review-ask").hidden = false;
+    $("another").hidden = $("review-ask").hidden = false;
+    $("review").hidden = !current.said;                // a call without a word can't have gone wrong
     $("mistake-form").hidden = true;
     scrollDown();
     $("review").scrollIntoView({block: "nearest", behavior: "smooth"});
@@ -262,14 +274,14 @@ export function askTrainer(text, skill) {
   $("approval-text").textContent = `May I ${bills(text)}?`;
   $("approval-skill").textContent = `The caller can't hear this. “${skillName(skill)}” is at “ask first”, so Rookie needs a yes.`;
   $("approval").hidden = false;
-  $("speak").hidden = true;                          // the caller waits
+  showSpeak();                                       // the caller waits
   $("approval").scrollIntoView({block: "nearest"});
   focus($("allow"));
   scrollDown();
 }
 export function trainerAnswered() {
   $("approval").hidden = true;
-  $("speak").hidden = !onTheLine();
+  showSpeak();
   if (typing) focus($("words"));
 }
 

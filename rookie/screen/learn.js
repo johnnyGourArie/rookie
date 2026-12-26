@@ -130,8 +130,8 @@ export function showAnswers(answers) {
 /* ---------- while it reads ---------- */
 
 let since = null, step = "";
-export function reading(on, text) {
-  if (on && since === null) since = app.link.now();
+export function reading(on, text, now = app.link.now()) {
+  if (on && since === null) since = now;
   if (!on) since = null;
   step = text || step;
   $("study").classList.toggle("reading", on);

@@ -1,13 +1,13 @@
 """The screen's server: who may talk to it, and a call through it with no keys."""
 import http.client
 import json
+import socket
 import sys
 import threading
 import time
-import unittest
 from unittest import mock
 
-from rookie import config, gate, models, skills, voice
+from rookie import config, fix, gate, models, shadow, skills, voice
 from rookie.loop import GREETING
 from rookie.screen import server
 
@@ -53,9 +53,24 @@ class Client:
             answer = next(e["answer"] for e in self.seen if e["kind"] == "done")
         return answer
 
+    def open_page(self, last=None):
+        """What a page hears that opens now, and how to go on from there."""
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=30)
+        self.addCleanup(connection.close)
+        connection.request("GET", "/events", headers={"Last-Event-ID": last} if last else {})
+        lines, number, events = connection.getresponse(), None, []
+        while not events or events[-1]["kind"] != "connected":
+            line = lines.readline().decode()
+            if line.startswith("id: "):
+                number = line[4:].strip()
+            if line.startswith("data: "):
+                events.append(json.loads(line[6:]))
+        return events[:-1], number
 
-class ScreenServer(Client, unittest.TestCase):
+
+class ScreenServer(Client, RepoTest):
     def setUp(self):
+        super().setUp()
         patches = [mock.patch.object(config, "SKILLS_DIR", config.DAY_ONE_DIR),
                    mock.patch.object(voice, "voices", lambda text="": []),
                    mock.patch.object(voice, "ears", lambda: ["fake"])]
@@ -64,9 +79,11 @@ class ScreenServer(Client, unittest.TestCase):
             self.addCleanup(patch.stop)
         self.start()
 
+    def steps(self):
+        return [e["event"] for e in self.seen if e["kind"] == "trace"]
+
     def said(self, who):
-        return [e["event"]["text"] for e in self.seen
-                if e["kind"] == "trace" and e["event"]["kind"] == who]
+        return [step["text"] for step in self.steps() if step["kind"] == who]
 
     def test_only_this_computers_own_page_may_use_it(self):
         self.assertEqual(self.request("GET", "/")[0], 200)
@@ -132,6 +149,158 @@ class ScreenServer(Client, unittest.TestCase):
         waiting.join(5)
         self.assertEqual(answers, [True])
 
+    def test_a_page_that_opens_in_the_middle_of_a_call_hears_all_of_it(self):
+        del self.screen.publish                       # the real one
+        self.assertEqual(self.open_page()[0], [])
+        self.request("POST", "/call", {"phone": "050-000-0003", "language": "he"})
+        self.request("POST", "/say", {"text": "Why did I pay more this month?"})
+        told, number = self.open_page()
+        calls = [e for e in told if e["kind"] == "trace"]
+        self.assertEqual([e["event"]["kind"] for e in calls][:3], ["call_start", "rookie", "caller"])
+        self.assertEqual({e["language"] for e in calls}, {"he"})
+        self.assertAlmostEqual(calls[0]["at"], time.time(), delta=20)
+        self.assertIn(GREETING["en"], [e["text"] for e in told if e["kind"] == "english"])
+        self.assertEqual(self.open_page(number)[0], [])             # the connection was only lost for a moment
+        self.request("POST", "/say", {"text": "Hello?"})
+        self.assertEqual(self.open_page(number)[0][0]["event"]["text"], "Hello?")
+        self.assertEqual(self.open_page("another-run-7")[0][:len(told)], told)
+
+        self.request("POST", "/hangup", {})           # it can still be judged
+        self.assertEqual(self.open_page()[0][-1]["event"]["kind"], "call_end")
+        self.request("POST", "/reviewed", {})
+        self.assertEqual(self.open_page()[0], [])
+
+    def test_a_study_is_told_while_it_runs_and_not_after(self):
+        del self.screen.publish
+        told = []
+
+        def study(model, skills_dir, tell):
+            tell("Looking again")
+            told.extend(self.open_page()[0])
+            raise models.ModelError("too busy")
+        with mock.patch.object(shadow, "study", study):
+            self.request("POST", "/study", {})
+            self.wait_for(lambda: told and not self.screen.busy.locked())
+        self.assertEqual([e["kind"] for e in told], ["studying", "looking_again"])
+        self.assertEqual(self.open_page()[0], [])
+
+    def test_when_a_colleague_takes_the_call_rookie_leaves_the_line(self):
+        self.request("POST", "/call", {"phone": "050-000-0001"})
+        self.request("POST", "/say", {"text": "It's 9999."})        # the wrong ID
+        self.assertIn("a colleague will take it from here", self.said("rookie")[-1])
+        self.assertEqual((self.steps()[-1]["kind"], self.steps()[-1]["handed_over"]), ("call_end", True))
+        self.assertIsNone(self.screen.call)
+        self.assertEqual(self.request("POST", "/say", {"text": "Hello?"})[0], 400)
+        self.assertIsNotNone(self.screen.finished)    # its trainer can still judge the call
+
+    def at_work(self):
+        """A caller says something, and Rookie is in the middle of its answer until `go_on` is set."""
+        at_work, go_on, step = threading.Event(), threading.Event(), self.screen.call.chat.step
+
+        def slowly():
+            at_work.set()
+            go_on.wait(20)
+            return step()
+        self.screen.call.chat.step = slowly
+        talk = threading.Thread(target=self.request, args=("POST", "/say", {"text": "It's 5561. Why did I pay more?"}))
+        talk.start()
+        self.assertTrue(at_work.wait(20))
+        self.addCleanup(talk.join)
+        self.addCleanup(go_on.set)
+        return go_on
+
+    def test_the_caller_can_hang_up_at_any_moment(self):
+        self.request("POST", "/call", {"phone": "050-000-0003"})
+        go_on, answers = self.at_work(), []
+        call = self.screen.call
+        leave = threading.Thread(target=lambda: answers.append(self.request("POST", "/hangup", {})[0]))
+        leave.start()
+        self.wait_for(lambda: call.gone)
+        go_on.set()
+        leave.join(20)
+        self.assertEqual(answers, [200])
+        self.assertEqual(self.steps()[-1]["kind"], "call_end")
+        self.assertEqual(self.said("rookie"), [GREETING["en"]])     # nobody was there to hear more
+        self.assertFalse(call.account.actions)
+
+    def test_what_rookie_says_after_that_is_not_heard(self):
+        self.request("POST", "/call", {"phone": "050-000-0003"})
+        self.screen.speak = heard = mock.Mock()
+
+        def late():
+            self.screen.caller_left()
+            return models.Reply("Are you still there?", model="stand-in")
+        self.screen.call.chat.step = late
+        self.request("POST", "/say", {"text": "Bye."})
+        self.assertIn("Are you still there?", self.said("rookie"))
+        heard.assert_not_called()
+
+    def test_who_hangs_up_does_not_wait_for_a_yes(self):
+        for skill in gate.Policy().skills():
+            gate.Ledger(gate.Policy(), "stand-in").set(skill, "ask_first")
+        self.request("POST", "/call", {"phone": "050-000-0003"})
+        self.screen.call.hear("Money is tight, I can't pay all of this.")
+        talk = threading.Thread(target=self.request, args=("POST", "/say", {"text": "5561"}))
+        talk.start()
+        self.wait_for(lambda: self.seen[-1]["kind"] == "approval")
+        self.assertEqual(self.request("POST", "/hangup", {})[0], 200)
+        talk.join(20)
+        self.assertEqual([e["allow"] for e in self.seen if e["kind"] == "approval_done"], [False])
+        self.assertFalse(self.screen.finished.account.actions)
+
+    def test_a_new_level_counts_for_the_call_on_the_line(self):
+        self.request("POST", "/call", {"phone": "050-000-0003"})
+        self.request("POST", "/level", {"skill": "payments", "level": "alone"})
+        for line in ("Money is tight, I can't pay all of this.", "5561"):
+            self.request("POST", "/say", {"text": line})
+        self.assertEqual([action[0] for action in self.screen.call.account.actions], ["payment_link"])
+
+    def test_a_call_is_judged_once(self):
+        judged = {"chosen": ["stay_discount"], "reason": "extra_data", "note": "Too little."}
+        self.assertEqual(self.request("POST", "/review", judged)[0], 400)            # there was no call yet
+        self.request("POST", "/call", {"phone": "050-000-0003"})
+        self.request("POST", "/hangup", {})
+        status, answer = self.request("POST", "/review", judged)
+        self.assertEqual((status, b"Nobody said anything" in answer), (400, True))
+        self.request("POST", "/call", {"phone": "050-000-0003"})
+        self.request("POST", "/say", {"text": "Why did I pay more this month?"})
+        self.request("POST", "/hangup", {})
+        self.assertEqual([self.request("POST", "/review", judged)[0] for _ in range(2)], [200, 400])
+
+    def test_whatever_is_sent_gets_an_answer(self):
+        self.request("POST", "/call", {"phone": "050-000-0001"})
+        json_ = {"Content-Type": "application/json"}
+        for path, body, headers in (
+                ("/say", b"{", json_), ("/say", b"[]", json_), ("/approval", b"[1]", json_), ("/say", b"\xff", json_),
+                ("/say", b"[" * 100_000, json_), ("/say", {"text": ["a"]}, {}), ("/say", {"text": " "}, {}),
+                ("/say", {"text": "a" * 2001}, {}), ("/call", {"phone": {}}, {}), ("/review", {"chosen": 7}, {}),
+                ("/level", {"skill": ["identity"], "level": "alone"}, {}), ("/answer", {"choice": "calls"}, {}),
+                ("/ring", {}, {}), ("/nothing", {}, {})):
+            status, answer = self.request("POST", path, body, **headers)
+            self.assertEqual(status, 400, (path, body))
+            self.assertNotIn(str(config.state_dir()), json.loads(answer)["error"])
+        self.assertEqual(self.said("caller"), [])
+        self.assertEqual(self.request("POST", "/say", {"text": "Half a letter: \ud83d"})[0], 200)
+        self.assertEqual(self.said("caller"), ["Half a letter: ?"])
+
+        for length in ("-1", "abc", "9" * 5000):
+            with socket.create_connection(self.server.server_address, timeout=10) as page:
+                page.sendall(f"POST /say HTTP/1.1\r\nHost: 127.0.0.1:{self.server.server_port}\r\n"
+                             f"Content-Type: application/json\r\nContent-Length: {length}\r\n\r\n".encode())
+                self.assertIn(b" 400 ", page.recv(100))
+
+    def test_a_damaged_file_is_said_on_the_page(self):
+        (config.state_dir() / "findings.json").write_text("{", encoding="utf-8")
+        status, answer = self.request("GET", "/state")
+        self.assertEqual(status, 500)
+        self.assertIn("findings.json is damaged", json.loads(answer)["error"])
+
+    def test_a_long_day_does_not_fill_the_memory_with_sounds(self):
+        with mock.patch.multiple(voice, voices=lambda text="": ["kokoro"], speak=lambda text: (b"sound", "audio/wav")):
+            urls = [self.screen.sound("Hello.") for _ in range(60)]
+        self.assertEqual(len(self.screen.sounds), server.KEPT_SOUNDS)
+        self.assertEqual([self.request("GET", url)[0] for url in (urls[0], urls[-1])], [404, 200])
+
 
 class TrainingACopy(Client, RepoTest):
     """`train`: a reviewer's own Rookie, with no git and nothing changed in the repo."""
@@ -169,3 +338,62 @@ class TrainingACopy(Client, RepoTest):
         self.assertIsNone(self.screen.state()["mistake"])
         self.assertIn("No fix is waiting", self.post("/approve")["error"])
         self.assertEqual({p: p.read_bytes() for p in config.SKILLS_DIR.glob("*.md")}, self.before)
+
+    def test_a_repair_never_overwrites_what_was_learned_after_its_tests(self):
+        self.post("/study")
+        self.post("/call", phone="050-000-0008")
+        for line in ("Why did my bill go up?", "6318", "Can you cancel it?"):
+            self.post("/say", text=line)
+        self.post("/hangup")
+        self.assertEqual(self.post("/review", chosen=["waive_late_fee"], reason="late_fee")["problems"],
+                         ["missing waive_late_fee"])
+        self.post("/fix")
+        self.post("/answer", choice="own", text="Only once every 12 months, and only after five years.")
+        rules = self.copy / "skills" / "late-fees.md"
+        self.assertIn("only after five years. [trainer", rules.read_text("utf-8"))
+        self.assertIn("have changed since this repair was tested", self.post("/approve")["error"])
+        self.assertIn("only after five years. [trainer", rules.read_text("utf-8"))
+        self.assertIsNone(self.screen.state()["waiting"])
+        self.assertIsNotNone(self.screen.state()["mistake"])        # so that it can be repaired again
+
+    def test_a_yes_settles_only_the_mistake_it_is_about(self):
+        self.bad_call()
+        self.post("/fix")
+        self.assertIn("still waiting", self.post("/fix")["error"])
+        self.post("/call", phone="050-000-0001")      # another mistake, while the first repair waits
+        for line in ("What is this extra charge?", "3815", "Bye."):
+            self.post("/say", text=line)
+        self.post("/hangup")
+        self.post("/review", chosen=["waive_late_fee"], reason="late_fee")
+        ledger = gate.Ledger(gate.Policy(), "stand-in")
+        ledger.record("data-usage", True, call="C1")
+        ledger.save()
+        self.post("/approve")
+        self.assertEqual(self.screen.state()["mistake"]["problems"], ["missing waive_late_fee"])
+        self.assertEqual(gate.Ledger(gate.Policy(), "stand-in").data["data-usage"]["streak"], 0)      # new rules
+
+    def test_a_page_that_opens_after_a_repair_shows_how_it_went(self):
+        self.bad_call()
+        del self.screen.publish
+        self.screen.publish("fix", step="thinking", attempt=1)      # from before: a repair of another mistake
+        told, publish = [], self.screen.publish
+
+        def seen_too(kind, **data):
+            publish(kind, **data)
+            told.append(dict(data, kind=kind))
+        self.screen.publish = seen_too
+        self.screen.forget("repair")
+        for path in ("/fix", "/approve"):
+            told.clear()
+            self.request("POST", path, {})
+            self.wait_for(lambda: told and told[-1]["kind"] == "done")
+        steps = [e.get("step", e["kind"]) for e in self.open_page()[0] if e["kind"] in ("mistake", "fix")]
+        self.assertEqual((steps[:2], steps[-2:]), (["mistake", "thinking"], ["published", "approved"]))
+        self.request("POST", "/call", {"phone": "050-000-0003"})    # the next call: that story is over
+        self.assertEqual({e["kind"] for e in self.open_page()[0]}, {"trace"})
+
+    def test_a_repair_that_breaks_off_says_so(self):
+        self.bad_call()
+        with mock.patch.object(fix, "repair", side_effect=models.ModelError("too busy")):
+            self.assertEqual(self.post("/fix")["error"], "too busy")
+        self.assertEqual([e["step"] for e in self.seen if e["kind"] == "fix"], ["stopped"])

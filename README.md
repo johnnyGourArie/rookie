@@ -83,7 +83,7 @@ To measure another model: `python3 -m rookie learn`, then `python3 -m rookie dri
   <img src="docs/pictures/how-it-works.webp" width="100%" alt="It learns once: from the handbook and 60 recorded calls it copies harmless habits, refuses dangerous ones, and asks if something costs money or breaks a rule. What it knows is eight skills, short files in which every rule names its source. It answers every call: the loop asks the model and runs its tools, a permission check decides, and the account is changed and logged. It repairs after a mistake: the wrong call becomes a test, the model changes a rule, the tests run, and its trainer says yes or no. A yes goes back into the skills.">
 </picture>
 
-- **No agent framework.** The loop is [`rookie/loop.py`](rookie/loop.py), 280 lines: ask the model, run its tool, repeat, and give up safely.
+- **No agent framework.** The loop is [`rookie/loop.py`](rookie/loop.py), 282 lines: ask the model, run its tool, repeat, and give up safely.
 - **Skills are short files, opened when needed.** Every rule names its source: a handbook line, the calls, the trainer or a repaired mistake. If Rookie talks about an account before it has read one, or offers something it has no rules for, the caller does not hear it, and Rookie has to answer again.
 - **Permissions are plain code, not prompting.** An ID counts only if the caller said it, and an action only after its rules were read. Each skill is at *watch*, *suggest*, *ask first* or *alone*. *Alone* takes 35 clean test calls in a row, and one serious mistake takes a level away.
 - **Calls are graded by what happened to the account**, so a friendly answer with a wrong refund is a mistake.
@@ -137,7 +137,7 @@ Run `pip install openai`, put `ROOKIE_PROVIDER=openai` and `OPENAI_API_KEY` in a
 <summary><b>Its voice, and your microphone</b></summary>
 <br>
 
-You can talk to Rookie or type. Press M to start and stop the microphone, and R to make it call you again.
+You can talk to Rookie or type. Alt+M starts and stops the microphone. You can reload the page at any time: a call, a study or a repair goes on where it was.
 
 - **Out of the box** the page uses your browser's own voice and ears. Chrome, Edge and Safari have them, and may send what you say to their maker to write it down. Hebrew needs a Hebrew voice on your computer; a Mac has one.
 - **For a natural voice, free and without a key,** run `python3 -m rookie voice`. It gets [Kokoro](https://github.com/hexgrad/kokoro), an open model that speaks English on your own computer (350 MB, once). The tour was recorded with a larger one, which needs longer to speak a sentence than the sentence lasts. That is too slow for a call.

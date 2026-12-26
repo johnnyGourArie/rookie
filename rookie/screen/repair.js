@@ -89,7 +89,7 @@ function mark(id, cls, words, group) {
 
 /* ---------- step by step ---------- */
 
-export function onFix(e) {
+export function onFix(e, now = app.link.now()) {
   if (e.step === "thinking") started(e.attempt);
   if (e.step === "proposal") {
     part("result").textContent = "Testing";
@@ -112,7 +112,8 @@ export function onFix(e) {
     part("tests").append(el("p", "key small", ...[["ok", "right"], ["fixed", "repaired by this change"], ["no", "broken by it"],
       ["same", "wrong before too"]].filter(([cls]) => part("tests").querySelector(".group ." + cls)).map(([cls, words]) => el("span", "", el("i", cls), words))));
   }
-  if (e.step === "rejected") finish("no", "Thrown out", ...why(e.why));
+  if (e.step === "rejected") { finish("no", "Thrown out", ...why(e.why)); showWaiting(null, "no"); }
+  if (e.step === "stopped" && attempt?.hasAttribute("aria-busy")) finish("no", "Stopped", "It did not get to the end, so nothing was changed.");
   if (e.step === "failed") verdict("no", `No safe repair after ${plural(e.attempts, "attempt")}. Nothing was changed.`);
   if (e.step === "published") {
     finish("yes", "Passed the tests", "Proved, and now it is up to its trainer.");
@@ -123,7 +124,7 @@ export function onFix(e) {
     $("on-github").lastChild.textContent = e.total ? `Waiting for the tests on GitHub: ${e.done} of ${e.total} done` : "Waiting for GitHub to start the tests";
   }
   if (e.step === "approved") {
-    approvedAt = app.link.now();
+    approvedAt = now;
     if ($("on-github")) $("on-github").lastChild.textContent = "The tests on GitHub passed";
     if (attempt) finish("yes", "Approved", "");
     verdict("yes", `Approved, ${duration(e.waited)} after the mistake.`);
@@ -164,8 +165,9 @@ function why(text) {
 }
 
 // A serious mistake lowers a skill's level. After the repair, only the trainer can raise it again.
+const LOW = ["watch", "suggest"];
 function offerTrust(skill, level) {
-  if (!["watch", "suggest"].includes(level)) return;
+  if (!LOW.includes(level) || !LOW.includes(app.state.levels[skill])) return;
   const yes = button("Let it ask me first again", "yellow", () =>
     app.link.post("/level", {skill, level: "ask_first"}).then(() => { $("again").hidden = true; app.refresh(); }));
   $("again").replaceChildren(el("span", "", `That mistake cost it a permission: “${skillName(skill)}” is at “${level}”, so it may not act on it.`), yes);

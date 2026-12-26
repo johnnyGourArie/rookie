@@ -97,7 +97,7 @@ class Call:
         self.skills = skill_files.load_all(skills_dir)
         tools = [open_skill_tool(list(self.skills))] + TOOLS
         self.chat = model.chat(system_prompt(self.skills), tools)
-        self.over = False
+        self.over = self.gone = False   # gone: the caller hung up while Rookie was at work
         self.language = "en"
         self.heard = ""                 # everything the caller said
         self.read: set = set()          # the skills whose rules the model has seen on this call
@@ -122,6 +122,8 @@ class Call:
         retried, held_back = False, set()
         started = self._seconds()
         for _ in range(self.settings.max_steps):
+            if self.gone:
+                return " ".join(said)
             if self._seconds() - started > self.settings.max_seconds:
                 return self._give_up("time limit", said)
             if self.trace.cost > self.settings.max_cost:

@@ -45,8 +45,14 @@ export function load(url) {
       .then((blob) => ({blob, src: URL.createObjectURL(blob)}));
     file.catch(() => loaded.delete(url));
     loaded.set(url, file);
+    if (!app.touring && loaded.size > 30) forget(loaded.keys().next().value);
   }
   return loaded.get(url);
+}
+// On a live call every line is new and is heard once. The recorded day plays its lines again.
+function forget(url) {
+  loaded.get(url).then(({src}) => URL.revokeObjectURL(src), () => {});
+  loaded.delete(url);
 }
 
 // How loud a sound is, as 15 digits for every second. Rookie's mouth moves with it.

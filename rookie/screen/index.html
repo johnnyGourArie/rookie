@@ -130,7 +130,7 @@
               <div id="ideas"></div>
               <form class="row" id="type">
                 <button type="button" class="round mic" id="mic" aria-label="Speak"></button>
-                <input id="words" dir="auto" aria-label="What the caller says" placeholder="Speak as the caller" autocomplete="off" enterkeyhint="send">
+                <input id="words" maxlength="2000" dir="auto" aria-label="What the caller says" placeholder="Speak as the caller" autocomplete="off" enterkeyhint="send">
                 <button class="round blue" aria-label="Send"></button>
               </form>
             </div>
@@ -148,7 +148,7 @@
                   <label>The call was about <select id="reason"></select></label>
                   <label class="tick"><input type="checkbox" id="handover"> It needed a person</label>
                 </div>
-                <label class="wide">Tell Rookie why<textarea id="note" rows="2" dir="auto" placeholder="In your own words" enterkeyhint="done"></textarea></label>
+                <label class="wide">Tell Rookie why<textarea id="note" maxlength="2000" rows="2" dir="auto" placeholder="In your own words" enterkeyhint="done"></textarea></label>
                 <div class="row"><button class="yellow">Turn it into a test</button><button type="button" id="never-mind">Never mind</button></div>
               </form>
             </div>
@@ -199,7 +199,7 @@
             <div class="row">
               <button type="button" class="green" id="approve">Approve</button>
               <button id="reject">Say no</button>
-              <textarea id="why-not" rows="1" dir="auto" aria-label="What is wrong with it" placeholder="If no: what is wrong with it?" enterkeyhint="done"></textarea>
+              <textarea id="why-not" maxlength="2000" rows="1" dir="auto" aria-label="What is wrong with it" placeholder="If no: what is wrong with it?" enterkeyhint="done"></textarea>
             </div>
           </form>
         </div>
@@ -244,7 +244,7 @@
     </div>
     <form class="row" id="q-form">
       <button type="button" class="round mic" id="q-mic" aria-label="Speak"></button>
-      <input id="q-words" dir="auto" aria-label="Your own rule" placeholder="Or give your own rule" autocomplete="off" enterkeyhint="send">
+      <input id="q-words" maxlength="2000" dir="auto" aria-label="Your own rule" placeholder="Or give your own rule" autocomplete="off" enterkeyhint="send">
       <button class="round blue" aria-label="Send"></button>
     </form>
   </div>

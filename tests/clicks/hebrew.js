@@ -21,7 +21,7 @@ require('./open')(async ({ page, tab, press, job, bubbles, shot }) => {
   const letGo = () => page.evaluate(() => document.activeElement?.blur());
   const key = (key) => page.evaluate((key) => {   // held for a moment, so it repeats
     for (const repeat of [false, true, true]) {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key, code: 'KeyM', repeat }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key, code: 'KeyM', altKey: true, repeat }));
     }
   }, key);
   const speak = async (key_) => {
@@ -41,7 +41,7 @@ require('./open')(async ({ page, tab, press, job, bubbles, shot }) => {
   await page.click('#not-now');
 
   await letGo();
-  await page.keyboard.press('r');
+  await page.keyboard.press('Alt+r');
   await page.waitForSelector('#ringing', { state: 'visible' });
   await press('#pick-up', '/ring');
   await heardIt();

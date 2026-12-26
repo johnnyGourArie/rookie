@@ -84,7 +84,7 @@ class Trace:
             event = {"t": round(self.elapsed, 2), "kind": kind, **data}
             self.events.append(event)
             if self.path:
-                with self.path.open("a", encoding="utf-8") as f:
+                with self.path.open("a", encoding="utf-8", errors="replace") as f:
                     f.write(json.dumps(event, ensure_ascii=False) + "\n")
         for listener in self.listeners:
             listener(event)

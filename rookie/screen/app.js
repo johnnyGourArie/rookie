@@ -78,7 +78,17 @@ async function runRepair() {
   app.repairing = false;
   await app.refresh();
 }
-app.hangUp = () => { hush(); return app.link.post("/hangup"); };
+app.hangUp = async () => {
+  hush();
+  calls.leave(true);
+  if ((await app.link.post("/hangup")).error) calls.leave(false);
+};
+// The trainer is done with the last call. Otherwise a page that is opened later would ask about it again.
+function reviewed() {
+  if (!app.touring) app.link.post("/reviewed");
+  feel(null);
+}
+app.newCall = () => { calls.choose(); reviewed(); };
 // Something was said into the microphone, and is being written down and answered.
 app.hearing = (on) => {
   if (!$("interview").hidden) { learn.between(on); return; }
@@ -98,8 +108,8 @@ $("type").onsubmit = (e) => {
   e.preventDefault();
   if (calls.say($("words").value)) $("words").value = "";
 };
-$("mic").onclick = () => toggleMic($("mic"), false, calls.chosenLanguage());
-$("right").onclick = () => { $("review").hidden = true; feel(null); };
+$("mic").onclick = () => { if (sound.recorder || calls.maySpeak()) toggleMic($("mic"), false, calls.chosenLanguage()); };
+$("right").onclick = () => { $("review").hidden = true; reviewed(); };
 $("wrong").onclick = calls.openMistakeForm;
 $("never-mind").onclick = () => { $("mistake-form").hidden = true; $("review-ask").hidden = false; };
 // Enter sends what the trainer wrote. For a new line there is Shift and Enter.
@@ -161,14 +171,15 @@ $("theme").onclick = () => {
   remember("theme", theme);
   showTheme();
 };
-// Escape closes what lies over the page. R makes Rookie call, M starts and stops the microphone.
+// Escape closes what lies over the page. Alt and M start and stop the microphone, Alt and R make Rookie call with its questions.
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") document.querySelector(".overlay:not([hidden]) :is(#not-now, #q-close, #knowledge-close, #lacks-close)")?.click();
-  if (app.touring || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.("input, select, textarea")) return;
-  // On a Hebrew keyboard the M key types another letter, so look at the key itself too.
+  if (app.touring || e.repeat || !e.altKey || e.ctrlKey || e.metaKey) return;
+  // With Alt, or on a Hebrew keyboard, these keys type something else, so look at the key itself too.
   const pressed = (letter) => e.code === "Key" + letter || e.key.toUpperCase() === letter;
-  if (pressed("R")) ring();
-  if (pressed("M")) $($("interview").hidden ? "mic" : "q-mic").click();
+  const mic = $($("interview").hidden ? "mic" : "q-mic"), open = S().chosen?.length > S().answers?.length;
+  if (pressed("M") && there(mic)) { e.preventDefault(); mic.click(); }
+  if (pressed("R") && open && $("interview").hidden && !calls.onTheLine()) { e.preventDefault(); ring(); }
 });
 
 // The button that someone pressed is often gone a moment later. Then the keyboard goes on at the next step.
@@ -184,9 +195,11 @@ function carryOn() {
 
 /* ---------- what the server says ---------- */
 
+const when = ({at}) => (at ? 1000 * at : app.link.now());      // a page that was opened later still knows how long ago it was
+
 const HANDLE = {
-  trace({event}) {
-    calls.onTrace(event);
+  trace({event, language, at}) {
+    calls.onTrace(event, when({at}), language);
     if (event.kind === "call_start") { app.callAgain = false; hush(); sign("connect"); feel("listen"); }
     if (event.kind === "caller") { feel("think"); app.speak?.(event.text, "caller"); }
     if (event.kind === "rookie") {
@@ -194,7 +207,7 @@ const HANDLE = {
       app.speak?.(event.text, "rookie");
     }
     if (event.kind === "tool") feel("think");
-    if (event.kind === "call_end") { app.called = true; sign("hangup"); feel("worry"); }
+    if (event.kind === "call_end") { app.called = true; sign(event.handed_over ? "connect" : "hangup"); feel(calls.toReview() ? "worry" : null); }
   },
   english: ({line, text}) => calls.subtitle(line, text),
   async sound({url, text}) {
@@ -205,7 +218,7 @@ const HANDLE = {
   problem: ({text}) => toast(text),
   approval({id, text, skill}) { approvalId = id; calls.askTrainer(text, skill); sign("ask"); feel("ask"); },
   approval_done() { calls.trainerAnswered(); feel("think"); },
-  studying() { learn.showFindings([], null, [], false); learn.reading(true, `Reading the handbook and ${S().calls.length} calls.`); feel(null); },
+  studying(e) { learn.showFindings([], null, [], false); learn.reading(true, `Reading the handbook and ${S().calls.length} calls.`, when(e)); feel(null); },
   looking_again({text}) { learn.reading(true, text + "."); },
   async findings({findings, score, chosen}) {
     learn.reading(false);
@@ -228,12 +241,17 @@ const HANDLE = {
     close("interview");
     app.refresh();
   },
+  mistake: ({mistake}) => repair.showMistake(mistake),
   fix(e) {
-    repair.onFix(e);
+    repair.onFix(e, when(e));
+    if (e.step === "thinking") app.repairing = true;
     if (e.step === "approved") app.approved = app.callAgain = true;
     if (e.step === "failed") app.failed = true;
     feel({thinking: "think", proposal: "read", rejected: "sad", published: "ask", approved: "proud", turned_down: "sad", failed: "sad"}[e.step] || mood);
   },
+  done: ({path, answer}) => app.link.jobEnded(path, answer),
+  // Rookie has finished something short. Only a page that was opened in the middle of it has to be told.
+  free() { if (S().busy) app.refresh().then(() => calls.hold(false)); },
 };
 
 // Without a model there is one thing to do first. A recorded day needs none, so that is the first way on.
@@ -251,8 +269,15 @@ function showLacks() {
 }
 
 app.refresh = async () => {
-  const first = !S().model;
-  app.state = await app.link.state();
+  const first = !S().model, news = await app.link.state();
+  if (news.error && !first) toast(news.error);
+  if (news.error && first) {                         // there is nothing to show yet, so Rookie says what is wrong
+    $("status").textContent = "Something is wrong";
+    $("hint").textContent = news.error;
+    Object.assign($("next"), {hidden: false, textContent: "Try again", onclick: () => location.reload()});
+  }
+  if (news.error) return;
+  app.state = news;
   const {private: mine, busy, findings, answers, waiting, mistake} = S();
   if (first) {
     calls.showCustomers();
@@ -265,6 +290,7 @@ app.refresh = async () => {
     if (S().lacks) showLacks();
   }
   if (!busy) {
+    app.repairing = false;
     if (!first && learn.isReading()) {               // the study failed
       learn.reading(false);
       learn.showFindings(findings, S().score, S().chosen, false);
@@ -306,6 +332,22 @@ if (document.documentElement.dataset.mode === "tour") {
   const {openTour} = await import("./tour.js");
   app.link = await openTour();
 } else app.link = new Live();
-app.link.listen((event) => HANDLE[event.kind]?.(event));
+// Something may be going on already: a call, a study, a repair. Then it goes on here, without the sounds of before.
+function catchUp(missed) {
+  sound.skipping = true;
+  for (const event of missed) handle(event);
+  sound.skipping = false;
+  app.repairing &&= S().busy;
+  if (calls.onTheLine() || calls.toReview()) app.show("call");
+  else if (learn.isReading()) app.show("study");
+  else if (app.repairing) app.show("repair");
+  calls.hold(calls.onTheLine() && S().busy);
+  feel(calls.onTheLine() && mood !== "talk" ? mood : null);
+}
+const handle = (event) => HANDLE[event.kind]?.(event), missed = [];
+let hear = (event) => missed.push(event);
+await app.link.listen((event) => hear(event));
 await app.refresh();
+hear = handle;
+if (missed.length && S().model) catchUp(missed);
 app.ready?.();

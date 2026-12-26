@@ -116,6 +116,8 @@ def from_call(events: list, chosen: list, reason: str | None, handover: bool, no
     end = next(e for e in reversed(events) if e["kind"] == "call_end")
     record = next(c for c in customers() if c["phone"] == start["phone"])
     said = [e["text"] for e in events if e["kind"] == "caller"]
+    if not said:
+        raise FixError("Nobody said anything on that call, so there is nothing to learn from it.")
     bill = record["bills"][-1]["id"]
     expected = [[name, bill] if name in ON_A_BILL else [name] for name in chosen]
     later = [line for line in said[1:] if not line.strip().isdigit()
@@ -373,6 +375,7 @@ class Repair:
     removed: list = field(default_factory=list)
     added: list = field(default_factory=list)
     check: Verification | None = None
+    before: str = ""            # the skill's file without the change, as it was when the tests ran
     work: Path | None = None
     attempts: int = 0
     seconds: float = 0.0
@@ -418,6 +421,7 @@ def repair(case: Case, settings, model, callers, root: Path = ROOT, attempts: in
         if any(all(tried[part] == this[part] for part in ("skill", "removed", "added")) for tried in case.tried):
             no("guard", "exactly this change was tried before")       # a small model likes to repeat itself
             continue
+        result.before = (current / f"{this['skill']}.md").read_text(encoding="utf-8")
         progress("proposal", attempt=attempt, skill=this["skill"], why=result.proposal.get("heard") or this["because"],
                  removed=[r.line() for r in result.removed], added=[r.line() for r in result.added])
         result.check = verify(case, current, changed, _Bench(settings, model, callers, answers, progress),
@@ -444,7 +448,23 @@ def test_file(result: Repair) -> str:
 def apply_here(result: Repair, root: Path) -> None:
     """For a trainer with no git: keep the change and the new test in that folder."""
     skill, rid = result.proposal["skill"], result.case.scenario.id
-    shutil.copy(result.work / "skills" / f"{skill}.md", root / "skills" / f"{skill}.md")
+    file = root / "skills" / f"{skill}.md"
+    if file.read_text(encoding="utf-8") != result.before:       # or what it learned since then would be lost
+        raise FixError(f"The rules for {skill.replace('-', ' ')} have changed since this repair was tested, so the "
+                       "tests no longer speak for it. Nothing was changed. Let Rookie repair it again.")
+    shutil.copy(result.work / "skills" / f"{skill}.md", file)
     tests = root / "tests" / "regressions"
     tests.mkdir(parents=True, exist_ok=True)
     (tests / f"{rid}.json").write_text(test_file(result), encoding="utf-8")
+    settle(skill, result.case.failed_at)
+
+
+def settle(skill: str, failed_at: float) -> None:
+    """The change is in. That mistake is dealt with, and the skill's clean calls were made with other rules."""
+    mistake = state_dir() / "mistake.json"
+    if (read_json(mistake, dict) or {}).get("failed_at") == failed_at:      # a newer one still waits for its repair
+        mistake.unlink()
+    ledger = Ledger(Policy())
+    if skill in ledger.data:
+        ledger.start_over(skill)
+        ledger.save()

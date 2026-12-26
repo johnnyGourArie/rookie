@@ -5,15 +5,23 @@ import {app, open, toast} from "./core.js";
 function tell({error}) {
   if (error && app.state.lacks) open("lacks"); else if (error) toast(error);
 }
+const GONE = {error: "Rookie's program does not answer. Is it still running in the terminal?"};
 
 export class Live {
   jobs = {};                                         // the long jobs, and what to do when they end
+  sent = {};                                         // what is on its way
 
   now() { return Date.now(); }
 
-  async state() { return (await fetch("state")).json(); }
+  async state() { try { return await (await fetch("state")).json(); } catch { return GONE; } }
 
-  async post(path, body, type) {
+  // A second click on the same button waits for the first one.
+  post(path, body, type) {
+    const what = path + (type ? "" : JSON.stringify(body || {}));
+    return this.sent[what] ||= this.send(path, body, type).finally(() => { delete this.sent[what]; });
+  }
+
+  async send(path, body, type) {
     const ended = new Promise((resolve) => { this.jobs[path] = resolve; });
     let answer;
     try {
@@ -21,9 +29,7 @@ export class Live {
                                           body: type ? body : JSON.stringify(body || {})});
       answer = await response.json();
       if (answer.started) return await ended;
-    } catch {
-      answer = {error: "Rookie's program does not answer. Is it still running in the terminal?"};
-    }
+    } catch { answer = GONE; }
     delete this.jobs[path];
     tell(answer);
     return answer;
@@ -36,13 +42,17 @@ export class Live {
     next(answer);
   }
 
+  // First come the events of what is still going on, then "connected". A lost connection comes back by itself.
   listen(heard) {
-    const events = new EventSource("events");
-    let connected = false;
-    events.onopen = () => { if (connected) app.refresh(); connected = true; };      // the laptop slept
-    events.onmessage = (message) => {
-      const event = JSON.parse(message.data);
-      if (event.kind === "done") this.jobEnded(event.path, event.answer); else heard(event);
-    };
+    return new Promise((ready) => {
+      let run = null;
+      new EventSource("events").onmessage = (message) => {
+        const event = JSON.parse(message.data);
+        if (event.kind !== "connected") heard(event);
+        else if (run && run !== event.run) location.reload();      // the program was started again
+        else { if (run) app.refresh(); run = event.run; ready(); }      // or the laptop slept
+      };
+      setTimeout(ready, 3000);
+    });
   }
 }

@@ -219,6 +219,18 @@ class OneCall(unittest.TestCase):
         self.assertEqual(call.hear("It's 0000."), "A colleague will help you.")
         self.assertEqual((account.handed_over, call.over, call.hear("Hello?")), (True, True, ""))
 
+    def test_when_the_caller_has_gone_rookie_does_nothing_more(self):
+        model = Script(use(("verify_identity", {"id_last4": "3815"})), use(("open_skill", {"name": "late-fees"})))
+        call, account = call_with(model)
+        step = model.step
+
+        def meanwhile():
+            call.gone = True
+            return step()
+        model.step = meanwhile
+        self.assertEqual(call.hear("It's 3815. Why is my bill higher?"), "")
+        self.assertEqual((len(model.replies), account.verified, account.handed_over), (1, True, False))
+
     def test_the_time_a_trainer_takes_is_not_rookies(self):
         now, wait = [0.0], []
 

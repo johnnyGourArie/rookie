@@ -16,8 +16,7 @@ from pathlib import Path
 
 from . import guard, words
 from .config import COMMAND, ROOT, read_json, state_dir, write_json
-from .fix import Case, FixError, Repair, not_this, test_file
-from .gate import Ledger, Policy
+from .fix import Case, FixError, Repair, not_this, settle, test_file
 
 AUTHOR = "Rookie <rookie@localhost>"
 SAID_NO = {"tests": "The tests said no", "trainer": "The trainer said no", "guard": "Refused before testing"}
@@ -225,13 +224,7 @@ def approve(rid: str | None = None, root: Path = ROOT,
     _git(root, "branch", "-q", "-D", record["branch"])
     record["approved_at"] = approved_at
     _save(record)
-    mistake = state_dir() / "mistake.json"
-    if (read_json(mistake, dict) or {}).get("failed_at") == record["failed_at"]:
-        mistake.unlink()
-    ledger = Ledger(Policy())
-    if record["skill"] in ledger.data:          # the rules changed, so the clean run starts over
-        ledger.start_over(record["skill"])
-        ledger.save()
+    settle(record["skill"], record["failed_at"])
     return record
 
 

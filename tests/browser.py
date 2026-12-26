@@ -17,12 +17,13 @@ import shutil
 import struct
 import subprocess
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from rookie import config, gate, models, pulls, skills, voice
-from rookie.loop import GREETING
+from rookie import config, fix, gate, models, pulls, shadow, skills, voice
+from rookie.loop import GREETING, Call
 from rookie.screen import pages, server
 from rookie.standin import StandInModel
 
@@ -100,6 +101,67 @@ class Typed(Story, RepoTest):
 
     def test_the_same_on_a_phone(self):
         self.story("390x664")            # what Safari leaves free of an iPhone's screen
+
+
+class Reload(Story, RepoTest):
+    def test_the_page_can_be_opened_again_at_any_moment(self):
+        self.allow_everything()
+        asked, state = [], server.Screen.state
+
+        def and_count(screen):
+            asked.append(True)
+            return state(screen)
+
+        def until_it_is_back(work, enough=lambda: False):
+            """Holds something up once. The page asks for the state when it is back, and the story when it looked."""
+            held = []
+
+            def wait_first(*args, **kwargs):
+                if not held:
+                    held.append(len(asked))
+                    limit = time.monotonic() + 20
+                    while len(asked) < held[0] + 2 and time.monotonic() < limit and not enough():
+                        time.sleep(0.02)
+                return work(*args, **kwargs)
+            return wait_first
+
+        class Slow(Call):
+            """On the line, Rookie's first answer takes until the page is back, or until the caller has gone."""
+            def __init__(self, *args):
+                super().__init__(*args)
+                self.chat.step = until_it_is_back(self.chat.step, lambda: self.gone)
+
+        copy = self.folder()
+        skills.copy_folder(config.DAY_ONE_DIR, copy / "skills")
+        with mock.patch.multiple(server, Call=Slow), \
+                mock.patch.object(server.Screen, "state", and_count), \
+                mock.patch.object(shadow, "learn", until_it_is_back(shadow.learn)), \
+                mock.patch.object(fix, "verify", until_it_is_back(fix.verify)), \
+                mock.patch.multiple(voice, ears=list, voices=lambda text="": []):
+            seen = self.click("reload.js", server.make_server("standin", None, 0, copy), "1280x860")
+        self.assertEqual(seen["errors"], [])
+        self.assertEqual(seen["study"][:2], ["study", True])
+        self.assertRegex(seen["study"][2], r"^Reading the handbook and 60 calls\. 0:\d\d$")
+        self.assertEqual(seen["thinking"], ["call", 1, True])
+        self.assertTrue(seen["same"])
+        self.assertEqual([b["who"] for b in seen["bubbles"]], ["rookie", "caller", "rookie"])
+        self.assertEqual(seen["bubbles"][0]["english"], GREETING["en"])
+        self.assertEqual(seen["language"], "he")
+        self.assertIn("5561", seen["ideas"])
+        self.assertEqual(seen["question"], ["May I turn on the usage alert?"] * 2 + [False])
+        self.assertEqual(seen["review"][:3], ["call", True, False])
+        self.assertIn("How did I do?", seen["review"][3])
+        self.assertEqual(seen["repair"][:3], ["repair", 1, False])
+        self.assertIn("I'm changing my rules", seen["repair"][3])
+        self.assertEqual(seen["judged"], [True, 0])
+        self.assertEqual(seen["leaving"], [True, False])
+        self.assertEqual([b["who"] for b in seen["left"]], ["rookie", "caller"])
+        result, squares = seen["tested"]
+        self.assertEqual((result, squares > 20), ("Passed the tests", True))
+        self.assertEqual(seen["waits"], [result, squares])
+        self.assertEqual(seen["approved"][:2], ["Approved", squares])
+        self.assertRegex(seen["approved"][2], r"^Approved, .*seconds? after the mistake\.$")
+        self.assertIn("Now call me again", seen["approved"][3])
 
 
 class PullRequest(Story, GitHubTest):
