@@ -11,9 +11,9 @@ const lastAttempt = (part) => `#attempts > :last-child ${part}`;
 // `starts` is the moment in the recording: ["/call", 1] is the second call. `seconds` is how long the chapter takes,
 // measured. A smaller `tempo` makes the waits in it shorter still.
 export const CHAPTERS = [
-  {title: "It reads", view: "study", starts: ["/study", 0], seconds: 43, async play() {
+  {title: "It reads", view: "study", starts: ["/study", 0], seconds: 42, async play() {
     await say("Hi, I'm Rookie. This is my first day as a phone agent, at a phone company that doesn't exist.");
-    await say("This is my handbook. It has 13 rules.", "#handbook");
+    await say("This is my handbook.", "#handbook");
     await say("And these are 60 recorded calls. They show how people really do the job.", ".stay");
     offer("Study the calls", app.study);
     await press("#next");

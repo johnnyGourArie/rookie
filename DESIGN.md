@@ -37,7 +37,9 @@ There is no tool for looking up an account. It arrives with the right ID, like t
 
 Two more checks came from watching a real model. ID digits are only checked if the caller said them on this call, because a model may make them up. And an action is refused until its skill has been read on this call, because a model may act on what it thinks a phone company does.
 
-A skill moves up after clean test calls in a row. *Alone* takes 35: with 35 of 35, the exact 95% confidence interval starts at 89.997%, so "about 90% reliable on calls like these". Test calls are narrower than real customers, so read that number with care. Trust is stored with the model that earned it, and a new model starts again.
+When a colleague takes over, the call ends for Rookie. It says who takes over and leaves the line. A small model otherwise goes on talking: in one test call it said it was "already connected with the specialist".
+
+A skill moves up after test calls without a mistake, and each counts once: the same call again proves nothing new. *Alone* takes 35: with 35 of 35, the exact 95% confidence interval starts at 89.997%, so "about 90% reliable on calls like these". Test calls are narrower than real customers, so read that number with care. Trust is stored with the model that earned it, and a new model starts again. After a new study nothing stays at *alone* by itself either, because no test has seen the new rules. And when the trainer takes a level away, the count starts from zero, or one good call would bring it back.
 
 ## Repair
 
@@ -48,7 +50,7 @@ A skill moves up after clean test calls in a row. *Alone* takes 35: with 35 of 3
 5. What survives goes on a branch, and a person says yes or no. A yes merges only if the guard accepts that exact commit and the tests on GitHub have passed.
 6. After a no, the lines the trainer means go, the rest stays as it was, and all of it is proved again. Every change that was tried is kept with the reason it fell, so none is tested twice.
 
-The test calls expect what the trainer decided. Someone who says "follow the handbook" and later corrects a call the other way would block every repair, so what they say last counts, for the test calls too, and Rookie says that it noticed.
+The test calls expect what the trainer decided. Someone who says "follow the handbook" and later corrects a call the other way would block every repair, so what they say last counts, for the test calls too, and Rookie says that it noticed. A rule in the trainer's own words is more than the made-up calls can know. They would mark Rookie wrong for doing what it was told, and the repair would take the rule out again. So those calls are left out, and Rookie says that too.
 
 The guard stops a fix from touching tests, grading or permissions. It runs in CI and again before Rookie merges. Someone who merges on the website can still skip it, so protect `main` and require the test to pass.
 
@@ -89,6 +91,8 @@ What stays however good the model gets: the identity lock, the permission check,
 - Grading looks at account changes and the logged reason. A rude or wrong sentence passes.
 - Tests only see what the test callers do. In the first real repair, a change broke none of them and still held a rule nobody had given. The person who reads it has to catch that.
 - The tests take the trainer's answers as the truth. The third bar of the chart shows whether Rookie applies what it was told, not whether the trainer was right. Correcting a call can take back "follow the handbook", but not "do what the representatives do": that takes a new start.
+- A rule in the trainer's own words has no test calls of its own. The only ones that check it are calls the trainer has marked as wrong.
+- GitHub replays the answers that the repairing computer saved. That shows they lead to the right result under the changed rules, not that a model really gave them. It is enough for Rookie's own repairs. For a change from a stranger you would run the calls again.
 - Studying again, or `reset`, throws away the saved answers of past mistakes, because they were given with other skills. CI has nothing to replay until the next repair saves new ones.
 
 ## From here to a real phone line
@@ -99,7 +103,7 @@ None of this is built. It is what would change at a real company, and in which o
 |---|---|
 | A made-up account system, in memory | Its billing and customer systems, behind the same few tools. The identity lock and the permission check stay in front |
 | 60 written calls | Its recordings as text, with names and numbers taken out first. They don't fit into one read, so they go in batches, and the findings are merged |
-| A handbook of 13 rules | A longer and older one that contradicts itself. That means more questions, so the ones about money and safety come first |
+| A handbook of 14 rules | A longer and older one that contradicts itself. That means more questions, so the ones about money and safety come first |
 | One trainer | For each topic the person who may decide it. Rookie asks that person and waits for the answer |
 | A browser and a microphone | A phone line, with noise, silence and people who talk over each other. The loop stays, what listens and speaks around it is exchanged |
 | 44 made-up test calls | Its own calls, graded the same way, by what happened to the account. Every complaint becomes a test |

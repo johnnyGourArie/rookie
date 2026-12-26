@@ -85,7 +85,7 @@ To measure another model: `python3 -m rookie learn`, then `python3 -m rookie dri
 
 - **No agent framework.** The loop is [`rookie/loop.py`](rookie/loop.py), 282 lines: ask the model, run its tool, repeat, and give up safely.
 - **Skills are short files, opened when needed.** Every rule names its source: a handbook line, the calls, the trainer or a repaired mistake. If Rookie talks about an account before it has read one, or offers something it has no rules for, the caller does not hear it, and Rookie has to answer again.
-- **Permissions are plain code, not prompting.** An ID counts only if the caller said it, and an action only after its rules were read. Each skill is at *watch*, *suggest*, *ask first* or *alone*. *Alone* takes 35 clean test calls in a row, and one serious mistake takes a level away.
+- **Permissions are plain code, not prompting.** An ID counts only if the caller said it, and an action only after its rules were read. Each skill is at *watch*, *suggest*, *ask first* or *alone*. *Alone* takes 35 different test calls in a row without a mistake, and one serious mistake takes a level away.
 - **Calls are graded by what happened to the account**, so a friendly answer with a wrong refund is a mistake.
 - **Rookie can't mark its own exam.** A repair may change the rules of one skill, add a test and save the model's answers, and nothing else. [`rookie/guard.py`](rookie/guard.py) refuses any other change, and GitHub runs the guard from the main branch, where a repair can't reach it.
 
@@ -172,7 +172,7 @@ Add `--provider standin` to `train`, `screen`, `chat`, `learn`, `drill`, `exam` 
 | `swap openai` | every test again on another model, side by side |
 | `reset` | forget everything learned |
 
-`fix --pr` puts the wrong call, the change and the test scores before and after into a pull request. `approve` waits for the tests on GitHub and merges it. `reject --why "..."` closes it, and on the next `fix` Rookie takes out the lines you mean and proves the rest again. This needs the [GitHub CLI](https://cli.github.com).
+`fix --pr` puts the wrong call, the change and the test scores before and after into a pull request. If GitHub doesn't answer, the repair waits, and the same command tries again. `approve` waits for the tests on GitHub and merges it. `reject --why "..."` closes it, and on the next `fix` Rookie takes out the lines you mean and proves the rest again. This needs the [GitHub CLI](https://cli.github.com).
 
 <details>
 <summary><b>The files</b></summary>

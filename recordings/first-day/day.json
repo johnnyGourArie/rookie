@@ -249,7 +249,7 @@
 ],
 "voices": {
   "Hi, I'm Rookie. This is my first day as a phone agent, at a phone company that doesn't exist.": {"file": "voice/0c18147ff9.mp3", "seconds": 6.22, "shape": "0000099845489233100000655598239822988441098664223100000003887108972462233310251068466215851100"},
-  "This is my handbook. It has 13 rules.": {"file": "voice/9fc2dbb85f.mp3", "seconds": 2.58, "shape": "597685996875353025973057434545652110000"},
+  "This is my handbook.": {"file": "voice/f3f694a5d4.mp3", "seconds": 1.15, "shape": "496574975664343000"},
   "And these are 60 recorded calls. They show how people really do the job.": {"file": "voice/d91e7d55b0.mp3", "seconds": 5.63, "shape": "1335538958645578134555229853258532111000000269554999972477611634658872487652775320000"},
   "Now I read everything and look for habits. In the real run, on a small computer, that took 23 minutes.": {"file": "voice/570d8b1d8e.mp3", "seconds": 7.65, "shape": "3798898758767837513544453801648959712100046747996378776400000385443499941621574665100000560384012597612665642012200"},
   "Some habits are harmless. I copy those.": {"file": "voice/051817d57f.mp3", "seconds": 2.76, "shape": "033957974467996432110000024148737321111100"},
