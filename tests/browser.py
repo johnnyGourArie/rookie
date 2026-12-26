@@ -280,14 +280,15 @@ class Voice(Story, RepoTest):
         skills.copy_folder(config.DAY_ONE_DIR, copy / "skills")
 
         def transcribe(audio, mime, language):
-            heard.append((language, audio.startswith(RECORDED[mime])))
+            heard.append((language, mime if audio.startswith(RECORDED[mime]) else (mime, "but it starts", audio[:4])))
             return SPOKEN[len(heard) - 1]
         with mock.patch.object(models, "load", lambda *a, **k: Hebrew()), \
                 mock.patch.multiple(voice, ears=lambda: ["fake"], voices=lambda text="": ["fake"],
                                     transcribe=transcribe, speak=hum):
             seen = self.play("hebrew.js", copy)
 
-        self.assertEqual(heard, [(None, True)] + [("he", True)] * 4)
+        kind = "audio/ogg" if os.environ.get("BROWSER") == "firefox" else "audio/webm"
+        self.assertEqual(heard, [(None, kind)] + [("he", kind)] * 4)       # a service may refuse a wrong name
         self.assertEqual(seen["firstTab"], "study")
         self.assertEqual(seen["suggests"], ["Study the calls", "Take a call"])
         self.assertEqual([b["text"] for b in seen["bubbles"] if b["who"] == "caller"], SPOKEN[1:])

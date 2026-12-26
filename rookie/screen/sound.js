@@ -208,7 +208,7 @@ export async function toggleMic(button, answering, language) {
   const chunks = [], recorder = sound.recorder = new MediaRecorder(stream);
   recorder.ondataavailable = (e) => chunks.push(e.data);
   recorder.onstop = () => {
-    const type = (recorder.mimeType || "audio/webm").split(";")[0];
+    const type = (chunks[0]?.type || "audio/webm").split(";")[0];        // Firefox no longer knows its own by now
     sound.recorder = null;
     stream.getTracks().forEach((track) => track.stop());
     show(button, false);
