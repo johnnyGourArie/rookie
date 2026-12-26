@@ -7,13 +7,21 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from rookie import config, fix, pulls
+from rookie import config, fix, pulls, tools
 from rookie.models import Reply, ToolCall
 
 
 def customer(phone="050-000-0001"):
     records = json.loads((config.WORLD_DIR / "customers.json").read_text(encoding="utf-8"))
     return next(r for r in records if r["phone"] == phone)
+
+
+def newcomers(folder):
+    """The same customers, but the first has had only one bill, and the second none yet."""
+    everyone = json.loads((config.WORLD_DIR / "customers.json").read_text(encoding="utf-8"))
+    everyone[0]["bills"], everyone[1]["bills"] = everyone[0]["bills"][-1:], []
+    (folder / "customers.json").write_text(json.dumps(everyone), encoding="utf-8")
+    return mock.patch.object(tools, "WORLD_DIR", folder)
 
 
 class Script:

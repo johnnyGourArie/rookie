@@ -12,7 +12,7 @@ from rookie.config import state_dir
 from rookie.scenarios import decisions, regressions, suite
 from rookie.standin import StandInModel
 
-from .helpers import RepoTest, git
+from .helpers import RepoTest, git, newcomers
 
 LIVE_CALL = [{"kind": "call_start", "call": "x", "phone": "050-000-0001"},
              {"kind": "caller", "text": "What is this extra charge?"},
@@ -219,6 +219,13 @@ class SelfRepair(RepoTest):
         self.assertEqual(case.scenario.expected, [["waive_late_fee", "2026-12"]])
         self.assertEqual((case.scenario.opening, case.scenario.lines),
                          ("What is this extra charge?", ["Can you cancel it?"]))
+
+
+    def test_a_call_from_somebody_without_a_bill_can_be_reported_too(self):
+        call = [dict(LIVE_CALL[0], phone="050-000-0002"), *LIVE_CALL[1:]]
+        with newcomers(self.folder()):
+            case = fix.from_call(call, [], None, True, "A new customer should get a person.", root=self.root)
+        self.assertEqual((case.scenario.record["bills"], case.problems), ([], ["missing hand_over"]))
 
 
 class Blocked(unittest.TestCase):

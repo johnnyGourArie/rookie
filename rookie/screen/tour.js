@@ -1,6 +1,6 @@
 // Plays a recorded day on the same page as a live one: story.js says what to show, and what Rookie says about it.
 // The recording is in recordings/first-day. Nothing in it is invented, only the waits are shorter here.
-import {$, all, app, button, close, el, icon, open, toast, wait} from "./core.js";
+import {$, all, app, button, close, el, icon, open, quiet as noToast, toast, wait} from "./core.js";
 import * as calls from "./calls.js";
 import * as learn from "./learn.js";
 import * as repair from "./repair.js";
@@ -137,7 +137,13 @@ export async function press(what, who = TRAINER) {
   hand.classList.toggle("down", seen(node));         // a small screen leaves some buttons out, and pressing still works
   sign("tick");
   await sleep(110);
-  if (at === before) { lookAt(null); node.click(); }
+  if (at === before) {
+    const held = document.activeElement;
+    lookAt(null);
+    node.click();
+    if (document.activeElement !== held) document.activeElement.blur();      // a box takes the keyboard when it is ticked
+    held.focus({preventScroll: true});
+  }
   await sleep(150);
   hand.classList.remove("down");
 }
@@ -171,6 +177,7 @@ export function lookAt(what) {
 }
 function bring(node) {
   if (node.closest("#stage")) return;                // Rookie never leaves the screen
+  if (!node.closest("#approval")) node = node.closest("[data-call=on] .phone") || node;      // and a call is seen as a whole
   const {top, bottom, height} = node.getBoundingClientRect(), style = getComputedStyle(document.documentElement);
   const from = parseFloat(style.scrollPaddingTop) || 0, to = innerHeight - (parseFloat(style.scrollPaddingBottom) || 0);
   if (top < from || bottom > to || node.closest("#talk, #timeline, #customers, .stay")) node.scrollIntoView({block: height > to - from ? "start" : "center", behavior: "smooth"});
@@ -214,13 +221,17 @@ async function reach(node, who) {
 /* ---------- the bar ---------- */
 
 const toggle = button("", "round blue", () => (document.body.dataset.tour === "over" ? start(0) : pause(!paused)));
-const speed = button("1×", "speed", () => { setSpeed({1: 1.5, 1.5: 2, 2: 1}[sound.speed] || 1); speed.textContent = `${sound.speed}×`; });
+const speed = button("1×", "speed", () => { setSpeed({1: 1.5, 1.5: 2, 2: 1}[sound.speed] || 1); showBar(); });
 const loud = button("", "round", () => { setSound(!sound.on); showBar(); });
-const parts = CHAPTERS.map(({title}, i) => button(el("span", "", title), "", () => start(i)));
-const where = el("p", "where-now"), bar = el("div", "bar-of-tour", toggle, el("div", "parts", ...parts.map((part) => { part.prepend(el("i")); return part; })), where, speed, loud);
-bar.setAttribute("role", "group");
+const parts = CHAPTERS.map(({title}, i) => {
+  const part = button(el("span", "", title), "", () => start(i));
+  part.prepend(el("i"));
+  part.title = `${i + 1}. ${title}`;
+  part.setAttribute("aria-label", part.title);       // a small screen has no room for the words
+  return part;
+});
+const where = el("p", "where-now"), bar = el("section", "bar-of-tour", toggle, el("div", "parts", ...parts), where, speed, loud);
 bar.setAttribute("aria-label", "The recorded day");
-speed.setAttribute("aria-label", "Speed");
 
 function showBar() {
   const over = document.body.dataset.tour === "over";
@@ -230,6 +241,8 @@ function showBar() {
   loud.replaceChildren(icon(sound.on ? "loud" : "quiet"));
   loud.setAttribute("aria-label", "Sound");
   loud.setAttribute("aria-pressed", sound.on);
+  speed.textContent = `${sound.speed}×`;
+  speed.setAttribute("aria-label", `Speed ${sound.speed}×`);
   parts.forEach((part, i) => part.setAttribute("aria-current", i === chapter && !over ? "step" : "false"));
   where.textContent = over ? "The end" : `${chapter + 1} of ${CHAPTERS.length}. ${CHAPTERS[chapter].title}`;
 }
@@ -271,6 +284,7 @@ async function jump(n) {
     fix: (event) => repair.onFix(event),
   };
   hush();
+  noToast();
   stopRinging();
   for (const over of all(".overlay")) close(over.id);
   asides = {}; counts = {}; waiting = {}; talk = clock = at = 0;
@@ -331,7 +345,7 @@ async function start(n) {
 function begin(on) {
   setSound(on);
   const reveal = () => { document.body.dataset.tour = "playing"; $("cover").hidden = true; };
-  const first = Math.min(CHAPTERS.length, Math.max(1, Number(location.hash.slice(1)) || 1)) - 1;
+  const first = Math.min(CHAPTERS.length, Math.max(1, parseInt(location.hash.slice(1), 10) || 1)) - 1;
   if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) { reveal(); start(first); return; }
   document.startViewTransition(reveal).finished.then(() => start(first), () => start(first));
 }
@@ -364,18 +378,27 @@ function ending() {
   return over;
 }
 
+// Without its recording there is nothing to play. Then the first screen says so, and waits.
+function missing() {
+  document.querySelector("#cover .lead").textContent = "The recording of my first day did not load. Are you still connected?";
+  $("begin").textContent = "Try again";
+  $("begin").onclick = () => location.reload();
+  $("begin").disabled = false;
+  $("begin-quietly").hidden = true;
+  return new Promise(() => {});
+}
 export async function openTour() {
   document.body.dataset.tour = "cover";
   new Rookie($("cover-figure"));
   document.body.append(ending(), light, hand, bar);
-  day = await (await fetch("day/day.json")).json();
+  try { day = await (await fetch("day/day.json")).json(); } catch { return missing(); }
   state = structuredClone(day.start);
   app.touring = true;
   app.pace = (ms) => (sound.skipping ? 0 : 0.35 * ms / sound.speed);
   app.speak = (text) => play(line(text, true));
   $("status").textContent = "A recorded day, 22 December 2026";
   for (const tab of all("nav button")) tab.addEventListener("click", () => pause(true));
-  $("knows").addEventListener("click", (e) => { if (e.isTrusted) pause(true); });
+  $("knows").addEventListener("click", (e) => { if (e.isTrusted) pause(true); }, true);      // before it opens
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches("input, select, textarea, button, summary, a")) return;
     if (e.key === " ") { e.preventDefault(); toggle.click(); }

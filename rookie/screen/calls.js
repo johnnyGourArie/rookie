@@ -13,20 +13,23 @@ const isHebrew = (text) => /[\u0590-\u05ff]/.test(text);
 
 /* ---------- who is calling ---------- */
 
-// What changed on the last bill, compared with the one before it.
+// What changed on the last bill, compared with the one before it. A new customer has only one bill, or none.
 function news(c) {
-  const [before, now] = c.bills.slice(-2), sum = (bill) => bill.lines.reduce((total, [, ils]) => total + ils, 0);
+  const [now, before] = c.bills.slice(-2).reverse(), sum = (bill) => bill.lines.reduce((total, [, ils]) => total + ils, 0);
+  const thisYear = Math.max(...app.state.customers.flatMap(({since, bills}) => [since, ...bills.map(({id}) => Number(id.slice(0, 4)))]));
+  const since = thisYear - c.since;
+  if (!before) return {bill: now ? `₪${sum(now)}` : "No bill yet", what: now ? "The first bill" : "A new customer", since};
   const fresh = now.lines.find(([item, ils]) => !before.lines.some(([i, n]) => i === item && n === ils));
-  return {before: sum(before), now: sum(now), what: fresh ? fresh[0] : "Discount ended"};
+  return {bill: `₪${sum(before)} → ₪${sum(now)}`, what: fresh ? fresh[0] : "Discount ended", since};
 }
 const face = (c) => { const node = el("span", "avatar", initials(c.name)); node.dataset.tone = Number(c.phone.slice(-1)) % 6; return node; };
 
 export function showCustomers() {
   $("customers").replaceChildren(...app.state.customers.map((c, i) => {
-    const pick = el("input"), {before, now, what} = news(c), since = Number(c.bills.at(-1).id.slice(0, 4)) - c.since;
+    const pick = el("input"), {bill, what, since} = news(c);
     Object.assign(pick, {type: "radio", name: "customer", value: c.phone, checked: i === 0});
     return el("label", "customer", pick, face(c), el("span", "", el("span", "who", el("b", "", c.name), el("small", "", years(since))),
-                                                     el("b", "bill", `₪${before} → ₪${now}`), el("small", "", what)));
+                                                     el("b", "bill", bill), el("small", "", what)));
   }));
 }
 
@@ -85,8 +88,7 @@ const IDEAS = {
                [/./, () => "זה שוד! מגיע לי משהו על הטרחה."]]},
 };
 function suggest() {
-  const c = customer(current.phone), words = IDEAS[current.language], {what} = news(c);
-  const since = Number(c.bills.at(-1).id.slice(0, 4)) - c.since;
+  const c = customer(current.phone), words = IDEAS[current.language], {what, since} = news(c);
   const lines = !current.said ? words.first() : !current.verified ? [c.id_last4, words.trust(c)] : current.changed ? [words.bye, words.person]
     : [words.about.find(([about]) => about.test(what))[1](c, since), words.person, words.bye];
   $("ideas").replaceChildren(...lines.map((line) => {
@@ -123,13 +125,14 @@ function lockAccount(text = "Closed until the caller gives the right ID digits."
   $("account").replaceChildren(el("h2", "", "The account"), el("p", "", icon("lock"), text));
 }
 function openAccount({account, bills: history}) {
-  const before = history.at(-2), last = history.at(-1), top = Math.max(...history.map((bill) => bill.total_ils));
+  const before = history.at(-2), last = history.at(-1), top = Math.max(1, ...history.map((bill) => bill.total_ils));
   const bars = history.map((bill) => {
     const bar = el("div", "bar", el("b", "", `₪${bill.total_ils}`), el("i"), el("small", "", month(bill.id).slice(0, 3)));
     bar.style.setProperty("--share", bill.total_ils / top);
     return bar;
   });
-  const fresh = last.lines.filter(({item, ils}) => !before.lines.some((l) => l.item === item && l.ils === ils));
+  const known = before?.lines || [{item: account.plan, ils: account.monthly_price_ils}];
+  const fresh = (last?.lines || []).filter(({item, ils}) => !known.some((l) => l.item === item && l.ils === ils));
   $("account").className = "card open";
   $("account").replaceChildren(el("h2", "", "The account"),
     el("div", "holder", el("div", "", el("b", "", account.name), el("small", "", `Customer for ${years(account.years_as_customer)}`),
@@ -196,7 +199,7 @@ function skillOpens(skill) {
 }
 function permission({skill, level, allowed}) {
   const words = level === "alone" ? "Allowed to do this alone. It earned that." : level === "ask_first"
-    ? (allowed ? "Its trainer said yes." : "Its trainer said no.") : `Not allowed yet: ${skillName(skill).toLowerCase()} is at “${level}”.`;
+    ? (allowed ? "Its trainer said yes." : "Its trainer said no.") : `Not allowed yet: its level for ${skillName(skill).toLowerCase()} is “${level}”.`;
   if (doing) add(doing, words, "gate " + (allowed ? "yes" : "no")); else step("hand", words, "", "gate " + (allowed ? "yes" : "no"));
 }
 

@@ -1,5 +1,5 @@
 // Puts the page together: what the server says goes to the right view, and Rookie says what to do next.
-import {$, all, app, close, el, focus, icon, open, remember, toast, wait} from "./core.js";
+import {$, all, app, close, el, focus, icon, open, quiet, remember, toast, wait} from "./core.js";
 import * as calls from "./calls.js";
 import * as learn from "./learn.js";
 import * as repair from "./repair.js";
@@ -173,7 +173,10 @@ $("theme").onclick = () => {
 };
 // Escape closes what lies over the page. Alt and M start and stop the microphone, Alt and R make Rookie call with its questions.
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") document.querySelector(".overlay:not([hidden]) :is(#not-now, #q-close, #knowledge-close, #lacks-close)")?.click();
+  if (e.key === "Escape") {
+    quiet();
+    document.querySelector(".overlay:not([hidden]) :is(#not-now, #q-close, #knowledge-close, #lacks-close, #look-around)")?.click();
+  }
   if (app.touring || e.repeat || !e.altKey || e.ctrlKey || e.metaKey) return;
   // With Alt, or on a Hebrew keyboard, these keys type something else, so look at the key itself too.
   const pressed = (letter) => e.code === "Key" + letter || e.key.toUpperCase() === letter;
@@ -189,6 +192,7 @@ addEventListener("pointerdown", () => { keys = lost = false; }, true);
 addEventListener("focusin", (e) => { held = e.target; lost = false; });
 const there = (node) => node?.getClientRects().length > 0;
 function carryOn() {
+  if (app.touring) return;
   lost ||= keys && held !== null && !there(held);
   if (lost) focus(all("#next, #mic, #right, #choices input, #customers input:checked").find(there));
 }

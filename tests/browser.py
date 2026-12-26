@@ -27,7 +27,7 @@ from rookie.loop import GREETING, Call
 from rookie.screen import pages, server
 from rookie.standin import StandInModel
 
-from .helpers import PASSED, RUNNING, GitHubTest, RepoTest, git
+from .helpers import PASSED, RUNNING, GitHubTest, RepoTest, git, newcomers
 
 CLICKS = Path(__file__).with_name("clicks")
 SCORES = config.ROOT / "results" / "scores.json"
@@ -101,6 +101,19 @@ class Typed(Story, RepoTest):
 
     def test_the_same_on_a_phone(self):
         self.story("390x664")            # what Safari leaves free of an iPhone's screen
+
+
+class Newcomers(Story, RepoTest):
+    def test_customers_with_one_bill_or_none(self):
+        self.allow_everything()
+        with newcomers(self.folder()):
+            seen = self.play("newcomers.js")
+        self.assertEqual(seen["cards"], ["AC Avi Cohen 8 years ₪144 The first bill",
+                                         "ML Michal Levi 3 years No bill yet A new customer"])
+        self.assertIn("Your bill is ₪144", seen["answers"][0])
+        self.assertIn("There is no bill yet", seen["answers"][1])
+        self.assertIn("Late payment fee", seen["accounts"][0])
+        self.assertIn("Michal Levi", seen["accounts"][1])
 
 
 class Reload(Story, RepoTest):
@@ -286,11 +299,14 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 class Tour(Story, RepoTest):
-    def story(self, size):
+    def website(self, name, size="1280x860"):
         site = self.folder()                                   # nothing but files, in a subfolder, like GitHub Pages
         pages.save(site / "rookie")
         files = functools.partial(Quiet, directory=str(site))
-        seen = self.click("tour.js", http.server.ThreadingHTTPServer(("127.0.0.1", 0), files), size)
+        return self.click(name, http.server.ThreadingHTTPServer(("127.0.0.1", 0), files), size)
+
+    def story(self, size):
+        seen = self.website("tour.js", size)
         self.assertEqual(len(seen["chapters"]), 7)
         self.assertTrue(seen["stoodStill"])
         self.assertEqual((seen["covered"], seen["cut"]), (False, []))      # Rookie hides no text, and its own fits
@@ -308,6 +324,26 @@ class Tour(Story, RepoTest):
 
     def test_the_recorded_day_on_a_phone(self):
         self.story("390x664")            # what Safari leaves free of an iPhone's screen
+
+    def test_odd_addresses_messages_and_a_missing_recording(self):
+        seen = self.website("edges.js")
+        self.assertEqual(seen["names"][0], "Pause")
+        self.assertEqual(seen["names"][1:3], ["1. It reads", "2. It asks"])
+        self.assertEqual(seen["names"][-2:], ["Speed 1×", "Sound"])
+        self.assertEqual(seen["speed"], "Speed 1.5×")
+        self.assertEqual(seen["reading"], ["knowledge-close", "paused"])
+        self.assertEqual(seen["toasts"], [False, False, False])
+        self.assertEqual(seen["ticked"], 1)
+        self.assertEqual(seen["end"], ["look-around", False])
+        self.assertEqual(seen["missing"], ["Try again", "The recording of my first day did not load. "
+                                           "Are you still connected?", False])
+        self.assertEqual(seen["back"], "Start my first day")
+
+    def test_every_size_of_screen(self):
+        seen = self.website("sizes.js")
+        self.assertEqual(seen["sizes"], 13)
+        self.assertGreater(seen["sentences"], 30)
+        self.assertEqual((seen["cut"], seen["hidden"], seen["nameless"], seen["wide"]), ([], [], [], []))
 
 
 if __name__ == "__main__":

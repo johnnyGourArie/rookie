@@ -385,8 +385,8 @@ def train(settings, model, root: Path, taught: bool = False) -> None:
     while True:
         lines = []
         for customer in everyone:
-            before, now = (total(bill) for bill in customer["bills"][-2:])
-            lines.append(f"{customer['name']:<16}{dim(f'last bill ₪{before}, now ₪{now}')}")
+            last = [f"₪{total(bill)}" for bill in customer["bills"][-2:]]        # a new customer has fewer than two
+            lines.append(f"{customer['name']:<16}{dim('last bill ' + ', now '.join(last) if last else 'no bill yet')}")
         chosen = console.choose("Now call it, and try to break it. Who is calling?", lines,
                                 "A number, or Enter to stop:")
         if not chosen:

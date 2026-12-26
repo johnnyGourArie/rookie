@@ -1,7 +1,7 @@
 /* A recorded day: the first screen, the bar at the bottom, the light on what matters, and the hand that presses. */
 
 [data-mode="live"] #cover { display: none; }
-[data-mode="tour"] { --bar: 78px; --says: 0px; --stage-area: var(--top) 0 var(--bar) clamp(270px, 24vw, 340px); scroll-padding: calc(var(--top) + var(--says) + 20px) 0 calc(var(--bar) + 20px); }
+[data-mode="tour"] { --bar: 78px; --says: 0px; --stage-area: var(--top) 0 var(--bar) var(--side); scroll-padding: calc(var(--top) + var(--says) + 20px) 0 calc(var(--bar) + 20px); }
 [data-mode="tour"] body:not([data-tour]) > :not(#cover, noscript) { visibility: hidden; }
 [data-mode="tour"]:has(#cover:not([hidden])) { overflow: hidden; }
 [data-mode="tour"] #status { gap: 8px; font-size: clamp(12.5px, 1.1vw, 14px); white-space: nowrap; }
@@ -100,8 +100,8 @@
   [data-mode="tour"] #call .columns { height: auto; }
   [data-mode="tour"] .stay { max-height: none; }
 }
-@media (max-width: 820px) {
-  [data-mode="tour"] { --bar: calc(74px + env(safe-area-inset-bottom)); --says: 104px; --stage-area: calc(var(--top) + var(--says)) 0 var(--bar); }
+@media (max-width: 479.98px), (max-width: 820px) and (min-height: 481px), (max-width: 820px) and (orientation: portrait) {
+  [data-mode="tour"] { --bar: calc(80px + env(safe-area-inset-bottom)); --says: 104px; --stage-area: calc(var(--top) + var(--says)) 0 var(--bar); }
   #cover { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(150px, 1fr); gap: 0; padding: 0 22px; }
   #cover .words { padding: 30px 0 14px; }
   #cover .tag { margin-bottom: 16px; font-size: 13px; }
@@ -121,17 +121,60 @@
   [data-mode="tour"] body { --band: var(--says) !important; }
   [data-mode="tour"] #stage #next { min-height: 44px; margin: 0; padding: 3px 14px; font-size: 16px; }
   [data-tour] #hint:has(+ #next:not([hidden])) { display: none; }
-  [data-mode="tour"] body[data-call=on] #call .phone { height: calc(100dvh - var(--top) - var(--says) - var(--bar) - 24px); }
+  [data-mode="tour"] body[data-call=on] #call .phone { height: calc(100dvh - var(--top) - var(--says) - var(--bar) - 24px); min-height: 0; padding-block: 12px; }
+  [data-mode="tour"] #ideas { display: none; }       /* the caller knows what to say */
   [data-mode="tour"] nav { bottom: var(--bar); padding-bottom: 6px; }
+  [data-mode="tour"] body { --menu: 65px; }          /* while it plays, the four steps make room */
+  [data-mode="tour"] body[data-tour="playing"] { --menu: 0px; }
+  [data-mode="tour"] .light { bottom: calc(var(--bar) + var(--menu)); }
+  [data-mode="tour"] .dial { bottom: calc(var(--bar) + var(--menu)); }
   [data-tour="playing"] nav { display: none; }
-  .bar-of-tour { flex-wrap: wrap; gap: 0 12px; padding: 8px 14px calc(6px + env(safe-area-inset-bottom)); align-content: center; }
+  .bar-of-tour { flex-wrap: wrap; gap: 0 12px; padding: 3px 14px calc(5px + env(safe-area-inset-bottom)); align-content: center; }
   .bar-of-tour .round { width: 44px; height: 44px; min-height: 0; }
   .speed { width: 50px; min-height: 44px; }
-  .parts { flex: 0 0 100%; order: -1; gap: 4px; margin: 0 0 6px; }
-  .parts button { min-height: 0; padding: 4px 0; }
+  .parts { flex: 0 0 100%; order: -1; gap: 4px; margin: 0; }
+  .parts button { min-height: 26px; padding: 10px 0; }
   .where-now { flex: 1; width: auto; line-height: 1.2; }
   .light i { border-radius: 22px; }
   .dialog.goodbye { padding: 28px 20px; }
   .goodbye h2 { font-size: 27px; }
   .goodbye > p { font-size: 16px; }
+}
+/* A small phone: more lines for what Rookie says, and flat windows, so that every button stays in sight. */
+@media (max-width: 379.98px) { [data-mode="tour"] { --says: 124px; } }
+@media (max-width: 479.98px) and (max-height: 660px) {
+  [data-mode="tour"] .dialog { padding: 16px; }
+  [data-mode="tour"] .ring .face { width: 76px; height: 76px; margin-bottom: 12px; }
+  [data-mode="tour"] .ring .row { margin-top: 16px; }
+  .goodbye .face { width: 72px; height: 72px; margin-bottom: 10px; }
+  [data-mode="tour"] #caller { padding-bottom: 8px; }
+  [data-mode="tour"] :is(#caller small, #approval-skill) { display: none; }
+  [data-mode="tour"] #caller .avatar { width: 36px; height: 36px; font-size: 14px; }
+  .goodbye .row, .how { margin-top: 16px; }
+}
+@media (min-width: 480px) and (max-height: 480.98px) and (orientation: landscape) {
+  [data-mode="tour"] { --bar: 52px; }
+  #cover { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 20px; padding: 0 28px; }
+  #cover .words { padding: 14px 0; }
+  #cover .tag { margin-bottom: 8px; padding: 3px 12px; font-size: 13px; }
+  #cover h1 { font-size: 38px; }
+  #cover .lead { margin-top: 8px; font-size: 16px; line-height: 1.35; }
+  #cover .row { gap: 8px; margin-top: 12px; }
+  #cover button { min-height: 46px; padding: 8px 16px; font-size: 16px; }
+  #cover .small { margin-top: 12px; font-size: 12.5px; }
+  .bar-of-tour { gap: 10px; padding: 0 12px; }
+  .bar-of-tour .round { width: 40px; height: 40px; min-height: 0; font-size: 18px; }
+  .speed { width: 50px; min-height: 40px; }
+  .parts { gap: 5px; margin: 0; }
+  .where-now { width: 118px; font-size: 13px; line-height: 1.2; }
+  [data-mode="tour"] .dial { bottom: var(--bar); }
+  [data-mode="tour"] body[data-call=on] #call .phone { height: calc(100dvh - var(--top) - var(--bar) - 16px); min-height: 0; padding-block: 10px; }
+  [data-mode="tour"] :is(#ideas, #approval-skill, #approval .tag) { display: none; }
+  [data-mode="tour"] #approval { padding: 12px 14px; }
+  .dialog.goodbye { padding: 16px 20px; }
+  .goodbye .face { display: none; }
+  .goodbye h2 { font-size: 22px; }
+  .goodbye > p { margin-top: 6px; font-size: 15px; }
+  .goodbye .row, .how { margin-top: 12px; }
+  .how { padding: 10px 14px; }
 }

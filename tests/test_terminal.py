@@ -15,7 +15,7 @@ from rookie import ask, config, console, gate, models, replay, shadow, skills, t
 from rookie.screen import pages
 from rookie.standin import StandInModel
 
-from .helpers import RepoTest, customer, git
+from .helpers import RepoTest, customer, git, newcomers
 
 
 class Terminal(RepoTest):
@@ -204,6 +204,18 @@ class Trainer(Terminal):
             with self.typing("n", ""):
                 terminal.train(config.load("standin"), StandInModel(), root, taught=True)
         self.assertEqual((seen, len(ask.load())), ([2, 3], 3))
+
+    def test_new_customers_can_call_too(self):
+        with newcomers(self.folder()):
+            shown = self.rookie("train", "--typed", "--provider", "standin", typed=[
+                "1", "2", "1", "n",
+                "1", "What is this charge?", "3815", "Bye!", "y",
+                "2", "What do I have to pay?", customer("050-000-0002")["id_last4"], "Bye!", "y",
+                ""])
+        self.assertRegex(shown, r"Avi Cohen +last bill ₪144\n")
+        self.assertRegex(shown, r"Michal Levi +no bill yet\n")
+        self.assertIn("Your bill is ₪144; the reason is a ₪25 late fee.", shown)
+        self.assertIn("There is no bill yet, because you are new.", shown)
 
     def test_a_mistake_is_repaired_on_the_private_copy(self):
         copy = self.folder()

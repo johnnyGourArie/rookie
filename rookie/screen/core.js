@@ -60,8 +60,8 @@ export function icon(name) {
   return svg;
 }
 
-// Puts the keyboard where it is needed next. In the tour the page presses its own buttons, so it stays where it is.
-export const focus = (node) => { if (!app.touring) node?.focus({preventScroll: true}); };
+// Puts the keyboard where it is needed next. While the tour plays, the page presses its own buttons, so it stays where it is.
+export const focus = (node) => { if (document.body.dataset.tour !== "playing") node?.focus({preventScroll: true}); };
 
 // Something that lies over the page. The page behind it can't be reached until it closes.
 let cameFrom = null;
@@ -86,13 +86,16 @@ export const minutes = (ms) => {
 
 export const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-export function toast(text) {                         // two spaces, and what follows is a command to type
-  const [words, command] = text.split("  ");
-  $("toast").replaceChildren(words.trim(), command ? el("code", "", command) : "");
+// A message at the top. It stays long enough to be read. With a command to type (after two spaces) it stays until it is closed.
+export function toast(text) {
+  const [words, command] = text.split("  "), shut = button(icon("cross"), "round", quiet);
+  shut.setAttribute("aria-label", "Close");
+  $("toast").replaceChildren(el("div", "", words.trim(), command && el("code", "", command)), shut);
   $("toast").hidden = false;
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { $("toast").hidden = true; }, 8000);
+  if (!command) toast.timer = setTimeout(quiet, Math.max(8000, 90 * text.length));
 }
+export function quiet() { $("toast").hidden = true; }
 
 export function remember(name, value) { try { localStorage.setItem(name, value); } catch { /* a private window */ } }
 export function remembered(name) { try { return localStorage.getItem(name); } catch { return null; } }

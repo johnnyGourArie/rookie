@@ -118,7 +118,7 @@ def from_call(events: list, chosen: list, reason: str | None, handover: bool, no
     said = [e["text"] for e in events if e["kind"] == "caller"]
     if not said:
         raise FixError("Nobody said anything on that call, so there is nothing to learn from it.")
-    bill = record["bills"][-1]["id"]
+    bill = record["bills"][-1]["id"] if record["bills"] else ""
     expected = [[name, bill] if name in ON_A_BILL else [name] for name in chosen]
     later = [line for line in said[1:] if not line.strip().isdigit()
              and line.strip().lower().rstrip(".!") not in ("bye", "goodbye", "thanks bye")]

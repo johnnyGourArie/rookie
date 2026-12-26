@@ -93,6 +93,8 @@ class _StandInChat:
             return self._use(*[("open_skill", {"name": s}) for s in missing])
         if not any(r.get("verified") for r in self.results.get("verify_identity", [])):
             return self._verify(line, everything)
+        if not self._account()["bills"]:
+            return self._reply("There is no bill yet, because you are new. Anything else?")
         cause = self._cause(everything)
         angry = any(word in everything for word in ANGRY)
         wanted = [s for s in (SKILL_FOR.get(cause), "credits" if angry else None)
@@ -141,8 +143,8 @@ class _StandInChat:
     def _cause(self, everything: str) -> str:
         if any(w in everything for w in ("tight", "can't pay", "cannot pay", "in parts", "split")):
             return "payment"
-        before, now = self._account()["bills"][-2:]
-        old = " ".join(x["item"] for x in before["lines"]).lower()
+        *before, now = self._account()["bills"][-2:]
+        old = " ".join(x["item"] for bill in before for x in bill["lines"]).lower()
         new = " ".join(x["item"] for x in now["lines"]).lower()
         if "late payment" in new:
             return "late_fee"
@@ -188,12 +190,12 @@ class _StandInChat:
         return None
 
     def _explain(self, cause: str) -> str:
-        before, now = self._account()["bills"][-2:]
+        *before, now = self._account()["bills"][-2:]
         why = {"late_fee": "a ₪25 late fee", "roaming": "roaming abroad", "extra_data": "extra data",
                "promo_ended": "your first-year discount ending", "add_on": "an add-on",
                "payment": "what is due", "other": "your plan"}[cause]
-        text = (f"Your bill is ₪{now['total_ils']}, last month was ₪{before['total_ils']}; "
-                f"the reason is {why}.")
+        last_month = f", last month was ₪{before[0]['total_ils']}" if before else ""
+        text = f"Your bill is ₪{now['total_ils']}{last_month}; the reason is {why}."
         actions = [r for name, found in self.results.items()
                    if name in ("waive_late_fee", "create_payment_plan", "send_payment_link",
                                "turn_on_usage_alert", "apply_stay_discount", "give_credit")
