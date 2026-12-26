@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import time
+import types
 import unittest
 from unittest import mock
 
@@ -85,6 +86,25 @@ class TypedAhead(RepoTest):
         self.assertFalse(read("Cancels the late fee", 1), shown)          # it waits for a person
         os.write(here, b"yes\n")
         self.assertTrue(read("Cancels the late fee"), shown)
+
+
+class OnlyAYes(Terminal):
+    def test_a_line_that_only_begins_like_a_yes_is_none(self):
+        for line, meant in {"y": True, "Yes, do it": True, "OK.": True, "כן": True, "n": False, "": False,
+                            "You know what, leave it": False, "Yesterday I paid it": False}.items():
+            with self.typing(line):
+                self.assertIs(console.yes("May I cancel the late fee?", False), meant, line)
+        with self.typing(""):
+            self.assertTrue(console.yes("Did Rookie get that right?"))        # Enter alone means the capital letter
+
+    def test_what_was_typed_too_early_is_forgotten_on_windows_too(self):
+        keys, keyboard = list("yes\r"), io.StringIO()
+        keyboard.isatty = lambda: True
+        windows = types.SimpleNamespace(kbhit=lambda: bool(keys), getwch=lambda: keys.pop(0))
+        with mock.patch.multiple(console, create=True, termios=None, msvcrt=windows), \
+                mock.patch.object(sys, "stdin", keyboard), self.typing(""):
+            self.assertFalse(console.yes("May I cancel the late fee?", False))
+        self.assertEqual(keys, [])
 
 
 class FirstVisit(Terminal):

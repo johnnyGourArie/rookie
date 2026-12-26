@@ -42,7 +42,7 @@ function nextStep() {
   if (left > 0) return ["ask", `I found ${plural(S().findings.length, "habit")} in the calls. I have ${plural(left, "question")} before I pick up the phone.`, "Answer my questions", ring];
   return ["happy", "I'm ready. Call me, and try to break me. If I get one wrong, tell me.", showing() === "call" ? "" : "Take a call", () => { app.show("call"); coach(); }];
 }
-export function coach() {
+function coach() {
   const [face, words, label, press] = nextStep(), busy = calls.onTheLine() || Boolean(S().busy);
   $("stage").dataset.mood = figure.mood = mood || face;
   const done = {study: S().findings.length && S().answers.length >= S().chosen.length, call: app.called, repair: app.approved, proof: app.proved};

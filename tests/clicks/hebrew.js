@@ -11,7 +11,7 @@ const pretend = () => {                           // remember every line the pag
   };
 };
 
-require('./open')(async ({ page, tab, press, job, bubbles, shot }) => {
+require('./open')(async ({ page, press, job, bubbles, shot }) => {
   const seen = { firstTab: await page.getAttribute('.view.active', 'id'), suggests: [] };
   let sounds = 0;
   const heardIt = () => {                         // Rookie said one more thing, to the end

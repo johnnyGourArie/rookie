@@ -171,7 +171,7 @@ const spot = el("i"), light = el("div", "light", spot), hand = el("div", "hand",
 let lit = null, box = null, hides = 0;
 light.ariaHidden = hand.ariaHidden = "true";
 
-export function lookAt(what) {
+function lookAt(what) {
   lit = what ? document.querySelector(what) : null;
   if (lit) bring(lit);
 }

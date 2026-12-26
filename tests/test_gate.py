@@ -86,7 +86,7 @@ class EarningTrust(unittest.TestCase):
             ledger.record("credits", True)
         self.assertEqual(ledger.level("credits"), "ask_first")
         self.assertEqual(ledger.record("credits", True), "alone")
-        self.assertAlmostEqual(gate.lower_bound(35), 0.90, places=3)
+        self.assertAlmostEqual(0.025 ** (1 / 35), 0.90, places=3)      # where the exact 95% interval of 35 of 35 starts
 
     def test_one_serious_mistake_moves_a_skill_down(self):
         ledger = self.ledger()

@@ -51,8 +51,8 @@ ol, ul { padding: 0; list-style: none; }
 .skip:focus { left: 12px; top: 12px; z-index: 30; padding: 10px 16px; background: var(--card); border-radius: 12px; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 #knows:focus-visible, .ring :focus-visible { outline-color: var(--yellow); }
-[tabindex="-1"]:focus { outline: none; }
-:is(.decide, .dialog):has([tabindex="-1"]:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }      /* the whole question */
+:is(#main, .decide p, #q-sides):focus { outline: none; }
+:is(.decide:has(p:focus-visible), .dialog:has(#q-sides:focus-visible)) { outline: 3px solid var(--blue); outline-offset: 2px; }      /* the whole question */
 
 /* ---------- buttons and fields ---------- */
 

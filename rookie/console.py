@@ -212,8 +212,9 @@ def choose(question: str, options, last: str) -> list[int]:
 
 
 def yes(question: str, default: bool = True, left: int = 2, color=bold) -> bool:
+    """Only a yes is a yes. "You know what, leave it" begins with a y too."""
     answer = ask(f"{question} [{'Y/n' if default else 'y/N'}]", "y" if default else "n", left, color)
-    return answer.lower().startswith("y")
+    return re.split(r"\W", answer.lower())[0] in ("y", "yes", "yep", "yeah", "ok", "okay", "sure", "כן")
 
 
 def welcome(*beside: str) -> None:

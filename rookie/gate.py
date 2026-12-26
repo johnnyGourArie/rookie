@@ -24,11 +24,6 @@ from .config import WORLD_DIR, Trouble, read_json, state_dir, write_json
 LEVELS = ["watch", "suggest", "ask_first", "alone"]
 
 
-def lower_bound(clean: int, confidence: float = 0.95) -> float:
-    """Lowest success rate consistent with `clean` successes and no failure."""
-    return 0.0 if clean <= 0 else ((1 - confidence) / 2) ** (1 / clean)
-
-
 class Policy:
     def __init__(self, path: Path = WORLD_DIR / "permissions.json"):
         data = json.loads(Path(path).read_text(encoding="utf-8"))

@@ -125,6 +125,7 @@ class Twice(Story, RepoTest):
         self.assertEqual(seen["asked"], ["Question 1 of 3", "Question 2 of 3", "Question 3 of 3"])
         self.assertTrue(all(words.endswith("?") for words in seen["on"][4:]), seen["on"])
         call = ["/call", "/say", "/say"]
+        self.assertEqual(seen["typing"], call)
         self.assertEqual([path for path in seen["sent"] if path != "/reviewed"],
                          [*call, *call, "/approval", "/hangup", "/study", "/ring", "/answer", "/answer", "/answer"])
 
