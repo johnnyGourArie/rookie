@@ -1,5 +1,5 @@
 // The Calls view: who is calling, the conversation, and everything behind it.
-import {$, GAP, all, app, ask, button, el, focus, icon, minutes, toast} from "./core.js";
+import {$, GAP, all, app, ask, button, el, focus, icon, minutes, reveal, toast} from "./core.js";
 import {bills, done, does, initials, month, origin, plural, reasonName, skillName, years} from "./words.js";
 
 let current = null;         // the call on the line: {phone, language, since, verified, said, model calls, seconds, cost}
@@ -263,7 +263,7 @@ export function onTrace(ev, now = app.link.now(), language = chosenLanguage()) {
     $("mistake-form").hidden = true;
     ask(null, $("right"), $("wrong"));
     scrollDown();
-    $("review").scrollIntoView({block: "nearest", behavior: "smooth"});
+    reveal($("review"));
   }
 }
 export function tick() {

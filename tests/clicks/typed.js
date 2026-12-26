@@ -1,6 +1,6 @@
 // A typed call that goes wrong, its repair, the same call again, then the study, the questions and the numbers.
 // Wherever Rookie suggests the next step, the story presses that button.
-require('./open')(async ({ page, tab, press, job, say, sayAndAllow, lastWords, shot }) => {
+require('./open')(async ({ page, tab, press, job, say, sayAndAllow, inSight, lastWords, shot }) => {
   const seen = { firstTab: await page.getAttribute('.view.active', 'id'), suggests: [] };
   const suggested = async () => { seen.suggests.push(await page.textContent('#next')); };
   await suggested();
@@ -21,6 +21,7 @@ require('./open')(async ({ page, tab, press, job, say, sayAndAllow, lastWords, s
   await say('Can you cancel it? I have been here for years.');
   await shot('a-wrong-call');
   await press('#hangup', '/hangup');
+  await inSight('#right', '#wrong');
   await page.click('#wrong');
   await page.check('#choices input[value="waive_late_fee"]');
   await page.fill('#note', 'We cancel late fees for anyone with five years or more.');
@@ -31,6 +32,10 @@ require('./open')(async ({ page, tab, press, job, say, sayAndAllow, lastWords, s
   await suggested();
   await job('#next');
   await shot('a-repair-to-judge');
+  await suggested();
+  await page.click('#next');
+  await inSight('#pr-head h2');
+  await shot('the-change');
   await page.fill('#why-not', 'Only once every 12 months.');
   await job('#reject');
   seen.refused = await page.$eval('.attempt', (one) => [one.className, one.querySelector('.end').textContent]);
@@ -45,7 +50,10 @@ require('./open')(async ({ page, tab, press, job, say, sayAndAllow, lastWords, s
   await page.click('#next');
   await press('#start', '/call');
   await say("There's an extra charge on my bill. What is it?");
-  seen.question = await sayAndAllow('3815', () => shot('it-asks-first'));
+  seen.question = await sayAndAllow('3815', async () => {
+    await inSight('#allow', '#deny');
+    await shot('it-asks-first');
+  });
   seen.lastWords = await lastWords();
   seen.changed = await page.textContent('#account .changed');
   await shot('the-same-call-again');
@@ -60,6 +68,7 @@ require('./open')(async ({ page, tab, press, job, say, sayAndAllow, lastWords, s
   await job('#next');
   await page.waitForFunction(() => document.querySelectorAll('.finding').length === 6);
   await page.waitForSelector('#ringing', { state: 'visible' });       // it has questions, so it calls by itself
+  await inSight('#not-now', '#pick-up');
   await shot('ringing');
   await page.click('#not-now');
   await page.locator('#found-ask .finding h3 button').first().click();
@@ -72,6 +81,7 @@ require('./open')(async ({ page, tab, press, job, say, sayAndAllow, lastWords, s
   for (const choice of ['calls', 'calls', 'handbook']) {
     await page.waitForFunction((n) => document.getElementById('q-number').textContent.startsWith(`Question ${n}`), seen.asked.length + 1);
     seen.asked.push(await page.textContent('#q-number'));
+    await inSight('#interview [data-choice="handbook"]', '#interview [data-choice="calls"]');
     await shot(`question-${seen.asked.length}`);
     await press(`#interview [data-choice="${choice}"]`, '/answer');
   }

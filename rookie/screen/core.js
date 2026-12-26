@@ -63,6 +63,13 @@ export function icon(name) {
 // Puts the keyboard where it is needed next. While the tour plays, the page presses its own buttons, so it stays where it is.
 export const focus = (node) => { if (document.body.dataset.tour !== "playing") node?.focus({preventScroll: true}); };
 
+// Scrolls to something new. On a phone, what Rookie says stands above it and changes in the same moment, which moves everything
+// below. So this waits until that is done. In the tour, where Rookie's words keep their height, the tour itself scrolls next.
+export function reveal(node) {
+  const go = () => node.scrollIntoView({block: "nearest", behavior: "smooth"});
+  if (app.touring) go(); else setTimeout(go);
+}
+
 // A question has to be read before it is answered. So the keyboard lands on its words and not on a button, which somebody
 // who is still typing would press. And like a browser's own questions, it takes no answer in the first half second.
 export function ask(words, ...answers) {

@@ -143,16 +143,19 @@ def run_calls(calls: list, model, skills_dir, settings, callers, memory=None, ke
     """Test calls, with a count that goes up while they run. If it breaks off, the next start goes on from there."""
     unfinished = Memory(settings, "unfinished.json") if keep and memory is None else None
     memory, right = memory or unfinished, []
+
+    def done():
+        return sum(memory.known(call, skills_dir) is not None for call in calls) if memory else 0
+    before = f", {done()} of them done already" if unfinished and done() else ""
     try:
-        with console.busy(f"{len(calls)} test calls with {model.model}") as line:
+        with console.busy(f"{len(calls)} test calls with {model.model}{before}") as line:
             def heard(result):
                 right.append(result.passed)
                 line.text = f"{len(right)} of {len(calls)} test calls, {sum(right)} right"
             report = drill.run(calls, model, skills_dir, settings, callers, memory=memory, heard=heard, **more)
     except (models.ModelError, KeyboardInterrupt):
-        done = sum(memory.known(call, skills_dir) is not None for call in calls) if memory else 0
-        if done:
-            out(f"\n  {done} of {len(calls)} test calls are done and kept. Start again, and it goes on from there.")
+        if done():
+            out(f"\n  {done()} of {len(calls)} test calls are done and kept. Start again, and it goes on from there.")
         raise
     if unfinished:
         report.broke_off = any(result.trace is None for result in report.results)

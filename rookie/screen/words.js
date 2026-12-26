@@ -1,7 +1,7 @@
 // Plain words for what the program calls things.
 import {app} from "./core.js";
 
-export const SKILLS = {billing: "Bills", credits: "Money back", "data-usage": "Data", identity: "ID check",
+const SKILLS = {billing: "Bills", credits: "Money back", "data-usage": "Data", identity: "ID check",
   "late-fees": "Late fees", offers: "Discounts", payments: "Payments", roaming: "Trips abroad"};
 export const skillName = (skill) => SKILLS[skill] || skill;
 

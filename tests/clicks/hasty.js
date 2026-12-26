@@ -30,6 +30,7 @@ require('./open')(async ({ page, tab, say, shot }) => {
   await pause();
   seen.microphone = await page.locator('.mic.live').count();
   await typeAhead('1111', 'Oh, sorry, that was the wrong one');       // Rookie passes the call on, and asks how it did
+  seen.typing = [...sent];                                            // the space bar has judged nothing and started nothing
   await shot('how-was-it');
   await page.keyboard.press('Tab');
   await hold();                                       // Yes, and not the next button too

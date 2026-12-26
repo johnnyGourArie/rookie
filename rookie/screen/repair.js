@@ -1,5 +1,5 @@
 // The Repair view: the mistake, every attempt to fix it with its tests, and the trainer's yes or no.
-import {$, GAP, app, button, el, icon, minutes, quiet} from "./core.js";
+import {$, GAP, app, button, el, focus, icon, minutes, quiet, reveal} from "./core.js";
 import {sign} from "./sound.js";
 import {duration, origin, plainly, plural, problem, skillName, testName} from "./words.js";
 
@@ -56,7 +56,7 @@ function started(number) {
     el("p", "why"), el("div", "diff"), el("div", "tests"), el("div", "end"));
   attempt.setAttribute("aria-busy", "true");
   $("attempts").append(attempt);
-  attempt.scrollIntoView({block: "nearest", behavior: "smooth"});
+  reveal(attempt);
   squares = new Map();
 }
 const part = (name) => attempt.querySelector("." + name);
@@ -151,7 +151,7 @@ function finish(cls, result, words, ...more) {
 function verdict(cls, text) {
   const line = el("p", "card verdict " + cls, icon(cls === "yes" ? "check" : cls === "no" ? "cross" : "clock"), el("span", "", text));
   $("verdict").append(line);
-  line.scrollIntoView({block: "nearest", behavior: "smooth"});
+  reveal(line);
   return line;
 }
 // The program says "broke late_fee_new-1 (unexpected waive_late_fee) and broke 1 hidden call(s), details withheld".
@@ -213,6 +213,11 @@ function markdown(text) {
   return out;
 }
 
+// On a small screen, the change stands below everything that led to it.
+export function read() {
+  if (innerWidth <= 1180) $("pull").scrollIntoView({block: "start"});
+  focus($("pull"));
+}
 export function showWaiting(record, ending) {
   $("answer-fix").hidden = !record;
   if (ending) quiet();                                 // what a message said about it is over

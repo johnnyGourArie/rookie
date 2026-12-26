@@ -39,7 +39,7 @@ $("grid").addEventListener("keydown", (e) => {
   next.click();
 });
 
-export function readCall(id) {
+function readCall(id) {
   const {title, lines} = call(id), [, rep, since, bill] = title.split(" · ");
   const spoken = {C: "caller", R: "rep"}, said = [];
   let record = "";

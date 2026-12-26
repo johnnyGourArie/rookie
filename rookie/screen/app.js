@@ -34,7 +34,7 @@ function nextStep() {
   if (learn.isReading()) return ["read", "I'm reading. The handbook first, then all sixty calls."];
   if (app.repairing) return ["think", "I'm changing my rules. Every change has to pass the tests."];
   if (calls.toReview()) return ["worry", "How did I do? If I got something wrong, tell me. That's how I learn."];
-  if (S().waiting) return ["ask", "I wrote a repair, and it passed the tests. Read it before you say yes.", "Read the repair", () => { app.show("repair"); focus($("main")); }];
+  if (S().waiting) return ["ask", "I wrote a repair, and it passed the tests. Read it before you say yes.", "Read the repair", () => { app.show("repair"); repair.read(); }];
   if (S().mistake && app.failed) return ["sad", "I found no safe repair, so nothing changed. Should I try again?", "Try again", runRepair];
   if (S().mistake) return ["sad", "I got one wrong. Let me repair my own rules. You decide if the change stays.", "Repair it", runRepair];
   if (app.callAgain) return ["proud", "Thank you. Now call me again with the same question.", "Call me again", () => { app.show("call"); calls.choose(); coach(); }];
@@ -42,7 +42,7 @@ function nextStep() {
   if (left > 0) return ["ask", `I found ${plural(S().findings.length, "habit")} in the calls. I have ${plural(left, "question")} before I pick up the phone.`, "Answer my questions", ring];
   return ["happy", "I'm ready. Call me, and try to break me. If I get one wrong, tell me.", showing() === "call" ? "" : "Take a call", () => { app.show("call"); coach(); }];
 }
-export function coach() {
+function coach() {
   const [face, words, label, press] = nextStep(), busy = calls.onTheLine() || Boolean(S().busy);
   $("stage").dataset.mood = figure.mood = mood || face;
   const done = {study: S().findings.length && S().answers.length >= S().chosen.length, call: app.called, repair: app.approved, proof: app.proved};

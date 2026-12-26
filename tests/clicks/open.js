@@ -1,5 +1,6 @@
 // Opens Rookie's page, lets a story click through it, and prints what the story saw as JSON.
-// `problems` lists what the browser complained about, and any step wider than the screen or longer than the page.
+// `problems` lists what the browser complained about, any step wider than the screen or longer than the page, and any button
+// whose words are cut.
 // tests/browser.py starts this:   node typed.js PORT [390x664] [FOLDER FOR PICTURES]
 // BROWSER=webkit runs the story in what Safari is made of, and BROWSER=firefox in Firefox.
 const engine = process.env.BROWSER || 'chromium';
@@ -52,6 +53,18 @@ module.exports = async (story, { mic = false, pretend = null, path = '/', ready 
       await done;
       return question;
     },
+    // What Rookie waits for has to be in sight where the page has scrolled to by itself, and nothing may lie over it.
+    async inSight(...buttons) {
+      const { width, height } = page.viewportSize();
+      await page.waitForTimeout(700);                           // it scrolls smoothly
+      for (const button of buttons) {
+        const free = await page.$eval(button, (b) => {
+          const { x, width, top, bottom } = b.getBoundingClientRect();
+          return [top + 3, bottom - 3].every((y) => b.contains(document.elementFromPoint(x + width / 2, y)));
+        });
+        if (!free) problems.push(`${width}x${height}: ${button} is not in sight`);
+      }
+    },
     lastWords: () => page.locator('.bubble.rookie:not(.thinking)').last().textContent(),
     bubbles: () => page.$$eval('.bubble', (all) => all.map((b) => ({
       who: b.classList[1], text: b.querySelector('p').textContent, english: b.querySelector('.english')?.textContent,
@@ -59,12 +72,14 @@ module.exports = async (story, { mic = false, pretend = null, path = '/', ready 
     count: 0,
     async shot(name) {
       tools.count += 1;
-      const [wide, deep] = await page.evaluate(() => {
+      const [wide, deep, cut] = await page.evaluate(() => {
         const page = document.documentElement, end = document.querySelector('.shell').getBoundingClientRect().bottom + scrollY;
-        return [page.scrollWidth - page.clientWidth, Math.floor(page.scrollHeight - Math.max(end, innerHeight))];
+        return [page.scrollWidth - page.clientWidth, Math.floor(page.scrollHeight - Math.max(end, innerHeight)),
+          [...document.querySelectorAll('button')].filter((b) => b.clientWidth && b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent)];
       });
       if (wide > 0) problems.push(`${name}: ${wide} pixels wider than the screen`);
       if (deep > 1) problems.push(`${name}: ${deep} empty pixels under the page`);
+      for (const words of cut) problems.push(`${name}: “${words}” does not fit on its button`);
       if (!shots) return;
       await page.waitForTimeout(700);                           // things have moved into place
       await page.screenshot({ path: `${shots}/${String(tools.count).padStart(2, '0')}-${name}.png` });

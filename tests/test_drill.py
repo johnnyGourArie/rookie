@@ -168,6 +168,7 @@ class BrokenOff(RepoTest):
         first, second, stopped, went_on = self.run_twice(["drill"], 15)
         self.assert_nothing_ran_twice(first, second, 22)
         self.assertRegex(stopped, r"1\d of 22 test calls are done and kept\. Start again, and it goes on from there\.")
+        self.assertIn(f"22 test calls with stand-in, {len(first)} of them done already", went_on)
         self.assertIn(f"{len(first)} of these ran before it broke off. The time and the cost are for the", went_on)
         problems, trust = self.outcome()
         known = memory.Memory(config.load("standin")).known              # a repair asks for them
