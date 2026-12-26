@@ -11,10 +11,13 @@ import threading
 from pathlib import Path
 
 from . import skills as skill_files
-from .config import Trouble, read_json, state_dir, write_json
+from .config import WORLD_DIR, Trouble, read_json, state_dir, write_json
 
-# Rookie's instructions and tools, the callers and the grading. After a change there, no old result counts.
-CODE = [Path(__file__).with_name(name) for name in ("loop.py", "tools.py", "drill.py")]
+# What Rookie reads and may do, how the model is asked, the callers and the grading. After a change there, no old
+# result counts.
+CODE = [*(Path(__file__).with_name(name) for name in
+          ("loop.py", "tools.py", "skills.py", "gate.py", "models.py", "standin.py", "drill.py")),
+        WORLD_DIR / "permissions.json"]
 _one_at_a_time = threading.Lock()      # test calls run side by side and share the file
 
 

@@ -104,6 +104,7 @@ def apply(answers: list, skills_dir) -> None:
 
 def save(answers: list) -> None:
     write_json(state_dir() / "answers.json", answers)
+    (state_dir() / "drill.json").unlink(missing_ok=True)        # those calls were graded without this answer
 
 
 def load() -> list:

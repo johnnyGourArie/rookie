@@ -217,7 +217,8 @@ def study(model, skills_dir, tell=lambda text: None) -> tuple[list, list, dict]:
     """
     findings, dropped = learn(model, tell)
     write_json(state_dir() / "findings.json", findings)
-    (state_dir() / "answers.json").unlink(missing_ok=True)
+    for name in ("answers.json", "drill.json"):         # they belong to the rules it had until now
+        (state_dir() / name).unlink(missing_ok=True)
     start_from_the_handbook(skills_dir)
     apply(findings, skills_dir)
     keep_fixes(skills_dir)

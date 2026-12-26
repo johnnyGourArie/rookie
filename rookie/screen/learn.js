@@ -181,7 +181,7 @@ export function endInterview(text) {
 
 /* ---------- everything it knows ---------- */
 
-const SOURCES = {handbook: "handbook", calls: "calls", trainer: "trainer", fixed: "repairs"};
+const SOURCES = {handbook: ["handbook", "handbook"], calls: ["call", "calls"], trainer: ["trainer", "trainer"], fixed: ["repair", "repairs"]};
 export function showKnowledge() {
   const rules = app.state.skills.flatMap((skill) => skill.rules), counts = {};
   for (const rule of rules) { const [from] = origin(rule.source); counts[from] = (counts[from] || 0) + 1; }
@@ -189,7 +189,7 @@ export function showKnowledge() {
   $("knows").hidden = false;
   $("rule-count").replaceChildren("I know ", el("b", "", plural(rules.length, "rule")));
   $("sources").replaceChildren(...known.map((from) => { const part = el("i", from); part.style.setProperty("--share", counts[from]); return part; }));
-  $("source-key").replaceChildren(...known.map((from) => el("span", from, `${counts[from]} ${SOURCES[from]}`)));
+  $("source-key").replaceChildren(...known.map((from) => el("span", from, plural(counts[from], ...SOURCES[from]))));
   $("knowledge-title").textContent = `${plural(rules.length, "rule")} in ${plural(app.state.skills.length, "short file")}`;
   $("files").replaceChildren(...app.state.skills.map((skill) => el("section", "file", el("h3", "", skillName(skill.name)), el("p", "quiet small", skill.description),
     ...skill.rules.map((rule) => { const [from, words] = origin(rule.source); return el("p", "rule " + from, rule.text, GAP, el("span", "chip " + from, words)); }))));

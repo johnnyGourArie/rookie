@@ -1,5 +1,6 @@
 """Self-repair on a throwaway git repository, with the scripted model."""
 import contextlib
+import gc
 import io
 import json
 import unittest
@@ -8,9 +9,10 @@ from unittest import mock
 
 from rookie import ask, drill, fix, guard, models, pulls, shadow, skills
 from rookie.__main__ import main
-from rookie.config import state_dir
-from rookie.scenarios import decisions, regressions, suite
+from rookie.config import Trouble, state_dir, write_json
+from rookie.scenarios import decisions, exam, regressions, suite
 from rookie.standin import StandInModel
+from rookie.words import KINDS
 
 from .helpers import RepoTest, git, newcomers
 
@@ -112,6 +114,29 @@ class SelfRepair(RepoTest):
             self.assertEqual(Counter(as_it_was for as_it_was, _ in ran), {True: 1, False: 1})   # all known by now
         self.assertEqual((first.check.ran, sum(total for _, total in first.check.after.values())), (8, 44))
         self.assertIn("8 of the 44 test calls were run again", pulls.text(first))
+        self.assertNotIn("second try", pulls.text(first))
+
+    def test_a_second_try_is_told(self):
+        case, run_call, stumbled = self.failed_test_call(), drill.run_call, []
+
+        def stumbles(scenario, model, skills_dir, *rest):
+            result = run_call(scenario, model, skills_dir, *rest)
+            if skills_dir != self.root / "skills" and scenario.id == "late_fee_new-1" and not stumbled:
+                stumbled.append(True)
+                result.problems = ["unexpected waive_late_fee"]
+            return result
+        with mock.patch.object(drill, "run_call", stumbles):
+            result = fix.repair(case, self.settings, self.model, None, root=self.root)
+        self.assertTrue(result.ok)
+        self.assertIn("1 of them went wrong at first and had a second try", pulls.text(result))
+
+    def test_nothing_of_a_repair_stays_in_the_temp_folder(self):
+        result = fix.repair(self.failed_test_call(), self.settings, self.model, None, root=self.root)
+        work = result.work
+        self.assertTrue((work / "skills").is_dir())
+        del result
+        gc.collect()
+        self.assertFalse(work.exists())
 
     def test_the_same_change_is_not_tested_twice(self):
         steps = []
@@ -281,3 +306,22 @@ class ChangedMind(RepoTest):
         self.answer("payments", "own", "Split every bill above ₪200.")
         self.assertFalse(self.wants("payment_plan"))
         self.assertEqual(ask.load()[0]["decision"], "own")
+
+    def test_no_test_call_punishes_rookie_for_a_rule_of_the_trainers_own(self):
+        """They ask for five years, as the calls do. Rookie would be marked wrong for doing what it was told."""
+        write_json(state_dir() / "drill.json", {"results": []})
+        self.answer("late-fees", "new_rule", "Cancel the late fee for customers of 10 or more years.")
+        self.assertFalse((state_dir() / "drill.json").exists())             # it was graded before this answer
+        self.assertEqual({s.kind for s in suite("visible")}, set(KINDS) - {"late_fee_loyal", "late_fee_new"})
+        with self.assertRaisesRegex(Trouble, "about late fees were left out"):
+            exam("late-fees")
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            main(["drill", "--provider", "standin"])
+        self.assertIn("Test calls about late fees were left out", " ".join(said.getvalue().split()))
+        self.assertIn("of 18 went right", said.getvalue())
+        self.wants("usage_alert")
+        result = fix.repair(fix.saved_mistake(self.root), self.settings, self.model, None, root=self.root)
+        self.assertIn("about late fees were left out", pulls.text(result))
+        self.answer("late-fees", "calls")
+        self.assertEqual(len(suite("visible")), 22)

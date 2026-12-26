@@ -24,6 +24,7 @@ jobs:
         exclude:                  # GitHub can run out of Macs, and a check that never ran looks failed.
           - {os: macos-latest, started_by: push}      # For a Mac: Actions, clean computer, Run workflow.
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

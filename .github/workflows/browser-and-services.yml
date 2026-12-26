@@ -18,6 +18,7 @@ concurrency:                      # a newer push replaces a run that has not fin
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

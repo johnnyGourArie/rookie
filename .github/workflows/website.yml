@@ -19,6 +19,7 @@ concurrency:
 jobs:
   turned-on:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       address: ${{ steps.ask.outputs.address }}
     steps:
@@ -35,6 +36,7 @@ jobs:
     needs: turned-on
     if: needs.turned-on.outputs.address
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}

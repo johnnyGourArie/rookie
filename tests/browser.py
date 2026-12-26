@@ -28,6 +28,7 @@ from rookie.screen import pages, server
 from rookie.standin import StandInModel
 
 from .helpers import PASSED, RUNNING, GitHubTest, RepoTest, git, newcomers
+from .test_fix import LIVE_CALL
 
 CLICKS = Path(__file__).with_name("clicks")
 SCORES = config.ROOT / "results" / "scores.json"
@@ -192,6 +193,20 @@ class PullRequest(Story, GitHubTest):
         self.assertIn("I've taken care of it", seen["lastWords"])
         self.assertTrue(self.github.pulls[1]["merged"])
         self.assertIn("mistake R001]", self.rules())
+
+    def test_a_repair_that_does_not_get_to_github_is_not_lost(self):
+        yesterday = [*LIVE_CALL[:-1], dict(LIVE_CALL[-1], at=time.time() - 26 * 3600 - 300)]
+        fix.report_mistake(yesterday, ["waive_late_fee"], "late_fee", False, "", "stand-in", self.root)
+        self.github.down = True
+        seen = self.play("no_github.js")
+        self.assertRegex(seen["message"], r"did not get to GitHub .*error connecting.*\npython3 -m rookie fix --pr$")
+        self.assertEqual((seen["result"], seen["where"]), ("Passed the tests", "Branch rookie/fix-R001"))
+        self.assertEqual(seen["state"], "Approved")
+        self.assertIn("mistake R001]", self.rules())
+        self.assertEqual(seen["clock"].split("\n"), ["26 hours", "since the mistake"])
+        self.assertIn("Approved, 26 hours and 5 minutes after the mistake.", seen["verdict"])
+        self.assertTrue(seen["over"])                         # the message has nothing to say any more
+        self.assertEqual(seen["sources"].split("\n"), ["12 handbook", "1 repair"])
 
 
 # ------------------------------------------------------------------ a call in Hebrew

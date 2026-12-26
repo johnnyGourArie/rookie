@@ -4,6 +4,6 @@
 sherpa-onnx>=1.13,<2
 
 # The services you have a key for. The first two also listen, and the first and third speak Hebrew:
-elevenlabs>=2.85
-openai>=3.74
-google-genai>=3.12; python_version >= "3.11"
+elevenlabs>=2.85,<3
+openai>=3.74,<4
+google-genai>=3.12,<4; python_version >= "3.11"

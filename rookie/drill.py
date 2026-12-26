@@ -5,9 +5,12 @@ sounded. Test calls run on private copies, so every action is allowed.
 """
 from __future__ import annotations
 
+import contextlib
+import queue
 import re
+import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from collections import deque
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -193,19 +196,52 @@ def run(scenarios: list, model, skills_dir, settings, caller_model=None,
 
     def one(scenario):
         problems = memory.known(scenario, skills_dir) if memory else None
-        if problems is None:
-            result = run_call(scenario, model, skills_dir, settings, caller_model, folder / f"{scenario.id}.jsonl")
-            if memory:
-                memory.remember([result], skills_dir)       # at once, in case the run breaks off
-        else:
-            result = Result(scenario, problems)
-        heard(result)
+        if problems is not None:
+            return Result(scenario, problems)
+        result = run_call(scenario, model, skills_dir, settings, caller_model, folder / f"{scenario.id}.jsonl")
+        if memory:
+            memory.remember([result], skills_dir)       # at once, in case the run breaks off
         return result
 
-    first = one(scenarios[0])            # alone, so a bad key fails once and not 22 times
-    with ThreadPoolExecutor(max_workers=settings.workers) as pool:
-        rest = list(pool.map(one, scenarios[1:]))       # an error here cancels what has not started
-    return Report([first] + rest, model.model, time.monotonic() - started)
+    results = {}
+    for jobs in (scenarios[:1], scenarios[1:]):         # the first one alone, so a bad key fails once and not 22 times
+        for scenario, result in side_by_side(one, jobs, settings.workers):
+            results[scenario.id] = result
+            heard(result)
+    return Report([results[scenario.id] for scenario in scenarios], model.model, time.monotonic() - started)
+
+
+def side_by_side(do, jobs: list, workers: int):
+    """Runs do(job) for every job, several at a time, and gives (job, result) as soon as one is done.
+
+    After an error no new call starts, and the ones on the line may end. Ctrl+C waits for nobody: these threads
+    end with the program. Python's own pool would first run every call that is left, and pay for it.
+    """
+    left, done = deque(jobs), queue.SimpleQueue()
+
+    def work():
+        with contextlib.suppress(IndexError):           # nothing left to do
+            while True:
+                job = left.popleft()
+                try:
+                    done.put((job, do(job), None))
+                except Exception as error:
+                    done.put((job, None, error))
+
+    threads = [threading.Thread(target=work, daemon=True) for _ in range(min(workers, len(jobs)))]
+    for thread in threads:
+        thread.start()
+    try:
+        for _ in jobs:
+            job, result, error = done.get()
+            if error:
+                left.clear()
+                for thread in threads:
+                    thread.join()
+                raise error
+            yield job, result
+    finally:
+        left.clear()
 
 
 def update_levels(report: Report, ledger) -> list[str]:

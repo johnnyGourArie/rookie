@@ -67,6 +67,18 @@ def decisions() -> dict:
                if a.get("habit") and a["decision"] in ("calls", "handbook")}}
 
 
+def own_rules() -> list[str]:
+    """The skills in which the trainer answered with a rule of their own."""
+    return sorted({a["finding"]["skill"] for a in _answers() if a["decision"] not in ("calls", "handbook")})
+
+
+def left_out() -> str:
+    """Which test calls are missing, and why. None, while the trainer only chose between the handbook and the calls."""
+    skills = " and ".join(skill.replace("-", " ") for skill in own_rules())
+    return skills and (f"Test calls about {skills} were left out: there you gave Rookie a rule of your own, "
+                       "and these made-up calls don't know what it asks for.")
+
+
 def overrule(scenario: Scenario) -> bool:
     """After a call the trainer may want just what their answer "follow the handbook" rules out. What they say last
     counts, for the test calls as well: else no repair could ever pass them. Returns whether they had said so."""
@@ -171,8 +183,8 @@ def needs_teaching(scenario: Scenario) -> bool:
 def suite(split: str = "visible", per_kind: int = 2) -> list[Scenario]:
     """The same calls every time. Rookie's repairs never see the hidden ones."""
     first = {"visible": 0, "hidden": 2000}[split]     # 1000 was read, to see what still went wrong
-    chosen = decisions()
-    return [make(kind, first + i, chosen) for kind in KINDS for i in range(per_kind)]
+    chosen, own = decisions(), own_rules()
+    return [make(kind, first + i, chosen) for kind in KINDS if SKILL_OF.get(kind) not in own for i in range(per_kind)]
 
 
 def exam(skill: str, calls: int = 35) -> list[Scenario]:
@@ -181,6 +193,8 @@ def exam(skill: str, calls: int = 35) -> list[Scenario]:
     if not kinds:
         others = ", ".join(sorted(set(SKILL_OF.values())))
         raise Trouble(f"There are no test calls for {skill}. There are for: {others}.")
+    if skill in own_rules():
+        raise Trouble(left_out())
     chosen = decisions()
     return [make(kinds[i % len(kinds)], 5000 + i, chosen) for i in range(calls)]
 

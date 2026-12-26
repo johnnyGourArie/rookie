@@ -251,6 +251,8 @@ def cmd_drill(args) -> None:
         if not calls:
             out("  No mistakes have become tests yet.")
             return
+    if not args.regressions:
+        tell_what_is_left_out()
     if args.compare:
         compare(model, settings, callers)
         return
@@ -269,6 +271,11 @@ def cmd_drill(args) -> None:
             out(f"\n  To let it repair one of these:  {bold(COMMAND + ' fix')}")
     if args.strict and report.passed < report.total:
         raise SystemExit(1)
+
+
+def tell_what_is_left_out() -> None:
+    if scenarios.left_out():
+        console.paragraph(scenarios.left_out(), color=yellow)
 
 
 def compare(model, settings, callers) -> None:
@@ -359,6 +366,7 @@ def cmd_swap(args) -> None:
         raise Trouble(f"You already use {ours.model}. Name another provider, or provider:model.")
     stand_in_warning(ours)
     calls = scenarios.suite("visible") + scenarios.suite("hidden") + scenarios.regressions()
+    tell_what_is_left_out()
     callers, reports = terminal.caller_model(ours), {}
     sides = [(s, models.load(s)) for s in (theirs, ours)]     # the newcomer first: its key may be bad
     for settings, model in sides:
@@ -395,6 +403,11 @@ def pick_case(args, settings) -> fix.Case:
 
 
 def cmd_fix(args) -> None:
+    waiting = pulls.pending()
+    if args.pr and waiting and not waiting[-1]["number"]:           # it was proved before, but is not on GitHub yet
+        pulls.check_github()
+        it_waits(pulls.put_on_github(waiting[-1]))
+        return
     pulls.check_ready(pr=args.pr)
     settings = config.load(args.provider, args.model)
     stand_in_warning(settings)
@@ -413,7 +426,13 @@ def cmd_fix(args) -> None:
                       f"To try another failed call, take its name from the drill:  {COMMAND} fix --case NAME")
     record = pulls.publish(result, open_pr=args.pr)
     terminal.show_repair(result)
-    console.title("It waits for your answer", record["url"] or f"on the branch {record['branch']}, not pushed")
+    it_waits(record)
+
+
+def it_waits(record: dict) -> None:
+    console.title("It waits for your answer", record["url"] or f"on the branch {record['branch']}, not on GitHub")
+    if record.get("problem"):
+        out(console.message(record["problem"], 4))
     out(f"    {bold(COMMAND + ' approve')}")
     out(f"    {bold(COMMAND + ' reject --why ' + chr(34) + '...' + chr(34))}")
 

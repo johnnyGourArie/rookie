@@ -1,6 +1,9 @@
 # Keys never go in the repo
 .env
+.env.*
+!.env.example
 *.key
+*.pem
 
 # Runtime state: traces, permission levels, findings, voice files
 state/

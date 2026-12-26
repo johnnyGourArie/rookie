@@ -1,5 +1,5 @@
 // The Repair view: the mistake, every attempt to fix it with its tests, and the trainer's yes or no.
-import {$, GAP, app, button, el, icon, minutes} from "./core.js";
+import {$, GAP, app, button, el, icon, minutes, quiet} from "./core.js";
 import {sign} from "./sound.js";
 import {duration, origin, plainly, plural, problem, skillName, testName} from "./words.js";
 
@@ -24,7 +24,9 @@ export function showMistake(mistake) {
 }
 export function tick() {
   const clock = $("mistake").querySelector(".clock b");
-  if (clock && mistakeAt) clock.textContent = minutes((approvedAt || app.link.now()) - mistakeAt);
+  if (!clock || !mistakeAt) return;
+  const since = (approvedAt || app.link.now()) - mistakeAt, hours = Math.floor(since / 3600000);
+  clock.textContent = hours < 2 ? minutes(since) : plural(hours, "hour");
 }
 
 /* ---------- an attempt ---------- */
@@ -213,6 +215,7 @@ function markdown(text) {
 
 export function showWaiting(record, ending) {
   $("answer-fix").hidden = !record;
+  if (ending) quiet();                                 // what a message said about it is over
   $("approve").disabled = $("reject").disabled = !record || Boolean(app.state.busy);
   if (!record) {
     const state = $("pr-head").querySelector(".state");

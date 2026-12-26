@@ -68,7 +68,9 @@ export function testName(id) {
 }
 
 // The program writes "79m28s".
-export const duration = (text) => text.replace(/^(\d+)m(\d+)s$/, (_, m, s) => [Number(m) && plural(Number(m), "minute"), plural(Number(s), "second")].filter(Boolean).join(" and "));
+// "79m28s" or "26h05m", in words.
+export const duration = (text) => text.replace(/^(\d+)([hm])(\d+)[ms]$/, (_, many, unit, few) =>
+  [Number(many) && plural(Number(many), unit === "h" ? "hour" : "minute"), plural(Number(few), unit === "h" ? "minute" : "second")].filter(Boolean).join(" and "));
 
 export const initials = (name) => name.split(" ").map((part) => part[0]).join("");
 export const years = (count) => (count === 1 ? "1 year" : `${count} years`);

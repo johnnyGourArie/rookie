@@ -9,7 +9,7 @@ import json
 import shutil
 import tempfile
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import weakref
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,7 +19,7 @@ from . import skills as skill_files
 from .config import HEBREW, ROOT, WORLD_DIR, Trouble, read_json, state_dir, write_json
 from .gate import Ledger, Policy
 from .memory import Memory
-from .models import ModelError, SavedModel
+from .models import SavedModel
 from .scenarios import Scenario, overrule, regressions, suite
 from .tools import REASONS, customers
 
@@ -276,6 +276,7 @@ class Verification:
     after: dict = field(default_factory=dict)
     reproduced: bool = True
     ran: int = 0                                    # test calls run again with the change
+    again: int = 0                                  # those of them that went wrong at first, and had a second try
 
 
 class _Bench:
@@ -300,17 +301,10 @@ class _Bench:
             return result
 
         results: dict = {}
-        with ThreadPoolExecutor(max_workers=self.settings.workers) as pool:
-            running = {pool.submit(one, job): job[0] for job in jobs}
-            try:
-                for done, future in enumerate(as_completed(running), 1):
-                    name = running[future]
-                    results[name] = future.result()
-                    self.progress("testing", done=done, total=len(jobs), side=name[0],
-                                  id=results[name].scenario.id, passed=results[name].passed)
-            except ModelError:           # the service failed: do not pay for the rest
-                pool.shutdown(cancel_futures=True)
-                raise
+        for (name, scenario, _, _), result in drill.side_by_side(one, jobs, self.settings.workers):
+            results[name] = result
+            self.progress("testing", done=len(results), total=len(jobs), side=name[0],
+                          id=scenario.id, passed=result.passed)
         return results
 
 
@@ -339,9 +333,10 @@ def verify(case: Case, current: Path, changed: Path, bench: _Bench, root: Path) 
     jobs = [(("after", s.id), s, changed, group == "earlier mistakes") for group, s in cases
             if group == "earlier mistakes" or known(s, changed) is None]
     results.update(bench.run(jobs))
-    bench.run([job for job in jobs if not results[job[0]].passed])   # a model can stumble once
+    wrong = [job for job in jobs if not results[job[0]].passed]
+    bench.run(wrong)                                 # a model can stumble once
 
-    check = Verification(True, reproduced=not results[("before", "new")].passed, ran=len(jobs))
+    check = Verification(True, reproduced=not results[("before", "new")].passed, ran=len(jobs), again=len(wrong))
     broken, hidden_broken = [], 0
     rows = [{"id": case.scenario.id, "group": "the failed call", "before": not check.reproduced,
              "after": True}]
@@ -395,6 +390,7 @@ def repair(case: Case, settings, model, callers, root: Path = ROOT, attempts: in
     work = Path(tempfile.mkdtemp(prefix="rookie-fix-"))
     current, changed = root / "skills", work / "skills"
     result = Repair(case, work=work, model=model.model)
+    weakref.finalize(result, shutil.rmtree, work, ignore_errors=True)       # it goes when nobody needs the repair
 
     def no(by: str, why: str) -> None:
         case.tried.append(not_this(case.failed_at, result.change(), by, why))

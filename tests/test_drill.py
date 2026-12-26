@@ -2,6 +2,8 @@
 import contextlib
 import io
 import json
+import threading
+import time
 import unittest
 from collections import Counter
 from unittest import mock
@@ -58,6 +60,40 @@ class Outage(unittest.TestCase):
         for goodbye in ("", "[hangup]", "Bye. [HANGUP]"):
             script = Script(Reply(goodbye, model="stand-in"))
             self.assertIsNone(drill.ModelCaller(script, suite("visible")[0]).next("Hello?"))
+
+    def test_ctrl_c_starts_no_more_calls_and_waits_for_none(self):
+        started, enough = [], threading.Event()
+        self.addCleanup(enough.set)
+
+        def call(number):
+            started.append(number)
+            if number:
+                enough.wait(20)
+            return threading.current_thread().daemon
+        begin = time.monotonic()
+        with self.assertRaises(KeyboardInterrupt):
+            for _, daemon in drill.side_by_side(call, list(range(40)), 4):
+                self.assertTrue(daemon)                 # for any other thread Python waits when the program ends
+                raise KeyboardInterrupt
+        self.assertLess(time.monotonic() - begin, 10)
+        enough.set()
+        time.sleep(0.2)
+        self.assertLessEqual(len(started), 5)
+
+    def test_after_an_error_the_calls_on_the_line_may_end(self):
+        ended = []
+
+        def call(number):
+            if number == 0:
+                raise ModelError("API error 529: Overloaded")
+            time.sleep(0.1)
+            ended.append(number)
+        with self.assertRaisesRegex(ModelError, "Overloaded"):
+            list(drill.side_by_side(call, list(range(40)), 4))
+        at_the_error = len(ended)
+        time.sleep(0.2)
+        self.assertEqual(len(ended), at_the_error)       # nobody pays for a call after it
+        self.assertLess(at_the_error, 8)
 
     def test_the_old_answers_stay_until_there_is_a_model_to_replace_them(self):
         no_model = mock.patch.object(models, "load", side_effect=models.NoModel("No key."))

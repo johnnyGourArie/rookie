@@ -78,9 +78,12 @@ class RepoTest(unittest.TestCase):
         self.settings = config.load("standin")
 
 
-PASSED = [{"status": "completed", "conclusion": "success", "html_url": "https://ci"}]
-FAILED = [{"status": "completed", "conclusion": "failure", "html_url": "https://ci"}]
-RUNNING = [{"status": "in_progress", "conclusion": None, "html_url": "https://ci"}]
+def check(name, conclusion):
+    status = "completed" if conclusion else "in_progress"
+    return {"name": name, "status": status, "conclusion": conclusion, "html_url": "https://ci"}
+
+
+PASSED, FAILED, RUNNING = [check("test", "success")], [check("test", "failure")], [check("test", None)]
 
 
 class FakeGitHub:
@@ -89,6 +92,7 @@ class FakeGitHub:
     def __init__(self, remote, workshop):
         self.remote, self.workshop = remote, workshop
         self.pulls, self.comments, self.checks = {}, [], [PASSED]
+        self.down = False
 
     def head(self, number):
         return git(self.remote, "rev-parse", self.pulls[number]["head"]).strip()
@@ -104,6 +108,11 @@ class FakeGitHub:
     def __call__(self, root, path="", method="GET", **fields):
         if not path:
             return {"permissions": {"push": True}}
+        if path.startswith("pulls?"):
+            branch = path.partition("&head={owner}:")[2]
+            return [pull for pull in self.pulls.values() if (pull["head"], pull["state"]) == (branch, "open")]
+        if self.down:
+            raise fix.FixError("gh api repos/{owner}/{repo}/pulls failed: error connecting to api.github.com")
         if path == "pulls":
             number = len(self.pulls) + 1
             self.pulls[number] = dict(fields, number=number, state="open", merged=False, merged_at=None,

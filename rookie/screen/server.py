@@ -211,7 +211,7 @@ class Screen:
         if self.private:
             return {"text": pulls.text(self.proposal)} if self.proposal else None
         for record in pulls.pending()[-1:]:
-            return dict(record, text=Path(record["body"]).read_text(encoding="utf-8"))
+            return dict(record, text=pulls.body(record))
         return None
 
     def scores(self) -> dict | None:
@@ -406,6 +406,8 @@ class Screen:
             record = pulls.publish(result, self.root, open_pr)
         self.publish("fix", step="published", branch=record["branch"], url=record["url"],
                      body=pulls.text(result))
+        if record.get("problem"):
+            raise config.Trouble(record["problem"])
 
     def approve(self) -> None:
         if self.private:
