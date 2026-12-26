@@ -100,7 +100,8 @@ class FirstVisit(Terminal):
                 self.assertIn(why, said.getvalue())
 
     def test_a_port_that_is_taken_is_said_and_not_a_crash(self):
-        with pages.make_tour(0) as first:
+        started = AssertionError("it started all the same")         # and would serve its page for ever
+        with pages.make_tour(0) as first, mock.patch.object(pages.Server, "serve_forever", side_effect=started):
             for argv in (("tour",), ("screen", "--provider", "standin")):
                 shown = self.rookie(*argv, "--no-browser", "--port", str(first.server_port))
                 self.assertIn(f"Port {first.server_port} is not free", shown)

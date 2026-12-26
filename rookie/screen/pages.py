@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import html
+import os
 import shutil
 import threading
 import webbrowser
@@ -72,6 +73,7 @@ class Server(ThreadingHTTPServer):
 
     daemon_threads = True
     request_queue_size = 64
+    allow_reuse_address = os.name == "posix"    # on Windows it would let two programs have the same port
 
     def __init__(self, port: int, handler: type):
         try:
