@@ -122,7 +122,7 @@
             <div id="talk" role="log" aria-label="What was said" tabindex="0"></div>
             <div id="approval" class="decide" role="alertdialog" aria-labelledby="approval-text" hidden>
               <span class="tag">You are the trainer</span>
-              <p id="approval-text"></p>
+              <p id="approval-text" tabindex="-1"></p>
               <p class="quiet small" id="approval-skill"></p>
               <div class="row"><button class="green" id="allow">Yes, do it</button><button id="deny">No</button></div>
             </div>
@@ -137,7 +137,7 @@
             <div id="review" class="decide" hidden>
               <div id="review-ask">
                 <span class="tag">You are the trainer</span>
-                <p>Did Rookie get that right?</p>
+                <p tabindex="-1">Did Rookie get that right?</p>
                 <div class="row"><button id="right">Yes</button><button id="wrong">No, it made a mistake</button></div>
               </div>
               <form id="mistake-form" hidden>
@@ -238,7 +238,7 @@
       <div><span class="tag" id="q-number"></span><p id="q-text" aria-live="polite"></p></div>
       <button id="q-close" class="round" aria-label="Hang up" title="Hang up"></button>
     </div>
-    <div class="sides" id="q-sides">
+    <div class="sides" id="q-sides" role="group" aria-labelledby="q-text" tabindex="-1">
       <div class="side"><h3>The handbook says</h3><p id="q-handbook"></p><button data-choice="handbook">Follow the handbook</button></div>
       <div class="side"><h3>In the calls</h3><p id="q-calls"></p><p class="quiet small" id="q-where"></p><button data-choice="calls">Do what they do</button></div>
     </div>

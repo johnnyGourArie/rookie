@@ -1,5 +1,5 @@
 // The Learn view: the handbook, the recorded calls, what Rookie found in them, and the questions it asks.
-import {$, GAP, all, app, button, close, el, icon, minutes, open, wait} from "./core.js";
+import {$, GAP, all, app, ask, button, close, el, icon, minutes, open, wait} from "./core.js";
 import {call, origin, plural, reasonName, skillName} from "./words.js";
 
 /* ---------- the handbook and the calls ---------- */
@@ -170,7 +170,8 @@ export function showQuestion(q) {
   $("q-words").value = "";
   handbook.textContent = q.handbook ? "Follow the handbook" : "No, don't do it";
   calls.textContent = q.handbook ? "Do what they do" : "Yes, do it too";
-  open("interview", handbook);
+  open("interview", $("q-sides"));
+  ask(null, handbook, calls);
 }
 export function endInterview(text) {
   $("q-number").textContent = "All answered";

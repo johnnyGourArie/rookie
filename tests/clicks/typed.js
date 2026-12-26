@@ -73,7 +73,6 @@ require('./open')(async ({ page, tab, press, job, say, sayAndAllow, lastWords, s
     await page.waitForFunction((n) => document.getElementById('q-number').textContent.startsWith(`Question ${n}`), seen.asked.length + 1);
     seen.asked.push(await page.textContent('#q-number'));
     await shot(`question-${seen.asked.length}`);
-    await page.waitForTimeout(600);                                   // reads it: a faster click is a double click
     await press(`#interview [data-choice="${choice}"]`, '/answer');
   }
   await page.waitForSelector('#interview', { state: 'hidden' });

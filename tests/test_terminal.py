@@ -1,12 +1,15 @@
 """What a person sees in the terminal: the welcome, the recorded day, a typed call and a repair."""
 import contextlib
+import functools
 import io
 import json
 import os
 import re
+import select
 import shutil
 import subprocess
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -51,6 +54,37 @@ class Terminal(RepoTest):
         with self.typing(*typed):
             command.main(list(argv))
         return self.shown
+
+
+@unittest.skipIf(os.name == "nt", "Python has no pretend terminal on Windows")
+class TypedAhead(RepoTest):
+    def test_the_callers_next_line_is_not_the_trainers_yes(self):
+        """In a real terminal, because only that one keeps what is typed before anybody asks for it."""
+        import pty
+        ledger = gate.Ledger(gate.Policy(), "stand-in")
+        ledger.set("late-fees", "ask_first")
+        here, there = pty.openpty()
+        rookie = subprocess.Popen([sys.executable, "-m", "rookie", "chat"], stdin=there, stdout=there, stderr=there,
+                                  cwd=config.ROOT, env={**os.environ, "ROOKIE_PROVIDER": "standin", "NO_COLOR": "1"})
+        for ends in (functools.partial(os.close, here), functools.partial(os.close, there), rookie.wait, rookie.kill):
+            self.addCleanup(ends)                     # the last one first
+        shown = ""
+
+        def read(until, seconds=20):
+            nonlocal shown
+            end = time.monotonic() + seconds
+            while until not in " ".join(shown.split()) and time.monotonic() < end:
+                if select.select([here], [], [], 0.1)[0]:
+                    shown += os.read(here, 4096).decode("utf-8", "replace")
+            return until in " ".join(shown.split())           # the lines may be short
+        self.assertTrue(read("How can I help?"), shown)
+        os.write(here, b"There's an extra charge on my bill. What is it?\n")
+        self.assertTrue(read("four digits of your ID"), shown)
+        os.write(here, b"3815\nYes, thank you\n")
+        self.assertTrue(read("[y/N]"), shown)
+        self.assertFalse(read("Cancels the late fee", 1), shown)          # it waits for a person
+        os.write(here, b"yes\n")
+        self.assertTrue(read("Cancels the late fee"), shown)
 
 
 class FirstVisit(Terminal):
