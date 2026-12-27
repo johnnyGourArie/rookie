@@ -226,7 +226,8 @@ class Call(CheckedAnswers):
         customer's numbers come right under the rules."""
         rules = "\n".join(rule.line() for name in names for rule in self.skills[name].rules)
         if self.account.verified:
-            rules += "\n" + CHECK.format(self.account.in_short())
+            changed = "" if self.gate.exam else f", {self.account.what_changed()}"
+            rules += "\n" + CHECK.format(self.account.in_short() + changed)
         in_hebrew = self._in_hebrew(rules)
         return f"{rules}\nIn Hebrew, say: {in_hebrew}" if in_hebrew else rules
 
@@ -276,7 +277,10 @@ class Call(CheckedAnswers):
                 return self._result(call, {"blocked": decision.message, "say": self._truth(call.name)})
             if not decision.allowed:
                 return self._result(call, {"error": decision.message})
-        return self._result(call, self.account.run(call.name, call.args))
+        result = self.account.run(call.name, call.args)
+        if result.get("verified") and not self.gate.exam:
+            result["what_changed"] = self.account.what_changed()
+        return self._result(call, result)
 
     def _result(self, call, result: dict) -> ToolResult:
         self.trace.log("result", name=call.name, result=result)

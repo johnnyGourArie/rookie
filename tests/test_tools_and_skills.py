@@ -54,6 +54,19 @@ class Accounts(unittest.TestCase):
             record["bills"] = record["bills"][-count:] if count else []
             self.assertIn(words, Account(record).in_short())
 
+    def test_what_changed_on_the_bill(self):
+        plan, late = ["Flex 50GB", 119], ["Late payment fee", 25]
+        same = ", everything else is as before"
+        for before, now, words in (([plan], [plan, late], f"new on the latest bill: Late payment fee ₪25{same}"),
+                                   ([plan, late], [plan], f"no longer on the latest bill: Late payment fee ₪25{same}"),
+                                   ([plan], [["Flex 50GB", 129]], f"Flex 50GB is ₪129 now and was ₪119{same}"),
+                                   ([plan], [plan, late, late], f"new on the latest bill: Late payment fee ₪50{same}"),
+                                   ([plan], [plan], "nothing new on the latest bill"),
+                                   (None, [plan], "this is the first bill"), (None, None, "there is no bill yet")):
+            bills = [{"id": "2026-1", "lines": lines, "late_days": 0} for lines in (before, now) if lines]
+            with self.subTest(words):
+                self.assertEqual(Account({**customer(), "bills": bills}).what_changed(), words)
+
     def test_other_is_a_reason_only_the_second_time(self):
         account = Account(customer())
         self.assertIn("add_on: a paid add-on", account.run("log_call_reason", {"reason": "other"})["error"])
