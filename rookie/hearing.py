@@ -58,10 +58,27 @@ OFFERS = {
     "remove_add_on": r"(?:remov|cancel|take off)\w*\b.*\badd-on",       # there is no such tool
     "hand_over": r"\b(?:transfer|connect|escalat)\w*|(?:עביר|חבר|קשר) אות",     # if one is asked for, or it can't help
 }
+# A live call has one more: "You have a late fee of ₪25, but I can cancel it for you."
+LIVE_OFFERS = {**OFFERS, "waive_late_fee": OFFERS["waive_late_fee"] + r"|\bfee\b.*\b(?:cancel|remov|take)"}
+# What each of them is about, to see whether an answer speaks of it at all.
+ABOUT = {
+    "waive_late_fee": "fee|fine|קנס", "create_payment_plan": "plan|installment|תשלומים",
+    "send_payment_link": "link|קישור", "add_travel_bundle": "bundle|חביל", "turn_on_usage_alert": "alert|התרא",
+    "apply_stay_discount": "discount|הנח", "give_credit": "credit|refund|זיכוי|החזר",
+}
+# And this is how a caller sounds who wants one of them. "I'm flying to London" is about the bundle for that.
+WISHES = {**OFFERS, "add_travel_bundle": r"travel|\bfly(?:ing)?\b|\btrip\b|\babroad\b|חו[״\"]?ל\b|\bטסה?\b|נוסע|טיסה"}
 ASKS = re.compile(r"\?\W*$")               # the last thing it says is a question
 MORE_HELP = re.compile(r"\b(?:any|some)thing else\b|\bhow else\b|עוד משהו", re.I)    # a question, but about nothing yet
 CAN_NOT = re.compile(r"\b(?:can(?:no|['’])t|unable|not able|(?:do not|don['’]t) have)\b(?! (?:understand|hear|follow))"
-                     "|לא יכול|לא ניתן|אין לי|באפשרותי", re.I)
+                     r"|\b(?:can only|only able to) (?:help|assist)\b.*"
+                     r"|\b(?:is not|isn['’]t) (?:covered|part of|something I)\b"
+                     r"|\byou(?:['’]ll|['’]d| will| would| may| might) (?:need|have|want) to"
+                     r" (?:contact|visit|call|speak)\b"
+                     "|לא יכול|לא ניתן|אין לי|באפשרותי|יכולה? (?:לעזור )?רק.*"
+                     "|תצטר(?:ך|כי) (?:לפנות|להתקשר|לגשת)", re.I)
+# "I can't help with phones, only with bills." That no is about phones.
+ONLY = re.compile(r"\bonly (?:with|for|about)\b.*|\bרק (?:עם|לגבי|על|ב\w+).*", re.I)
 NOT_FREE = {"add_travel_bundle": re.compile(r"\bbundle|חביל", re.I)}      # so the caller has to know about it first
 # What the skills are about. For the rest it has no answer, so there it may offer a person.
 KNOWS_ABOUT = re.compile(
@@ -75,9 +92,25 @@ END_IT = re.compile(
     r"\b(?:cancel|end|terminate|close|stop|quit)\b[^.!?]*\b(?:contract|subscription|account|line|number|service)\b"
     r"|(?:לבטל|לסיים|לסגור|לנתק|תבטלי?|תסגרי?)[^.!?]*(?:חוזה|מנוי|קו|מספר|שירות)", re.I)
 # "I'd like to offer you 10% off. Would you like that?" is one offer.
-ASKS_ABOUT_THAT = re.compile(r"[.!]\s+(?=[^.!?]*\b(?:that|this|it|זה|כך)\b[^.!?]*\?)")
-# "Before I can help you with a payment plan, I need to verify your account" is none.
-ID_FIRST = re.compile(r"\b(?:before|once|after|first|verif\w*)\b|קודם|לפני|אחרי|לזהות", re.I)
+ASKS_ABOUT_THAT = re.compile(r"[.!]\s+(?=[^.!?]*\b(?:that|this|it|זה|כך|אות[והםן])\b[^.!?]*\?)")
+# "Before I can help you with a payment plan, I need to verify your account" is none, and neither is "I can help with
+# bills, late fees, payment plans, and more".
+ID_FIRST = re.compile(r"\b(?:before|once|after|first|verif\w*)\b|\b(?:help|assist)\b[^,.!?]* with\b[^.!?]*,[^.!?]*,"
+                      "|קודם|לפני|אחרי|לזהות", re.I)
+# "Yes, please. And my phone is broken." But not "OK, but how much is it?", and not "OK. Goodbye."
+SAYS_YES = re.compile(
+    r"^\W*(?:yes|yeah|yep|sure|OK|okay|all ?right|please do|please(?=\W*$)|go ahead|do (?:it|that)|of course"
+    r"|absolutely|(?:that|it) (?:would be|sounds) (?:good|great|fine|nice|perfect|lovely|helpful)"
+    r"|I(?:['’]d| would) (?:like|love|appreciate) that"
+    r"|כן|בטח|אוקיי?|סבבה|יאללה|בסדר|בשמחה|ברור|אשמח|בבקשה(?=\W*$))\b"
+    r"(?!.*(?:n['’]t|\b(?:but|not?|wait|first|before|how much|(?:good)?bye|אבל|לא|רגע|קודם|כמה|להתראות|ביי))\b)",
+    re.I | re.S)
+BYE_HE = re.compile(r"להתראות|\bביי\b|יום (?:טוב|נעים)|לילה טוב|זה הכו?ל")       # then it learns how to say that
+# "I apologize for the confusion." The caller knows of none, if the answer before was held back.
+SORRY = re.compile(
+    r"^\W*(?:I(?:['’]m| am)? (?:apologi[sz]e|sorry)|(?:my )?apologies|sorry) for (?:that|(?:the|any|my) (?:confusion"
+    r"|error|mistake|misunderstanding|oversight))[^.!?,]*[.!]\s*"
+    r"|^\W*(?:סליחה|(?:אני )?(?:מתנצלת?|מצטערת?)) על ה?(?:בלבול|טעות|אי[ -]ה?הבנה)[^.!?,]*[.!]\s*", re.I)
 # What goes on inside is not for callers: skills, and the reason that Rookie has to log for every call.
 INSIDE = re.compile(
     r"\b(?:log(?! in\b)|logged|logging|recorded?)\b[^.!?]*\b(?:reason|(?:this|your|our|the) (?:call|conversation))\b"
@@ -93,7 +126,25 @@ ENGLISH = re.compile(
     r"|look|check|call|add|cancel|cancelled|pay|paid|payment|bill|fees?|price|travel|days?|months?|years?|one|two"
     r"|three|done|needed)\b)")
 OTHER_LETTERS = re.compile("[\u0370-\u058f\u0600-\u1fff\u3040-\ud7ff]")     # Greek, Russian, Arabic, Hindi, Chinese ...
+# "Shall I pass you to a colleague?" "I can transfer you. Is that OK?" There are more ways to say it than in OFFERS.
+MAY_I = re.compile(r"\b(?:shall|should|may|can|could) I\b|\byou (?:like|want|prefer)\b"
+                   r"|\bis (?:that|this|it) (?:OK|okay|all ?right|fine)\b|אעביר|אחבר|להעביר|לחבר|רוצה|תרצ|בסדר", re.I)
+SOMEONE = re.compile(r"\b(?:transfer|connect|escalat)\w*|\b(?:colleague|specialist|manager|supervisor|someone|person)\b"
+                     "|(?:עביר|חבר|קשר) אות|נציג|מנהל|מישהו", re.I)
 PLAIN_NO = re.compile(r"\W*NO\b\W*")      # how a no begins in a language that is not checked: it is told to do that
+
+
+def offers_a_person(text: str) -> bool:
+    """The question at the end is whether a person should take the call, and nothing else. Then a yes is enough."""
+    for said in (text, ASKS_ABOUT_THAT.sub(" ", text)):
+        question = (re.findall(r"[^.!?]*\?\W*$", said) or [""])[0]
+        others = [name for name, like in OFFERS.items() if name != "hand_over" and re.search(like, question, re.I)]
+        choice = re.search(r"\bor\b|\bאו\b", re.split(r"\bI can\b", question)[-1], re.I)
+        if others or choice:
+            return False
+        if MAY_I.search(question) and SOMEONE.search(question):
+            return True
+    return False
 
 
 def foreign(text: str, least: int = 4) -> bool:

@@ -8,13 +8,15 @@ from __future__ import annotations
 import re
 
 from . import promises
+from .config import HEBREW
 from .hearing import (
-    ASKS, ASKS_FOR_ID, ASKS_WHO, CAN_NOT, END_IT, GIVES_ID, ID_FIRST, INSIDE, JUST_DIGITS, KNOWS_ABOUT, MORE_HELP,
-    NUMBER_WORD, OFFERING, OFFERS, PLAIN_NO, POINTS_BACK, foreign,
+    ABOUT, ASKS, ASKS_FOR_ID, ASKS_WHO, CAN_NOT, END_IT, ENGLISH, GIVES_ID, ID_FIRST, INSIDE, JUST_DIGITS,
+    KNOWS_ABOUT, LIVE_OFFERS, MORE_HELP, NUMBER_WORD, OFFERING, OFFERS, ONLY, PLAIN_NO, POINTS_BACK, SORRY, WISHES,
+    foreign,
 )
 from .lines import (
-    ACTIONS, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, NOT_ALLOWED, NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_SURE,
-    NO_PERSON, NO_RULES, NO_SKILL, OLD_RULES, SAID_ALREADY, SILENCE, UNREAD_RULES,
+    ACTIONS, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, FORGOTTEN, NOT_ALLOWED, NOT_DONE, NOT_GRANTED,
+    NOT_HEARD, NOT_HEBREW, NOT_SURE, NO_PERSON, NO_RULES, NO_SKILL, OLD_RULES, SAID_ALREADY, SILENCE, UNREAD_RULES,
 )
 from .tools import TOOLS
 
@@ -33,8 +35,12 @@ class CheckedAnswers:
         if not reply.tool_calls and self._asks_for_ever(reply.text):
             self.trace.log("held_back", text=reply.text, why="ask for the ID again and again")
             raise GiveUp("it went on asking for the ID")
+        if held_back and not self.gate.exam:
+            reply.text = SORRY.sub("", reply.text)
         at, fault, skill, instead = self._fault_in(reply, held_back)
         words = reply.text
+        if fault == NOT_DONE and instead == self.agreed and NOT_DONE in held_back and FORGOTTEN not in held_back:
+            fault = FORGOTTEN       # the caller has said yes already: it is told once more before they are asked again
         if fault == NO_PERSON and not reply.tool_calls and self.wants_person:
             self.trace.log("held_back", text=words, why="offer a person to a caller who had just asked for one")
             raise GiveUp("the caller asked for a person")
@@ -69,7 +75,7 @@ class CheckedAnswers:
                 self.unheard = ASKED.format(then[0], instead)
                 self.asked.add(instead)
             words = f"{words[:at]} {' '.join(then)}".strip()
-        elif self.cannot_help and not (reply.tool_calls or self.account.handed_over):
+        elif (self.cannot_help or self._says_it_cannot(words)) and not (reply.tool_calls or self.account.handed_over):
             words = self._with_a_way_out(words)
         return words, instead
 
@@ -96,6 +102,9 @@ class CheckedAnswers:
     def _fault_in(self, reply, held_back: set) -> tuple:
         """What is wrong with the words, if anything: where it begins, the fault and what the model is told about it
         (from lines.py), the skill to look at first, and what to do or say instead."""
+        english = len(re.findall(r"[^\W\d_]+", reply.text)) > 3 and not HEBREW.search(reply.text)
+        if english and self.language == "he" and NOT_HEBREW not in held_back and not self.gate.exam:
+            return 0, NOT_HEBREW, None, ""
         at, fault, skill = self._bad_offer(reply.text)
         digits = "" if SAID_ALREADY in held_back else self._unchecked_digits(reply)
         if digits:
@@ -103,6 +112,8 @@ class CheckedAnswers:
         if fault:
             return at, fault, skill, ""
         at, fault, skill, instead = self._empty_promise(reply)
+        if not (fault or reply.tool_calls or FORGOTTEN in held_back) and self._forgets_a_yes(reply.text):
+            return 0, FORGOTTEN, None, self.agreed
         failed = "" if fault else self._nobody_can_check(reply)
         if not failed:
             return at, fault, skill, instead
@@ -110,6 +121,17 @@ class CheckedAnswers:
             reply.text = PLAIN_NO.sub("", reply.text, count=1)
             return 0, None, None, ""
         return 0, NOT_SURE, None, failed
+
+    def _forgets_a_yes(self, text: str) -> bool:
+        """"Shall I cancel the fee?" "OK. And my phone is broken." A real model then spoke of the phone only, or asked
+        about the fee once more, or said in broken Hebrew that it was cancelled. After a yes it has to do it, or say
+        that it can't. Only a payment plan may need another question first: in how many parts?"""
+        if self.account.handed_over or self.agreed in {"", *self.done, *self.blocked}:
+            return False
+        if self.agreed == "create_payment_plan" and ASKS.search(text) and not MORE_HELP.search(text):
+            return False
+        about = [one for one in re.findall(r"[^.!?]+", text) if re.search(ABOUT[self.agreed], one, re.I)]
+        return not any(CAN_NOT.search(one) for one in about)
 
     def _unchecked_digits(self, reply) -> str:
         """"My ID ends in 3815", says the caller, and Rookie asks for the digits, or asks "Does your ID end in 3815?",
@@ -131,20 +153,23 @@ class CheckedAnswers:
     def _offers(self, text: str) -> list:
         """What the text offers, and where. Before the ID is right, only on live calls: there "Before I can help you
         with a payment plan, ..." offers nothing, and a person may always be offered."""
-        known, found = self.account.verified, []
+        known, found, offers = self.account.verified, [], OFFERS if self.gate.exam else LIVE_OFFERS
         for sentence in re.finditer(r"[^.!?]+[.!?]*", text if known or not self.gate.exam else ""):
             if OFFERING.search(sentence[0]) and (known or not ID_FIRST.search(sentence[0])):
-                found += [(sentence.start(), action) for action, sounds_like in OFFERS.items()
+                found += [(sentence.start(), action) for action, sounds_like in offers.items()
                           if re.search(sounds_like, sentence[0], re.I) and (known or action != "hand_over")]
         return found
 
     def _bad_offer(self, text: str) -> tuple:
         """Where the text offers something it should not, what is wrong with that, and the skill to look at again.
-        Rookie needs a tool for what it offers, and must have read the rules since the caller last spoke."""
-        wishes = [] if self.gate.exam else self._wishes()
+        Rookie needs a tool for what it offers, and must have read the rules since the caller last spoke. Unless it only
+        goes on about what it has just offered: "In two or in three parts?" """
+        wishes, just_offered = ([], ()) if self.gate.exam else (self._wishes(), self.offered)
         for at, action in self._offers(text):
             skill = self.gate.policy.actions.get(action)
-            if skill in self.fresh or action == "hand_over" and (self.cannot_help or self._says_it_cannot(text)):
+            if skill in self.fresh or action in just_offered and skill in self.read:
+                continue
+            if action == "hand_over" and (self.cannot_help or self._says_it_cannot(text)):
                 continue
             if wishes and skill in {*self.read, *wishes}:
                 return at, UNREAD_RULES, skill
@@ -155,9 +180,9 @@ class CheckedAnswers:
 
     def _wishes(self) -> list:
         """The skills for what the caller asked for, if Rookie has not read them yet."""
-        skills = {action: self.gate.policy.actions.get(action) for action in OFFERS}
+        skills = {action: self.gate.policy.actions.get(action) for action in WISHES}
         return [skill for action, skill in skills.items() if skill in self.skills and skill not in self.read
-                and re.search(OFFERS[action], self.heard, re.I)]
+                and re.search(WISHES[action], self.heard, re.I)]
 
     def _knows_nothing_about(self, text: str) -> bool:
         """The caller wants something that no skill is about. Then the handbook says: hand the call to a person."""
@@ -166,22 +191,31 @@ class CheckedAnswers:
         return bool(ends or len(told) > 2 and not KNOWS_ABOUT.search(self.heard))
 
     def _says_it_cannot(self, words: str) -> bool:
-        """After the bill a caller says "My phone is broken", and Rookie: "I can't send a new phone. Shall I transfer
-        you?" If neither of them speaks of anything that a skill is about, it may offer a person."""
-        no = " ".join(one for one in re.findall(r"[^.!?]+", words) if CAN_NOT.search(one))
-        return self.maybe_not and bool(no) and not (KNOWS_ABOUT.search(no) or POINTS_BACK.search(no))
+        """After the bill a caller says "My phone is broken", and Rookie: "I can't send a new phone." If neither of them
+        speaks of anything that a skill is about, a person may help: Rookie may offer one, or the program does. "I can't
+        do that" may be about the bill, so then it has to name what the caller has just asked for."""
+        parts = [one for one in re.split(r"[.!?]+|,? (?:but|אבל) ", words) if CAN_NOT.search(one)]
+        no = " ".join(ONLY.sub("", CAN_NOT.sub("", one)) for one in parts)
+        if not (self.maybe_not and no) or KNOWS_ABOUT.search(no):
+            return False
+        heard = [e["text"] for e in self.trace.events if e["kind"] == "caller"][-1].lower()
+        nouns = re.findall(r"(?:\b[הולבשמכ]{1,2})?([^\W\d_]{4,})", heard)      # in Hebrew "and the phone" is one word
+        named = [word for word in nouns if word in no.lower() and not ENGLISH.search(word)]
+        return bool(named) or not POINTS_BACK.search(no)
 
     def _with_a_way_out(self, words: str) -> str:
         """"I can't cancel your contract. Is there anything else?" leaves the caller alone with it, and Rookie said that
-        in seven logged answers. The handbook wants a person then, so the program offers one."""
+        in seven logged answers. The handbook wants a person then, so the program offers one, in place of any question
+        that leads nowhere. Only the one for the ID and a new offer of its own need their answer first."""
         question = A_PERSON[self.language]
         if not CAN_NOT.search(words) or re.search(OFFERS["hand_over"], words, re.I) or question in self.told:
             return words
-        *before, last = re.findall(r"[^.!?]+[.!?]*", words)
-        if MORE_HELP.search(last):
-            words = "".join(before)
-        elif ASKS.search(words):                # it asks something already
+        *before, last = re.findall(r"[^.!?]+[.!?]*(?:\W+$)?", words)
+        if ASKS.search(last) and (ASKS_FOR_ID.search(last) or
+                                  {action for _, action in self._offers(words)} - self.offered):
             return words
+        if ASKS.search(last) or MORE_HELP.search(last):
+            words = "".join(before)
         self.unheard = ALSO_ASKED.format(question)
         return f"{words} {question}".strip()
 
