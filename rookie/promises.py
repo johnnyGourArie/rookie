@@ -1,7 +1,7 @@
 """Hears when Rookie says that it does something for the caller, or that it has done it.
 
 A model can say "I've sent you the link" and forget to send it. The caller believes that, hangs up, and nothing
-comes. So on a live call, loop.py compares such words with what was really done.
+comes. So on a live call, answers.py compares such words with what was really done.
 
 These are lists of words, so there are ways to say it that they miss. They are made to leave a true answer alone."""
 from __future__ import annotations
