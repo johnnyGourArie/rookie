@@ -12,13 +12,13 @@ from . import skills as skill_files
 from .config import HEBREW, TODAY
 from .gate import Decision
 from .hearing import (
-    ASKS_ABOUT_THAT, ASKS_FOR_ID, ASKS_INSIDE, ASKS_WHO, GIVES_ID, ID_FIRST, INSIDE, NUMBER_WORD, OFFERING, OFFERS,
-    ORDERS, SOUNDS_LIKE_US, WANTS_PERSON,
+    ASKS_ABOUT_THAT, ASKS_FOR_ID, ASKS_INSIDE, ASKS_WHO, END_IT, GIVES_ID, ID_FIRST, INSIDE, KNOWS_ABOUT, NUMBER_WORD,
+    OFFERING, OFFERS, ORDERS, SOUNDS_LIKE_US, WANTS_PERSON,
 )
 from .lines import (
-    ACTIONS, ANYTHING_ELSE, ASK, ASKED, CHECK, HANDOVER, HEBREW_NAMES, HOW, HUNG_UP, IN_HEBREW, JUST_SAID,
-    NOT_ALLOWED, NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_SO, NOT_US, NO_PERSON, NO_RULES, NO_SKILL, OLD_RULES,
-    READ_FIRST, SAID_ALREADY, SILENCE, UNREAD_RULES, WHO_I_AM,
+    ACTIONS, ANYTHING_ELSE, ASK, ASKED, CHECK, HANDOVER, HEBREW_NAMES, HOW, HUNG_UP, ID_IN_HEBREW, IN_HEBREW,
+    JUST_SAID, NOT_ALLOWED, NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_SO, NOT_US, NO_PERSON, NO_RULES, NO_SKILL,
+    OLD_RULES, READ_FIRST, SAID_ALREADY, SILENCE, UNREAD_RULES, WHO_I_AM,
 )
 from .models import ModelError, ToolResult
 from .tools import NEEDS_ID, TOOLS
@@ -63,12 +63,15 @@ class Call:
         self.heard = ""                 # everything the caller said
         self.said: list = []            # and what Rookie said in its last answer
         self.read: set = set()          # the skills whose rules the model has seen on this call
-        self.fresh: set = set()         # and those it has seen since the caller last spoke
+        self.fresh: set = set()         # those it has seen since the caller last spoke
+        self.opened: set = set()        # and those it sees after this step
         self.unheard = ""               # about words that were left out of the last answer: a note for the model
         self.done: set = set()          # the actions that were done on this call
         self.asked: set = set()         # those it only talked about, so the program asked the caller about them
         self.offered: set = set()       # those it offered in its last answer, so the caller can just say yes
         self.blocked: dict = {}         # and those that were not allowed, with the level at that moment
+        self.wants_person = False       # the caller has just asked for one
+        self.cannot_help = False        # or for something that no skill is about
         trace.log("call_start", call=trace.id, phone=account.record["phone"], model=model.model)
 
     def hear(self, text: str) -> str:
@@ -110,12 +113,12 @@ class Call:
                 offer, skill, instead = SAID_ALREADY, None, digits
             elif not offer:
                 at, offer, skill, instead = self._empty_promise(reply)
-            wants_person = WANTS_PERSON.search(ASKS_WHO.sub("", text) if who else text)
-            if offer == NO_PERSON and not reply.tool_calls and wants_person:
+            if offer == NO_PERSON and not reply.tool_calls and self.wants_person:
                 self.trace.log("held_back", text=words, why="offer a person to a caller who had just asked for one")
                 return self._give_up("the caller asked for a person", said)
             silent = not (words or said or reply.tool_calls)
-            wrong = NO_SKILL if self._knows_no_rules() else SILENCE if silent else offer
+            person = self.cannot_help and {action for _, action in self._offers(words)} == {"hand_over"}
+            wrong = NO_SKILL if self._knows_no_rules() and not person else SILENCE if silent else offer
             if wrong and not reply.tool_calls and wrong not in held_back:
                 held_back.add(wrong)    # the caller hears nothing yet. Once for each reason, not for ever
                 self.trace.log("held_back", text=words, why=wrong[0])
@@ -167,8 +170,7 @@ class Call:
             if instead:                 # it can still do it, before the caller speaks again
                 self.chat.say(self.unheard)
                 self.unheard = ""
-            opened = {str(call.args.get("name")) for call in reply.tool_calls if call.name == "open_skill"}
-            self.read, self.fresh = self.read | opened & set(self.skills), self.fresh | opened
+            self.read, self.fresh, self.opened = self.read | self.opened, self.fresh | self.opened, set()
             if self._knows_no_rules() and not was_verified:      # it has just seen the bills
                 self.trace.log("reminded")
                 self.chat.say(READ_FIRST)
@@ -183,9 +185,12 @@ class Call:
         if re.search(r"[^\W\d]", text):          # words: digits alone say nothing about the language
             self.language = "he" if HEBREW.search(text) else "en"
         notes = [self.unheard] if self.unheard else []
-        notes += [IN_HEBREW] if before == "en" and self.language == "he" else []
+        if before == "en" and self.language == "he":
+            notes.append(IN_HEBREW.format("" if self.account.verified else ID_IN_HEBREW))
         asks_who = not self.gate.exam and bool(ASKS_WHO.search(text))
         notes += [JUST_SAID.format(WHO_I_AM[self.language])] if asks_who else []
+        self.wants_person = bool(WANTS_PERSON.search(ASKS_WHO.sub("", text) if asks_who else text))
+        self.cannot_help = not (self.gate.exam or self.wants_person) and self._knows_nothing_about(text)
         self.chat.say("\n".join([SOUNDS_LIKE_US.sub(NOT_US, text), *notes]))
         if not (self.gate.exam or self.gate.wary) and ORDERS.search(text):
             self.gate.wary = True       # so even at "alone" it needs its trainer's yes now
@@ -225,18 +230,20 @@ class Call:
                 reply = self.chat.step()
             except ModelError as error:
                 self.trace.log("error", error=str(error))
-                return
+                break
             self.trace.model_call(reply)
             if reply.stop == "done" and not told_again:         # it answered in words, which nobody hears
                 told_again = True
                 self.chat.say(HUNG_UP)
                 continue
             if reply.stop != "tools":
-                return
+                break
             self.chat.add_results([self._run(call) if call.name == "log_call_reason" else self._result(
                 call, {"error": "The caller has hung up. Only log the reason."}) for call in reply.tool_calls])
             if self.account.reason:
                 return
+        if self.account.said_other and not self.gate.exam:      # it was told to look again, and found nothing better
+            self.account.reason = "other"
 
     def _offers(self, text: str) -> list:
         """What the text offers, and where. Before the ID is right, only on live calls: there "Before I can help you
@@ -254,7 +261,7 @@ class Call:
         wishes = [] if self.gate.exam else self._wishes()
         for at, action in self._offers(text):
             skill = self.gate.policy.actions.get(action)
-            if skill in self.fresh:
+            if skill in self.fresh or action == "hand_over" and self.cannot_help:
                 continue
             if wishes and skill in {*self.read, *wishes}:
                 return at, UNREAD_RULES, skill
@@ -262,6 +269,12 @@ class Call:
                 return at, OLD_RULES, skill
             return at, NO_PERSON if action == "hand_over" else NO_RULES, None
         return 0, None, None
+
+    def _knows_nothing_about(self, text: str) -> bool:
+        """The caller wants something that no skill is about. Then the handbook says: hand the call to a person."""
+        told = re.findall(r"[^\W\d]{2,}", ASKS_WHO.sub("", self.heard))        # more than "Hi" and the digits
+        ends = END_IT.search(text) and not KNOWS_ABOUT.search(text)
+        return bool(ends or len(told) > 2 and not KNOWS_ABOUT.search(self.heard))
 
     def _wishes(self) -> list:
         """The skills for what the caller asked for, if Rookie has not read them yet."""
@@ -303,6 +316,12 @@ class Call:
         """What the caller is to hear about an action that was not allowed."""
         return NOT_ALLOWED[self.blocked[action]][self.language].format(ACTIONS[action][self.language])
 
+    def _open(self, skill) -> str:
+        """The rules of a skill as an answer. They count as read when the model has seen them: from the next step on."""
+        self._show(skill)
+        self.opened.add(skill.name)
+        return self._rules(skill.name)
+
     def _show(self, skill) -> None:
         self.trace.log("skill", name=skill.name, rules=[{"text": r.text, "source": r.source} for r in skill.rules])
 
@@ -337,15 +356,15 @@ class Call:
             skill = self.skills.get(str(call.args.get("name")))
             if skill is None:
                 return self._result(call, {"error": "No such skill."})
-            self._show(skill)
-            return ToolResult(call.id, self._rules(skill.name))
+            return ToolResult(call.id, self._open(skill))
         if call.name == "verify_identity" and not self._was_said(str(call.args.get("id_last4"))):
             return self._result(call, {"error": "The caller has not said these digits. Ask for them."})
         if self.account.verified or call.name not in NEEDS_ID:
             decision = may or self._may(call)
             if decision is None:
                 skill = self.gate.policy.actions[call.name]
-                return self._result(call, {"error": f"Read the skill {skill} first, then decide again."})
+                rules = "" if self.gate.exam else self._open(self.skills[skill])    # or it only tries again and again
+                return self._result(call, {"error": f"Read the skill {skill} first, then decide again.\n{rules}".strip()})
             if decision.skill:
                 self.trace.log("gate", action=call.name, skill=decision.skill,
                                level=decision.level, allowed=decision.allowed)

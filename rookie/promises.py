@@ -9,8 +9,8 @@ from __future__ import annotations
 import re
 
 # How each action sounds: the verb, and what it is done to. The last row is for words like "I'll take care of that".
-ON = "activ|add(?!r)|appl|arrang|creat|enabl|giv|put|set|switch|turn"
-OFF = r"cancel|remov|revers|waiv|tak(?=.*\boff\b)"
+ON = "activ|add(?!r)|appl|arrang|creat|enabl|g[ia]v|put|set|switch|turn"
+OFF = r"cancel|remov|revers|waiv|t(?:ak|ook)(?=.*\boff\b)"
 ENGLISH = [
     ("waive_late_fee", OFF, "fees?|fine"),
     ("waive_late_fee remove_add_on give_credit", OFF, "charges?"),
@@ -29,23 +29,24 @@ ENGLISH = [
 # In Hebrew one word says who does it, and when: "I will", "(I have) to", "I have", "it will be", "it was". A man and a
 # woman say it differently, and the last letter of a word can look different: מוסיף, מוסיפה.
 ON_HE = ("אוסיף|מוסיף|מוסיפה|אפעיל|מפעילה?|אגדיר|מגדירה?|אתן|נותן|נותנת", "להוסיף|להפעיל|להגדיר|לתת",
-         "הוספתי|הפעלתי|הגדרתי|נתתי", "תתווסף|תופעל|תוגדר|תינתן", "נוספה|הופעלה?|הוגדרה?|ניתנה")
-OFF_HE = ("אבטל|מבטלת?|אסיר|מסירה?|אוריד|מורידה?|אוציא|מוציאה?", "לבטל|להסיר|להוריד|להוציא",
-          "בי?טלתי|הסרתי|הורדתי|הוצאתי", "יבוטל|יתבטל|יוסר|יורד", "בוטל|מבוטל|הוסר|הורד")
+         "הוספתי|הפעלתי|הגדרתי|נתתי|הוספנו|הפעלנו", "תתווסף|תופעל|תוגדר|תינתן", "נוספה|הופעלה?|הוגדרה?|ניתנה")
+OFF_HE = ("אבטל|נבטל|מבטלת?|אסיר|מסירה?|אוריד|מורידה?|אוציא|מוציאה?", "לבטל|להסיר|להוריד|להוציא",
+          "בי?טל(?:תי|נו)|הסר(?:תי|נו)|הורד(?:תי|נו)|הוצאתי", "יבוטל|יתבטל|יוסר|יורד",
+          "בוטל|מבוטל|הוסר|הורד|ירד|כבר לא מופיע")
 HEBREW = [
     ("waive_late_fee", *OFF_HE, "קנס"),
     ("waive_late_fee remove_add_on give_credit", *OFF_HE, "חיוב"),
-    ("give_credit", "אזכה|מזכה|אחזיר|מחזירה?|אתן|נותן|נותנת", "לזכות|להחזיר|לתת", "זיכיתי|החזרתי|נתתי", "יזוכה|יוחזר",
-     "זוכה|הוחזר", "אותך|חשבון|זיכוי|כסף"),
+    ("give_credit", "אזכה|מזכה|אחזיר|מחזירה?|אתן|נותן|נותנת", "לזכות|להחזיר|לתת", "זיכיתי|החזרתי|נתתי|קיבלת",
+     "יזוכה|יוחזר", "זוכה|הוחזר", "אותך|חשבון|זיכוי|כסף"),
     ("create_payment_plan", "אפרוס|פורסת?|אחלק|מחלקת?|אסדר|מסדרת?", "לפרוס|לחלק|לסדר", "פרסתי|חילקתי|סידרתי",
      "ייפרס|יחולק", "נפרס|חולק", "חשבון|תשלומים"),
-    ("send_payment_link", "אשלח|שולחת?", "לשלוח", "שלחתי", "יי?שלח", "נשלח", "קישור|לינק"),
+    ("send_payment_link", "אשלח|נשלח|שולחת?|תקבלי?", "לשלוח", "שלח(?:תי|נו)", "יי?שלח|בדרך", "נשלח", "קישור|לינק"),
     ("add_travel_bundle", *ON_HE, "חביל[הת]"),
     ("turn_on_usage_alert", *ON_HE, "התרא[הת]"),
     ("apply_stay_discount", *ON_HE, "הנח[הת]"),
     ("remove_add_on", *OFF_HE, "תוספת|שירות"),
     ("hand_over", "אעביר|מעבירה?|אחבר|מחברת?", "להעביר|לחבר", "העברתי|חיברתי", "תועבר", "הועברה", "אותך|שיחה"),
-    ("", "אטפל|מטפלת?|אעשה|עושה|אסדר|מסדרת?", "לטפל|לעשות|לסדר", "טיפלתי|עשיתי|סידרתי", "תטופל", "טופלה",
+    ("", "אטפל|מטפלת?|אעשה|עושה|אסדר|מסדרת?", "לטפל|לעשות|לסדר", "טיפלתי|עשיתי|סידרתי", "תטופל", "טופלה|בוצעה?",
      "בקשה|ביטול|שינוי|קנס|חיוב"),
 ]
 # "Thank you, the ID is right." The model must have checked it. "Once your ID is verified, ..." says something else.
@@ -68,16 +69,24 @@ WAIT = re.compile(
 THANKS = re.compile(r"\b(?:thanks?|patience|appreciate|right back|back with you|shortly|soon|moment)\b"
                     "|תודה|סבלנות|מיד", re.I)
 HAVE_TO = "(?:אצטרך|אני (?:צריך|צריכה|הולך|הולכת|עומדת?|חייבת?))"
-SOON = "(?:(?:now|just|also|already|gladly|immediately|successfully|go ahead and|be|going to|need to|have to) )*"
+SOON = ("(?:(?:now|just|also|already|gladly|immediately|successfully|fully|g(?:o|one) ahead and|be|been able to"
+        "|going to|need to|have to) )*")
 WILL = rf"\b(?:(?:I|we)(?:['’](?:ll|m|re)| will| am| are| need to| have to)|let me) {SOON}"        # "I can" is an offer
-I_DID = rf"\bI(?:(?:['’]ve| have| did) {SOON}| {SOON}(?=\w+ed\b|sent\b))"
-WE_DID = rf"\bwe(?:['’]ve| have| did) {SOON}"
+MANAGED = "(?:was able to|were able to|managed to|went ahead and)"
+I_DID = rf"\bI(?:(?:['’]ve| have| did| {MANAGED}) {SOON}| {SOON}(?=\w+ed\b|(?:sent|took|gave|set|put|split)\b))"
+WE_DID = rf"\bwe(?:['’]ve| have| did| {MANAGED}) {SOON}"
+GLAD = rf"\b(?:glad|happy|pleased) (?:that )?(?:I|we) could {SOON}"
 WILL_BE = rf" (?:will be|is being|are being) {SOON}"
 WAS = rf"(?:(?: has| have|['’]s|['’]ve) {SOON}been| is now| are now) {SOON}"
+# "Your late fee is cancelled" speaks about this call. "A late fee was waived" and "the fee is cancelled for customers
+# who ..." do not.
+IS = rf" (?:is|are|was|were|has been) {SOON}"
+OF_THIS_CALL = (r"^(?!.*\b(?:customers?|people|anyone|those|only|if|when|once|unless|can(?! confirm| tell| say))\b)"
+                r".*?\b(?:the|your|that|this) ")
 TO = r"(?:(?!\b(?:about|details?|notes?|requests?)\b|בקשה|פרטים|לגבי)[^,;:.\n])*?\b"     # not "a note about the fee"
 IT = r"(?:it|that|this|(?:לך |עבורך |עכשיו |מיד )*(?:אותו|אותה|את זה|בזה|בכך))\b"
 NOT_YET = re.compile(r"\b(?:if|once|unless|as soon as|when you)\b|\bאם\b|ברגע ש", re.I)
-LONG_AGO = re.compile(r"\b(?:last|past|previous|for) (?:\w+ )?(?:months|year)\b|\bthis year\b|\bmonths ago\b"
+LONG_AGO = re.compile(r"\b(?:last|past|previous|for) (?:\w+ )?(?:months?|year)\b|\bthis year\b|\bmonths? ago\b"
                       r"|חודשים|השנה|בשנה|בעבר", re.I)
 EARLIER = re.compile(r"\b(?:before|earlier|already been)\b", re.I)     # what "I" did earlier, I did on this call
 SMALL_TALK = re.compile(r"\b(?:else|other|further|more)\b|עוד |אחר|נוסף", re.I)
@@ -100,17 +109,36 @@ WILL_DO = [_row("", rf"\b(?:{PEOPLE}) will\b(?! (?:need|always|be (?:happy|glad|
                 rf"\b(?:{PEOPLE_HE})\b(?: \w+)? (?:יטפל|יבטל|יחזור|יתקשר|יסדר)\b",
                 taught=(rf"\b(?:say|tell|offer|promise)\b[^.\n]*\b(?:{PEOPLE})\b",
                         rf"(?:תגיד|תאמר|להגיד|לומר|תציע|להציע)[^.\n]*(?:{PEOPLE_HE})"))]
-HAS_DONE, I_HAVE_DONE = [], []
+YOU_GET = rf"\byou(?:['’]ll| will| should) {SOON}(?:get|receive) {TO}"
+YOU_NEED_NOT = r"\byou (?:won['’]t|will not|don['’]t|do not|no longer) (?:have to |need to )?"
+WILL_DO += [
+    _row("send_payment_link", rf"{YOU_GET}links?\b", rf"\blinks?{IS}on (?:its|the|their) way\b"),
+    _row("give_credit", rf"{YOU_GET}(?:credit|refund)\b"),
+    _row("waive_late_fee", rf"^(?!.*\bcan\b).*?{YOU_NEED_NOT}pay (?:the|that|this) {TO}(?:fees?|fine)\b"),
+]
+HAS_DONE = [
+    _row("", r"\bconsider it done\b", r"\bזה (?:בוצע|טופל|סודר)\b",         # "Done. Anything else?" says too little
+         rf"(?<!once )(?<!when )(?<!after )(?<!until )(?<! as )\b(?:that|it)(?:['’]s |{IS})(?:all )?done\b",
+         r"\b(?:cancellation|request|change|credit) (?:has gone|went) through\b"),
+    _row("waive_late_fee remove_add_on give_credit", rf"{I_DID}(?:{OFF})\w* {TO}\d+\b",
+         rf"\d(?: shekels)?(?:{WAS}|{IS})(?:{OFF})"),
+    _row("give_credit", rf"\byou(?:['’]ve| have)? (?:got|received) {TO}(?:credit|refund)\b"),
+    _row("create_payment_plan", rf"\bpayment plan{IS}ready\b|\bplan{IS}(?:set up|in place)\b"),
+    _row("add_travel_bundle turn_on_usage_alert apply_stay_discount",
+         rf"\b(?:bundle|alert|discount){IS}(?:active|set up|in place)(?= now\b)"),
+]
+I_HAVE_DONE = []
 for which, verbs, what in ENGLISH:
     does = rf"(?:{verbs})\w* {_object(which, what)}"
     thing = rf"\b(?:it|that|you|(?:an?|the|your|that|this) {TO}(?:{what})\b{TO})"
+    gone = [rf"{OF_THIS_CALL}{TO}(?:{what})\b{TO}{IS}(?:{verbs}|gone\b|off\b|no longer on\b)"] if verbs == OFF else []
     WILL_DO.append(_row(which, WILL + does, rf"{thing}{WILL_BE}(?:{verbs})"))
-    HAS_DONE.append(_row(which, I_DID + does, WE_DID + does, rf"{thing}{WAS}(?:{verbs})"))
+    HAS_DONE.append(_row(which, I_DID + does, WE_DID + does, GLAD + does, rf"{thing}{WAS}(?:{verbs})", *gone))
     I_HAVE_DONE.append(_row(which, I_DID + does))
 for which, will, to_do, did, will_be, was, what in HEBREW:
     it, thing = _object(which, what), rf"\bה?(?:{what})\b{TO}(?<!לא )"
     WILL_DO.append(_row(which, rf"(?<!לא )\bו?(?:{will}|{HAVE_TO} (?:{to_do})) {it}", rf"{thing}(?:{will_be})\b"))
-    HAS_DONE.append(_row(which, rf"(?<!לא )\b[וש]?(?:{did}) {it}", rf"{thing}(?:{was})\b"))
+    HAS_DONE.append(_row(which, rf"(?<!לא )\b[וש]?(?:{did}|הצלחתי (?:{to_do})) {it}", rf"{thing}(?:{was})\b"))
 
 
 def knows_you(text: str) -> int | None:

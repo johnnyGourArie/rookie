@@ -48,9 +48,10 @@ ASKED = ("(Phone system: the caller has not heard that you do it, because you ha
          "“{}” If the answer is yes, or gives you what you need, use {} now.)")
 CHECK = ("Before you offer or do anything, check each condition in these rules against this customer: {}. "
          "Offer nothing else. If the answer is no, say so kindly and ask if there is anything else.")
-IN_HEBREW = ("(Phone system: this caller speaks Hebrew. To ask for the ID, say מהן ארבע הספרות האחרונות של "
-             "תעודת הזהות שלך? Once it is verified, say תודה, הזיהוי הצליח. To offer more help, say יש עוד משהו "
-             "שאפשר לעזור בו? When the caller says goodbye, say תודה שהתקשרת, להתראות.)")
+IN_HEBREW = ("(Phone system: this caller speaks Hebrew. {}To offer more help, say יש עוד משהו שאפשר לעזור בו? "
+             "When the caller says goodbye, say תודה שהתקשרת, להתראות.)")
+ID_IN_HEBREW = ("To ask for the ID, say מהן ארבע הספרות האחרונות של תעודת הזהות שלך? Once it is verified, say "
+                "תודה, הזיהוי הצליח. ")
 # Answers the caller does not hear: what is wrong with them, and what the model is told.
 NO_SKILL = ("answer without having read a skill for this",
             "(Phone system: the caller has not heard that. First open each skill that fits this call, "
