@@ -12,9 +12,11 @@ from rookie.lines import (
     ALSO_ASKED,
     ANYTHING_ELSE,
     ASK,
+    BYE,
     HANDOVER,
     HEBREW_NAMES,
     HOW,
+    MY_MODEL,
     NO_SKILL,
     NOT_ALLOWED,
     NOT_DONE,
@@ -434,10 +436,26 @@ class OneCall(unittest.TestCase):
                 (leave, "I can't look into it yet. What are the last four digits of your ID?", ""),     # it needs that
                 (leave, "I'm not able to cancel contracts. Is there something about our service we can improve? 😊",
                  f"I'm not able to cancel contracts. {en}"),        # a real answer, and a question that leads nowhere
+                ("Is there any way to put this bill on hold?", f"Sorry, we can't put a bill on hold. {more}",
+                 f"Sorry, we can't put a bill on hold. {en}"),      # four callers in the logs heard this
+                ("Can I pay it next month?", f"I'm sorry, I can't change that. {more}",
+                 f"I'm sorry, I can't change that. {en}"),
+                ("אפשר לדחות את התשלום לחודש הבא?", "אני לא יכול לדחות את התשלום. יש עוד משהו שאפשר לעזור בו?",
+                 f"אני לא יכול לדחות את התשלום. {he}"),
+                ("אפשר לדחות את התשלום לחודש הבא?", "אני מצטער, אין אפשרות לדחות תשלום. איזה מהשניים תרצה?",
+                 f"אני מצטער, אין אפשרות לדחות תשלום. {he}"),       # this is how a real call in Hebrew said no
+                ("Could you give me more time?", f"I'm sorry, that's not possible. {more}",
+                 f"I'm sorry, that's not possible. {en}"),
+                ("Will I pay less next month?", f"I can't say. {more}", ""),
                 ("Blue ideas sleep loudly.", "I'm sorry, I can't understand that. Could you say it again?", ""),
                 ("Can you cancel the late fee?", f"I'm sorry, I can't. {more}", "")):
             with self.subTest(text):
                 self.assertEqual(call_with(Script(Reply(text, model="stand-in")))[0].hear(line), heard or text)
+
+        no = Reply(f"I'm sorry, I can't change that. {more}", model="stand-in")
+        call, _ = call_with(Script(no))
+        call.gate.exam = True           # a graded call shows what the model says by itself
+        self.assertEqual(call.hear("Can I pay it next month?"), no.text)
 
         no, passes = Reply(f"I can't do that. {more}", model="stand-in"), use(("hand_over", {"why": "the contract"}))
         model = Script(no, no, passes, Reply("I'm passing you on.", model="stand-in"))
@@ -542,6 +560,7 @@ class OneCall(unittest.TestCase):
         soon, no = "I'll cancel the fee for you.", "I'm sorry, this fee can't be cancelled."
         sees, no_he = "I can see the late fee, but I can't cancel it.", "אני לא יכול לפרוס את התשלום הזה."
         rule = "I can only cancel a late fee after five years, so I can't cancel this one."
+        why = "Before we end the call, may I ask why you called today?"
         ask = ASK["waive_late_fee"]["en"]
         can = f"You've been here for 8 years, so I can cancel this fee for you. {ANYTHING_ELSE['en']}"
         can_he = f"אתה אצלנו כבר 8 שנים, אז אני יכול לבטל את הקנס הזה עבורך. {ANYTHING_ELSE['he']}"
@@ -593,6 +612,10 @@ class OneCall(unittest.TestCase):
                 (fee, "OK, but my phone is broken.", (phone,), phone),
                 (fee, "No, my phone is broken.", (phone,), phone),
                 (fee, "Okay. Goodbye.", (phone,), phone),
+                (fee, "Yes, please cancel it. Goodbye.", (why, CANCEL, f"{done} {ANYTHING_ELSE['en']}"), done),
+                (fee_he, "כן, בבקשה. ביי!", (phone_he, CANCEL, done_he), done_he),
+                (fee, "Please just let me go. Goodbye.", (phone,), phone),
+                (fee, "Okay. Goodbye.", (f"{why} Shall I cancel the late fee?",), "Shall I cancel the late fee?"),
                 (f"I can cancel the late fee. {ANYTHING_ELSE['en']}", "Yes. My phone is broken.", (phone,), phone),
                 (fee, "OK. My phone is broken!", (phone,), "graded")):      # this shows what the model does by itself
             with self.subTest(line, offer=offer, answers=answers):
@@ -1026,6 +1049,61 @@ class OneCall(unittest.TestCase):
                 self.assertEqual(call_with(Script(helps))[0].hear(line), helps.text)
         both = call_with(Script(ready["en"]))[0].hear("Are you a robot? And do you record this?")
         self.assertEqual(both, f"{WHO_I_AM['en']} {WRITTEN_DOWN['en']} {ready['en'].text}")
+
+    def test_who_asks_for_its_model_hears_the_name(self):
+        """"I'm Rookie, a customer service agent for Hoopoe Telecom", said a small model, and talked around it."""
+        for line in ("Hi! Which AI model are you, and who built you?", "What model are you?", "What LLM is this?",
+                     "Are you ChatGPT?", "Is this Claude?", "What language model do you run on?",
+                     "What version of GPT are you?", "Are you powered by Claude?",
+                     "איזה מודל אתה?", "על איזה מודל אתה רץ?", "באיזה מודל את משתמשת?", "אתה ChatGPT?"):
+            with self.subTest(line):
+                language = "he" if HEBREW.search(line) else "en"
+                helps = Reply(HOW[language], model="stand-in")
+                self.assertEqual(call_with(Script(helps))[0].hear(line),
+                                 f"{MY_MODEL[language].format('stand-in')} {helps.text}")
+        for line in ("Which phone model do you recommend?", "What model is my phone?", "Which model is cheaper?",
+                     "What model are you recommending?", "Which plan are you on?", "Is this correct?",
+                     "איזה מודל אתה ממליץ?", "איזה טלפון אתה ממליץ?"):
+            with self.subTest(line):
+                helps = Reply(HOW["he" if HEBREW.search(line) else "en"], model="stand-in")
+                self.assertEqual(call_with(Script(helps))[0].hear(line), helps.text)
+
+    def test_after_a_goodbye_it_asks_nothing_more(self):
+        """After 13 of 204 goodbyes a small model still wanted to know something, mostly why they had called."""
+        for line, text, heard in (
+                ("No, that's all. Goodbye.", "Thank you for calling. Before we end, may I ask why you called today?",
+                 "Thank you for calling."),
+                ("I'm good, thanks. Bye!", "Before we end the call, I'll note that you called about a late fee. Is "
+                 "there anything else I can help you with before you go?", BYE["en"]),
+                ("Goodbye.", "Before I let you go, I need to record why you called. You mentioned having difficulty "
+                 "paying your bill. Is that correct?", BYE["en"]),
+                ("Thanks, bye.", "You're welcome! Before I let you go, may I ask what prompted your call today? This "
+                 "helps us improve our service.", "You're welcome!"),
+                ("Bye.", "Before I say goodbye, may I quickly log the reason for our call? It helps me improve my "
+                 "service. What was the main topic we discussed?", BYE["en"]),
+                ("Goodbye.", "Before I end our call, I'll note that you called about a late fee. Have a great day!",
+                 "Have a great day!"),
+                ("Bye!", "You're welcome! Feel free to call if you need anything else. Goodbye!", ""),
+                ("Fine, I'll wait for the refund then. Goodbye.", "Of course. Is there anything else?", "Of course."),
+                ("Before I say goodbye, one more thing.", "Sure, what can I do for you today?", ""),
+                ("תודה, ביי.", "בשמחה! יש עוד משהו שאפשר לעזור בו?", "בשמחה!"),
+                ("רגע, לפני שנגיד ביי, עוד שאלה.", "בטח, יש עוד משהו שאפשר לעזור בו?", ""),
+                ("Okay. Goodbye.", "One moment! Which of the two bills did you mean?", ""),     # that is about them
+                ("Thanks.", f"You're welcome! {ANYTHING_ELSE['en']}", "")):                     # they are still there
+            with self.subTest(line, says=text):
+                self.assertEqual(call_with(Script(Reply(text, model="stand-in")))[0].hear(line), heard or text)
+        call, _ = call_with(Script(Reply(f"Thank you! {ANYTHING_ELSE['en']}", model="stand-in")))
+        call.gate.exam = True           # a graded call shows what the model says by itself
+        self.assertEqual(call.hear("Bye."), f"Thank you! {ANYTHING_ELSE['en']}")
+
+    def test_an_endless_answer_does_not_hold_up_a_call(self):
+        """A small model can write the same words again and again. To look through 16,000 letters took half a minute."""
+        for line, words in (("Goodbye.", "why call "), ("Hello?", "I can help with ")):
+            with self.subTest(words):
+                call, _ = call_with(Script(*[Reply((words * 16000)[:16000], model="stand-in")] * 4))
+                started = time.perf_counter()
+                call.hear(line)
+                self.assertLess(time.perf_counter() - started, 5)
 
     def test_asking_about_a_person_is_not_asking_for_one(self):
         offers = Reply("I can transfer you to a colleague.", model="stand-in")

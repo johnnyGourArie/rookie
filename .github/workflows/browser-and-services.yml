@@ -49,11 +49,14 @@ jobs:
         run: |
           npm install --no-save --silent playwright
           echo 'Acquire::http::Timeout "30"; Acquire::Retries "5";' | sudo tee /etc/apt/apt.conf.d/99-no-waiting
-          for try in 1 2 3; do          # the download can hang, and then apt-get lives on and keeps its lock
+          for try in 1 2 3; do
             timeout 240 npx playwright install --with-deps "$BROWSER" && break
+            # Too slow, or it hangs: stop what is left of it, and ask Ubuntu's own server instead of the nearest one.
             sudo pkill -x apt-get || true
             sudo dpkg --configure -a || true
+            sudo sed -i 's#//[a-z0-9.-]*[.]archive[.]ubuntu#//archive.ubuntu#' /etc/apt/apt-mirrors.txt || true
           done
+          npx playwright install "$BROWSER"          # it is there by now, or this job ends here
           sudo apt-get install -y -qq pulseaudio
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink

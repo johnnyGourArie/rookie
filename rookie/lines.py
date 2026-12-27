@@ -14,6 +14,8 @@ GREETING = {"en": f"Hoopoe Telecom, this is Rookie, an AI agent. {HOW['en']}",
 WHO_I_AM = {"en": "I'm Rookie, an AI agent, not a person.", "he": "אני רוקי, נציג AI, לא בן אדם."}
 WRITTEN_DOWN = {"en": "Everything we say is written down and kept, so that my trainer can check my work.",
                 "he": "כל מה שנאמר בשיחה נכתב ונשמר, כדי שאפשר יהיה לבדוק את העבודה שלי."}
+MY_MODEL = {"en": "My model is called {}.", "he": "המודל שלי נקרא {}."}
+BYE = {"en": "Thank you for calling. Goodbye!", "he": "תודה שהתקשרת, להתראות."}
 HANDOVER = {"en": "I'm passing you to a colleague who can help with this.",
             "he": "השיחה עוברת עכשיו לנציג שיוכל לעזור לך."}
 ANYTHING_ELSE = {"en": "Is there anything else I can help you with?", "he": "יש עוד משהו שאפשר לעזור בו?"}
@@ -62,7 +64,7 @@ IN_HEBREW = "(Phone system: this caller speaks Hebrew. Answer in Hebrew. {})"
 ID_IN_HEBREW = ("To ask for the ID, say מהן ארבע הספרות האחרונות של תעודת הזהות שלך? Once it is verified, say "
                 "תודה, הזיהוי הצליח.")
 MORE_IN_HEBREW = f"To offer more help, say {ANYTHING_ELSE['he']}"
-BYE_IN_HEBREW = "(Phone system: when you say goodbye, say תודה שהתקשרת, להתראות.)"
+BYE_IN_HEBREW = f"(Phone system: when you say goodbye, say {BYE['he']})"
 # Answers the caller does not hear: what is wrong with them, and what the model is told.
 NO_SKILL = ("answer without having read a skill for this",
             "(Phone system: the caller has not heard that. First open each skill that fits this call, "

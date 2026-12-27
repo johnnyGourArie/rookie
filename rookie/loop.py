@@ -10,7 +10,7 @@ from .answers import CheckedAnswers, GiveUp, without_echo
 from .caller import Listener
 from .config import TODAY
 from .gate import Decision
-from .hearing import ASKS, ASKS_INSIDE, INSIDE, MORE_HELP, NOT_FREE
+from .hearing import ASKS, MORE_HELP, NOT_FREE
 from .lines import (
     CHECK, COSTS_MONEY, HANDOVER, HEBREW_NAMES, HOW, HUNG_UP, MORE_IN_HEBREW, NOT_SO, READ_FIRST, YES_FIRST,
 )
@@ -50,7 +50,7 @@ class Call(Listener, CheckedAnswers):
     """One phone call. What the caller says goes through caller.py, and every answer through answers.py."""
 
     def __init__(self, model, account, gate, trace, skills_dir, settings):
-        self.account, self.gate, self.trace, self.settings = account, gate, trace, settings
+        self.account, self.gate, self.trace, self.settings, self.thinks_with = account, gate, trace, settings, model.model
         self.skills = skill_files.load_all(skills_dir)
         tools = [open_skill_tool(list(self.skills))] + TOOLS
         self.chat = model.chat(system_prompt(self.skills), tools)
@@ -97,8 +97,8 @@ class Call(Listener, CheckedAnswers):
                 continue
             if reply.stop not in ("done", "tools"):
                 return self._give_up(f"model stopped: {reply.stop}", said)
-            if INSIDE.search(reply.text) and not (self.gate.exam or ASKS_INSIDE.search(text)):
-                self._leave_out(reply)
+            if not self.gate.exam:
+                self._leave_out(reply, text)
             try:
                 answer = self._look_over(reply, said, held_back)
             except GiveUp as end:

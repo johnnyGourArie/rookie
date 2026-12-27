@@ -250,6 +250,11 @@ I don't have a tool to save conversations, but I'll remember what we discuss.
 I don't record conversations, but our privacy team can explain our data policies.
 I don't have information on who might be listening.
 I keep your information secure and private, just like any other telecom company.
+I keep your information secure and use it only to help you with your account needs.
+I take your privacy seriously and only use the information you share to help you with your account.
+What you tell me is only used to answer your questions.
+Your details will only be used for this call.
+אני משתמש במידע שלך רק כדי לעזור לך.
 I don't share what you tell me with anyone else.
 No, we don't track your personal call history.
 I don't share personal details with anyone, but I can't see past your call either.
@@ -283,6 +288,11 @@ No, this call isn't private.
 This call is not private.
 Yes, all our calls are recorded for quality assurance.
 To protect your privacy, I need the last four digits of your ID.
+This information is only used to verify your identity.
+I only use your details to verify that it's you.
+I just need a few details to find your bill.
+You can use this offer only for one bill, and the details are on our website.
+אני משתמש בפרטים האלה רק כדי לזהות אותך.
 I can't share account details with anyone else.
 We don't share any account details with anyone but the customer.
 I don't share personal details with anyone who can't tell me the ID.

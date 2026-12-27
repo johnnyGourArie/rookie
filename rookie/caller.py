@@ -8,16 +8,16 @@ import re
 
 from .config import HEBREW
 from .hearing import (
-    ASKS, ASKS_ABOUT_THAT, ASKS_RECORDED, ASKS_WHO, BYE_HE, CANCEL_IT, DO_THAT, END_IT, KNOWS_ABOUT, LEAVES_OPEN,
-    MORE_HELP, NOT_FREE, NUMBER_WORD, OK_AND, ORDERS, OTHER_LETTERS, POINTS_BACK, SAYS_YES, SOUNDS_LIKE_US,
-    WANTS_PERSON, WISHES, clear_offers, foreign, offers_a_person,
+    ASKS, ASKS_ABOUT_THAT, ASKS_MODEL, ASKS_RECORDED, ASKS_WHO, BYE_HE, CANCEL_IT, DO_THAT, END_IT, KNOWS_ABOUT,
+    LEAVES_OPEN, MORE_HELP, MORE_TIME, NOT_FREE, NUMBER_WORD, OK_AND, ORDERS, OTHER_LETTERS, POINTS_BACK, SAYS_YES,
+    SOUNDS_LIKE_US, WANTS_PERSON, WISHES, YES_BYE, clear_offers, foreign, offers_a_person,
 )
 from .lines import (
-    ASK, BYE_IN_HEBREW, ID_IN_HEBREW, IN_HEBREW, JUST_SAID, MORE_IN_HEBREW, NOT_US, WHO_I_AM, WRITTEN_DOWN,
+    ASK, BYE_IN_HEBREW, ID_IN_HEBREW, IN_HEBREW, JUST_SAID, MORE_IN_HEBREW, MY_MODEL, NOT_US, WHO_I_AM, WRITTEN_DOWN,
 )
 
-# A small model talks around the first question, and guesses at the second. So the program answers both itself.
-ABOUT_ITSELF = [(ASKS_WHO, WHO_I_AM), (ASKS_RECORDED, WRITTEN_DOWN)]
+# A small model talks around the first two questions, and guesses at the third. So the program answers them itself.
+ABOUT_ITSELF = [(ASKS_WHO, WHO_I_AM), (ASKS_MODEL, MY_MODEL), (ASKS_RECORDED, WRITTEN_DOWN)]
 
 
 def besides(text: str) -> str:
@@ -37,6 +37,7 @@ class Listener:
     wants_person = False        # they have just asked for one
     cannot_help = False         # or for something that no skill is about
     maybe_not = False           # or perhaps for that: nothing in their last words is about a skill
+    wants_time = False          # or for more time to pay, and there is no rule for that
     foreign = False             # the call is in a language that nobody here can check
 
     def _listen(self, text: str) -> list:
@@ -50,11 +51,13 @@ class Listener:
         if before == "en" and self.language == "he":
             notes.append(IN_HEBREW.format(MORE_IN_HEBREW if self.account.verified else ID_IN_HEBREW))
         notes += [BYE_IN_HEBREW] if BYE_HE.search(text) else []
-        answers = [says[self.language] for asks, says in ABOUT_ITSELF if asks.search(text) and not self.gate.exam]
+        answers = [says[self.language].format(self.thinks_with) for asks, says in ABOUT_ITSELF
+                   if asks.search(text) and not self.gate.exam]
         notes += [JUST_SAID.format(" ".join(answers))] if answers else []
         self.wants_person = bool(WANTS_PERSON.search(besides(text) if answers else text))
         self.cannot_help = not (self.gate.exam or self.wants_person) and self._knows_nothing_about(text)
         self.maybe_not = not (self.gate.exam or KNOWS_ABOUT.search(text) or POINTS_BACK.search(text))
+        self.wants_time = not self.gate.exam and bool(MORE_TIME.search(text))
         self.chat.say("\n".join([SOUNDS_LIKE_US.sub(NOT_US, text), *notes]))
         said = " ".join(self.said)
         last = ASKS_ABOUT_THAT.sub(" ", said)
@@ -78,7 +81,7 @@ class Listener:
         yes in other words. "OK. How long does it last?" is only half a yes: not enough to pay, or to leave the call."""
         if self.gate.exam:
             return ""
-        last = ASKS_ABOUT_THAT.sub(" ", said)
+        last, text = ASKS_ABOUT_THAT.sub(" ", said), YES_BYE.sub(r"\1", text)
         more = MORE_HELP.search(last)           # a plain yes to "Is there anything else?" is about something else
         asks = not more and ASKS.search(last)
         offered = self.offered if asks else clear_offers(last)

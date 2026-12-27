@@ -81,7 +81,12 @@ LISTENS = r"(?:listen\w*|hears?|reads?|access\w*)\b"
 # "It isn't recorded." But "It isn't written on your bill" is about something else.
 AT_ALL = (r"(?=\W*$|,? (?:here|down|anywhere(?! [io]n\b)|anyhow|at all|or|and|but|by|for|so"
           r"|(?:about|after|from|of|on) (?:the|this|our|your) (?:call|conversation|chat))\b)")
+# "I use it only to help you." But "I only use it to verify you" is an answer to "Why do you need my ID?"
+ONLY_USED = (rf"(?!.*\b(?:verif|identi|ID\b))(?:\b(?:{CALL}|information|details|words)\b[^.!?]*"
+             r" (?:(?:only|just|solely) (?:be )?used?|used?(?: it| them)? (?:only|just|solely)) (?:to|for)\b"
+             rf"|\b(?:only|just|solely) use (?:\w+ ){{0,2}}(?:information|details|words|{CALL})\b[^.!?]* (?:to|for)\b)")
 PRIVATE = re.compile("|".join((
+    ONLY_USED,
     rf"\b(?:{CALL}|it|this|that|your (?:\w+ )?(?:information|details|data|words))(?:['’]s| is| are| stays?| remains?)"
     r"(?: (?!not\b)\w+){0,3} (?:(?:private|confidential)\b(?! (?:number|line|info|matter|code|to|for))"
     r"|between (?:us|you and me)\b)",
@@ -106,6 +111,7 @@ PRIVATE = re.compile("|".join((
     r"(?:שיח(?:ה|ות)|(?:מידע|פרטים) שלך)(?: (?!לא\b|אינ)\w+){0,2} ו?(?:פרטי|חסוי|סודי|מוגנ|מאובטח)",
     r"(?:אני|אנחנו) לא (?:מקליט|שומר|מתעד|רוש|כותב)\w*[^.?!]*(?:שיח|את זה|מה שא)",
     r"(?:אי |לא )(?:אפשר|ניתן) (?:להקליט|לשמור|לתעד)\b[^.?!]*שיח",
+    r"משתמש\w*(?![^.?!]*(?:לזהות|לאמת))[^.?!]* (?:במידע|בפרטים|במה ש)[^.?!]*\bרק\b",
     r"שיח(?:ה|ות)(?: ש?\w+)? (?:לא|אינה|אינן) (?:מוקלט|נשמר|מתועד|נרשמ|נכתב)"
     r"|אין (?:\w+ )?הקלט(?!\w* ב(?:תא|משיבון))",
     r"אף אחד(?: \w+)? לא (?:מאזין|שומע|קורא|מקשיב)|אין (?:אף|שום) אחד(?: \w+)? ש?(?:מאזין|שומע|קורא)"

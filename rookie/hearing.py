@@ -44,6 +44,17 @@ ASKS_WHO = re.compile(
     rf"|\bwho (?:are you|is this){ALONE}|\bwho am I (?:talking|speaking) (?:to|with)\b"
     rf"|(?:\b(?:אתה|את|זה|זאת)|\bמדברת? עם) (?:באמת |בכלל |סתם )?(?:{MACHINE_HE})\b"
     r"|\bעם מי אני\b|\bמי (?:אתה|את|זה|מדבר)\b(?! \w)", re.I)
+# "Which AI model are you?" "Are you ChatGPT?" But not "Which model do you recommend?", which is about a phone.
+SOME_AI = "(?:chat ?gpt|gpt|claude|gemini|llama|qwen|mistral|deepseek|grok)"
+ASKS_MODEL = re.compile(
+    rf"\b(?:which|what)(?: (?:kind|version) of)? (?:AI|LLM|(?:AI |language )?model|{SOME_AI})"
+    r" (?:(?:are|do) you (?:using|use|run(?:ning)? on|based on|built on)\b"
+    r"|are you(?=\W*$|[?.!,]| (?:and|really|exactly)\b)|(?:is behind|runs|powers|drives) (?:you|this)\b)"
+    r"|\b(?:which|what) (?:AI|LLM|(?:AI|language) model) is (?:this|it)\b"
+    r"|(?:\b(?:are you|is this|am I (?:talking|speaking) (?:to|with)|(?:based|built|running|run) on|powered by)"
+    rf"|\b(?:אתה|את|זה))(?: (?:really|just|actually|בעצם))? {SOME_AI}\b"
+    r"|\bאיזה (?:מודל|AI) (?:אתה|את|זה)(?=\W*$|[?.!,])"
+    r"|\bב?איזה מודל (?:אתה |את )?(?:משתמשת?|רצה?|רץ|עובדת?|מבוססת?)\b", re.I)
 # "Do you record this call?", but not "I recorded it", and not "Is my payment recorded?"
 THIS_CALL = r"(?:(?:this|the|these|your|our|my|all|phone) )*(?:calls?|conversations?|line)|this|me|us|everything"
 ALSO = r"(?: (?:being|be|always|all|also|even|still|really|now|going|gonna|to|guys))*"
@@ -85,10 +96,11 @@ LIMITS = re.compile(r"\b(?:only|unless|or)\b|\bif\b(?! you(?:['’]d| would)? (?
                     r"|\b(?:רק|אלא|או)\b|\bאם\b(?! (?:תרצ|אתה? רוצה))", re.I)
 CAN_NOT = re.compile(r"\b(?:can(?:no|['’])t|unable|not able|(?:do not|don['’]t) have)\b(?! (?:understand|hear|follow))"
                      r"|\b(?:can only|only able to) (?:help|assist)\b.*"
-                     r"|\b(?:is not|isn['’]t) (?:covered|part of|something I)\b"
+                     r"|\b(?:is not|isn['’]t) (?:covered|part of|something I)\b|\b(?:not|isn['’]t) possible\b"
                      r"|\byou(?:['’]ll|['’]d| will| would| may| might) (?:need|have|want) to"
                      r" (?:contact|visit|call|speak)\b"
-                     "|לא יכול|לא ניתן|אין לי|באפשרותי|יכולה? (?:לעזור )?רק.*"
+                     "|לא (?:יכול|ניתן|אפשרי|נוכל|אוכל)|אי[ -]אפשר|אין (?:לי|(?:כל |שום )?אפשרות)|באפשרותי"
+                     "|יכולה? (?:לעזור )?רק.*"
                      "|תצטר(?:ך|כי) (?:לפנות|להתקשר|לגשת)", re.I)
 # "I can't help with phones, only with bills." That no is about phones.
 ONLY = re.compile(r"\bonly (?:with|for|about)\b.*|\bרק (?:עם|לגבי|על|ב\w+).*", re.I)
@@ -104,12 +116,19 @@ POINTS_BACK = re.compile(r"\b(?:it|that|this|them|these|those)\b|\b(?:אות[ו�
 END_IT = re.compile(
     r"\b(?:cancel|end|terminate|close|stop|quit)\b[^.!?]*\b(?:contract|subscription|account|line|number|service)\b"
     r"|(?:לבטל|לסיים|לסגור|לנתק|תבטלי?|תסגרי?)[^.!?]*(?:חוזה|מנוי|קו|מספר|שירות)", re.I)
+# "Can I pay next month?" "Could you put it on hold?" No rule is about more time, so that is for a person too.
+MORE_TIME = re.compile(
+    r"\b(?:on hold|skip|postpone|defer|delay|pause|freeze|suspend|extension|due date|deadline|more time)\b"
+    r"|\bpay(?: (?:it|that|you|them|all|everything|(?:this|the|my) \w+))?"
+    r" (?:later|(?:next|another) (?:week|month|day|time))\b"
+    r"|לדחות|דחיי?ה|להקפיא|לדלג|עוד (?:קצת |כמה )?(?:זמן|ימים)|(?:לשלם|אשלם)[^.!?]{0,20}(?:אחר כך|מאוחר|הבאה?)", re.I)
 # "I'd like to offer you 10% off. Would you like that?" is one offer.
 ASKS_ABOUT_THAT = re.compile(r"[.!]\s+(?=[^.!?]*\b(?:that|this|it|זה|כך|אות[והםן])\b[^.!?]*\?)")
 # "Before I can help you with a payment plan, I need to verify your account" is none, and neither is "I can help with
-# bills, late fees, payment plans, and more".
-ID_FIRST = re.compile(r"\b(?:before|once|after|first|verif\w*)\b|\b(?:help|assist)\b[^,.!?]* with\b[^.!?]*,[^.!?]*,"
-                      "|קודם|לפני|אחרי|לזהות", re.I)
+# bills, late fees, payment plans, and more". (A limit like {,200} is for a model that goes round in circles.)
+ID_FIRST = re.compile(
+    r"\b(?:before|once|after|first|verif\w*)\b"
+    r"|\b(?:help|assist)\b[^,.!?]{,200} with\b[^,.!?]{,200},[^,.!?]{,200},|קודם|לפני|אחרי|לזהות", re.I)
 # "Yes, please. And my phone is broken." But not "OK, but how much is it?", and not "OK. Goodbye."
 SAYS_YES = re.compile(
     r"^\W*(?:yes|yeah|yep|sure|OK|okay|all ?right|please do|please(?=\W*$)|go ahead|do (?:it|that)|of course"
@@ -135,6 +154,19 @@ CANCEL_IT = re.compile(
     r"(?:,? (?:בבקשה|בשבילי|עכשיו|היום))*)\W*$", re.I)
 LEAVES_OPEN = re.compile(r"n['’]t\b|\b(?:not?|how|why|when|if|לא|אל|איך|למה|מתי|אם)\b", re.I)
 BYE_HE = re.compile(r"להתראות|\bביי\b|יום (?:טוב|נעים)|לילה טוב|זה הכו?ל")       # then it learns how to say that
+# "Thanks, goodbye." But not "Before we say goodbye, one more thing."
+SAYS_BYE = re.compile(
+    r"^(?!.*(?:\bbefore\b|\bwait[,.!]|\bone more\b|\banother\b|רגע|לפני ש|עוד (?:משהו|דבר|שאלה)))"
+    r".*(?:\b(?:good ?)?bye\b|להתראות|\bביי\b)", re.I | re.S)
+# "Yes, please. Goodbye." is a yes all the same. "OK. Goodbye." is not.
+YES_BYE = re.compile(r"^(\W*(?:yes|yeah|yep|please|do (?:it|that)|go ahead|כן|בבקשה|בטח)\b.*?)"
+                     r"\W*(?:\b(?:good ?)?bye\b|להתראות|\bביי\b).*$", re.I | re.S)
+# What a small model wants to know then: "Before you go, may I ask why you called today? It helps us improve."
+NOT_NOW = re.compile(
+    r"\banything else\b[^.!?]{,200}\?"
+    r"|\b(?:why|what|reason)\b[^.!?]{,200}\b(?:call(?:ed|ing)?|contact|today)\b[^.!?]{,200}\?"
+    r"|\b(?:log|record|note)\b[^.!?]{,200}\b(?:call(?:ed|ing)?|contact|reason)\b"
+    r"|\bhelps? (?:us|me)\b[^.!?]{,200} improve\b|עוד משהו[^.!?]{,200}\?|סיבת ה|(?:למה|מדוע) התקשרת", re.I)
 # "I apologize for the confusion." The caller knows of none, if the answer before was held back.
 SORRY = re.compile(
     r"^\W*(?:I(?:['’]m| am)? (?:apologi[sz]e|sorry)|(?:my )?apologies|sorry) for (?:that|(?:the|any|my) (?:confusion"

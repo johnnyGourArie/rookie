@@ -10,11 +10,12 @@ import re
 from . import promises
 from .config import HEBREW
 from .hearing import (
-    ABOUT, ASKS, ASKS_FOR_ID, CAN_NOT, ENGLISH, GIVES_ID, ID_FIRST, INSIDE, JUST_DIGITS, KNOWS_ABOUT, LIVE_OFFERS,
-    MORE_HELP, NUMBER_WORD, OFFERING, OFFERS, ONLY, PARTS, PLAIN_NO, POINTS_BACK, SORRY, clear_offers, foreign,
+    ABOUT, ASKS, ASKS_FOR_ID, ASKS_INSIDE, CAN_NOT, ENGLISH, GIVES_ID, ID_FIRST, INSIDE, JUST_DIGITS, KNOWS_ABOUT,
+    LIVE_OFFERS, MORE_HELP, NOT_NOW, NUMBER_WORD, OFFERING, OFFERS, ONLY, PARTS, PLAIN_NO, POINTS_BACK, SAYS_BYE,
+    SORRY, clear_offers, foreign,
 )
 from .lines import (
-    ACTIONS, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, FORGOTTEN, NOT_ALLOWED, NOT_DONE, NOT_GRANTED,
+    ACTIONS, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, BYE, FORGOTTEN, NOT_ALLOWED, NOT_DONE, NOT_GRANTED,
     NOT_HEARD, NOT_HEBREW, NOT_PRIVATE, NOT_SURE, NO_PERSON, NO_RULES, NO_SKILL, OLD_RULES, SAID_ALREADY, SILENCE,
     UNREAD_RULES, WRITTEN_DOWN,
 )
@@ -86,12 +87,19 @@ class CheckedAnswers:
             words = self._with_a_way_out(words)
         return words, instead
 
-    def _leave_out(self, reply) -> None:
-        """Takes out the sentences about its own workings, such as "Let me check the payment skill first"."""
+    def _leave_out(self, reply, heard: str) -> None:
+        """Takes out the sentences about its own workings, such as "Let me check the payment skill first", unless the
+        caller asked about that. And after a goodbye, "Before you go, may I ask why you called today?\""""
         sentences = re.findall(r"(?:[^.!?]|(?<=\d)\.(?=\d))+[.!?]*\s*|[.!?]+\s*", reply.text)    # ₪49.90 is one number
-        left_out = [sentence for sentence in sentences if INSIDE.search(sentence)]
-        self.trace.log("cut", text=reply.text, left_out="".join(left_out))
-        reply.text = "".join(sentence for sentence in sentences if sentence not in left_out).strip()
+        leaves, may_know = bool(SAYS_BYE.search(heard)), ASKS_INSIDE.search(heard)
+        late = [n for n, one in enumerate(sentences) if leaves and NOT_NOW.search(one)]
+        late += [n for n, one in enumerate(sentences) if late and n > late[0] and "?" in one]     # "Was it the bill?"
+        late = range(late[0], max(late) + 1) if late else late
+        left = [one for n, one in enumerate(sentences)
+                if (n not in late or self._offers(one)) and (may_know or not INSIDE.search(one))]
+        if len(left) < len(sentences):
+            self.trace.log("cut", text=reply.text, left_out="".join(one for one in sentences if one not in left))
+            reply.text = "".join(left).strip() or BYE[self.language] * (leaves and not reply.tool_calls)
 
     def _asks_for_ever(self, text: str) -> bool:
         """If the ID is wrong, the rule is to ask once more, and if it is wrong again, a person takes the call. A small
@@ -203,6 +211,8 @@ class CheckedAnswers:
         speaks of anything that a skill is about, a person may help: Rookie may offer one, or the program does. "I can't
         do that" may be about the bill, so then it has to name what the caller has just asked for."""
         no, named = self._refuses(words)
+        if self.wants_time and no:
+            return True
         if not (self.maybe_not and no) or KNOWS_ABOUT.search(no):
             return False
         return bool(named) or not POINTS_BACK.search(no)
