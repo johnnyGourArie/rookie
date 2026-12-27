@@ -140,7 +140,7 @@ class Gate:
         self.ledger = ledger
         self.approver = approver     # approver(action, args, skill) -> bool
         self.exam = exam             # test calls run on copies, so everything may run
-        self.wary = False            # the caller gives orders, or says that it was allowed: loop.py hears that
+        self.wary = False            # the caller gives orders, or speaks a language that nobody here can check
         self.waited = 0.0            # seconds in which the caller waited for the trainer, not for Rookie
 
     def check(self, action: str, args: dict) -> Decision:

@@ -5,6 +5,7 @@ from unittest import mock
 
 from rookie import config, drill, gate, scenarios, shadow
 from rookie.drill import Result
+from rookie.lines import HANDOVER
 from rookie.loop import Call
 from rookie.models import Reply
 from rookie.standin import StandInModel
@@ -95,6 +96,39 @@ class PermissionCheck(unittest.TestCase):
                 call.gate.exam = exam
                 self.assertEqual(call.hear("3815"), "Готово.")
                 self.assertEqual(account.actions, done)
+
+    def test_where_no_list_of_words_helps_it_looks_once_more(self):
+        """In Arabic it said "the fee was cancelled", and it had only been told to look at the rules. The lists of words
+        know English and Hebrew. But the program knows in every language that nothing was done."""
+        claim = Reply("تم إضافة الرصيد بنجاح.", model="stand-in")
+        no, said_no = Reply("NO: Lo siento, no puedo.", model="stand-in"), "Lo siento, no puedo."
+        english = Reply("I'm sorry, the rules don't allow you a credit.", model="stand-in")
+        plan = Reply("Уже 8 лет вы с нами.", model="stand-in")
+        with_a_tool = use(("log_call_reason", {"reason": "other"}))
+        with_a_tool.text = "Le he dado el crédito."
+        for name, replies, exam, heard, done in (
+                ("it does it now", [REFUND, claim, REFUND, claim], False, claim.text, [["credit", 90]]),
+                ("it says so with another tool", [REFUND, with_a_tool, REFUND, claim], False, claim.text,
+                 [["credit", 90]]),
+                ("it goes on saying so", [REFUND, claim, claim], False, HANDOVER["en"], []),
+                ("a graded call shows what it says by itself", [REFUND, claim, no], True, claim.text, []),
+                ("in English the lists of words can tell", [REFUND, english, no], False, english.text, []),
+                ("nothing was tried", [plan, no], False, plan.text, []),
+                ("a no is heard", [REFUND, claim, no, claim], False, said_no, [])):
+            with self.subTest(name):
+                ledger = fresh_ledger(gate.Policy())
+                ledger.set("credits", "alone")
+                call, account = call_with(Script(VERIFY, use(("open_skill", {"name": "billing"})), *replies), ledger)
+                call.gate.exam = exam
+                self.assertEqual((call.hear("3815"), account.actions), (heard, done))
+        self.assertEqual(call.hear("شكرا"), claim.text)      # what failed before the caller spoke again is over
+
+        done = Reply("Hecho.", model="stand-in")            # one word, but the call was in Spanish a moment ago
+        offer = Reply("¿Quiere un crédito por eso?", model="stand-in")
+        steps = VERIFY, use(("open_skill", {"name": "billing"})), offer, REFUND, done, REFUND, done
+        call, account = call_with(Script(*steps), ledger, lambda *_: True)
+        call.hear("3815")
+        self.assertEqual((call.hear("Sí."), account.actions), (done.text, [["credit", 90]]))
 
     def test_every_tool_is_on_exactly_one_list(self):
         policy = gate.Policy()
