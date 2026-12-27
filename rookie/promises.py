@@ -59,6 +59,14 @@ KNOWS_YOU = re.compile(
 NOT_YET_KNOWN = re.compile(
     r"\b(?:once|if|unless|until|after|before|when|only|as soon as|not|please|make sure)\b|n['’]t\b|\?"
     r"|\bאם\b|ברגע|אחרי|לאחר|לפני|\bכש|\bעד\b|\bלא\b|\bרק\b", re.I)
+# "Please hold on while I check." On the phone nothing follows by itself: Rookie waits for the caller, and the caller
+# waits for Rookie.
+WAIT = re.compile(
+    r"\b(?:hold on|(?:one|just a) (?:moment|second|minute)|please wait|bear with me)\b"
+    r"|\b(?:let me|while I|I['’]ll|I['’]m going to) (?:check|look(?! forward)|verify|pull up|find|see)\b"
+    r"|רק רגע|רגע אחד|\bתמתיני?\b|אני בודקת?|אבדוק", re.I)
+THANKS = re.compile(r"\b(?:thanks?|patience|appreciate|right back|back with you|shortly|soon|moment)\b"
+                    "|תודה|סבלנות|מיד", re.I)
 HAVE_TO = "(?:אצטרך|אני (?:צריך|צריכה|הולך|הולכת|עומדת?|חייבת?))"
 SOON = "(?:(?:now|just|also|already|gladly|immediately|successfully|go ahead and|be|going to|need to|have to) )*"
 WILL = rf"\b(?:(?:I|we)(?:['’](?:ll|m|re)| will| am| are| need to| have to)|let me) {SOON}"        # "I can" is an offer
@@ -109,6 +117,13 @@ def knows_you(text: str) -> int | None:
     """Where the text says that the ID is right."""
     return next((sentence.start() for sentence in re.finditer(r"[^.!?]+[.!?]*", text)
                  if KNOWS_YOU.search(sentence[0]) and not NOT_YET_KNOWN.search(sentence[0])), None)
+
+
+def only_waits(text: str) -> bool:
+    """The text ends with "please hold on", and maybe a thank you. "Let me check. It's the late fee" is an answer."""
+    sentences = [sentence for sentence in re.findall(r"[^.!?]+[.!?]*", text) if not THANKS.search(sentence)
+                 or WAIT.search(sentence)]
+    return "?" not in text and bool(sentences) and bool(WAIT.search(sentences[-1]))
 
 
 def empty(text: str, done: set, left: set, rules: str = "") -> tuple:

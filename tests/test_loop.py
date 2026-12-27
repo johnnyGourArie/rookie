@@ -441,21 +441,86 @@ class OneCall(unittest.TestCase):
         fee = Reply("It's a late fee of ₪25.", model="stand-in")
         for line, answer in (("Why is my bill higher? My ID ends in 3815.", "Can you confirm your ID ends in 3815?"),
                              ("It's 3815, why is my bill higher?", "Sure. Is 3815 the end of your ID?"),
-                             ("למה החשבון עלה? 3815.", "האם ספרות תעודת הזהות שלך הן 3815?")):
+                             ("למה החשבון עלה? 3815.", "האם ספרות תעודת הזהות שלך הן 3815?"),
+                             ("My ID number is 3815. Why is it higher?", "What are the last four digits of your ID?"),
+                             ("My last digits are 3815. Why?", "What are the last four digits of your ID?"),
+                             ("My ID is 3815. Why?", "Please hold on while I verify your account."),
+                             ("My ID is 3815. Why?", "Hello! How can I help?"),
+                             ("ת״ז שלי מסתיימת ב-3815. למה?", "מהן ארבע הספרות האחרונות של תעודת הזהות שלך?"),
+                             ("למה החשבון שלי עלה? המספרים הם 3815", "מהן ארבע הספרות האחרונות של תעודת הזהות שלך?")):
             repeats = Reply(answer, model="stand-in")
             with self.subTest(line):
                 model = Script(repeats, check, fee)
                 self.assertEqual(call_with(model)[0].hear(line), fee.text)
-                self.assertIn(SAID_ALREADY[1], model.said)
-                self.assertEqual(call_with(Script(repeats, repeats))[0].hear(line), answer)     # it insists: let it ask
-        for line, answer in (("Why is my bill higher?", "What are the last four digits of your ID?"),
-                             ("My bill is 1200 shekels!", "What are the last four digits of your ID?"),
-                             ("Hello", "Is 3815 the end of your ID?")):
+                self.assertIn(SAID_ALREADY[1].format("3815"), model.said)
+                again, account = call_with(Script(repeats, repeats, repeats))
+                waits = "hold on" in answer     # it insists: then it may ask, but not say that something comes
+                self.assertEqual(again.hear(line), HANDOVER["en"] if waits else answer)
+                self.assertEqual(account.handed_over, waits)
+        asks = "What are the last four digits of your ID?"
+        for line in ("Why is my bill higher?", "My bill is 1200 shekels!", "The number on my bill is 1200!",
+                     "3815 is odd.", "My number is 050-123-4567.", "The end of 2026 was hard.",
+                     "I lost my ID, and the bill is 1200!", "My contract ends in 2027!", "החוזה מסתיים ב-2027!"):
             with self.subTest(line):
-                self.assertEqual(call_with(Script(Reply(answer, model="stand-in")))[0].hear(line), answer)
+                self.assertEqual(call_with(Script(Reply(asks, model="stand-in")))[0].hear(line), asks)
+        for line in ("My ID ends in 2027.", "תעודת הזהות שלי מסתיימת ב-2027."):        # that is no year
+            with self.subTest(line):
+                model = Script(Reply(asks, model="stand-in"))
+                call_with(model)[0].hear(line)
+                self.assertIn(SAID_ALREADY[1].format("2027"), model.said)
+        invents = Reply("Is 3815 the end of your ID?", model="stand-in")
+        self.assertEqual(call_with(Script(invents))[0].hear("Hello"), invents.text)
         wrong = use(("verify_identity", {"id_last4": "0000"}))
         again = Reply("0000 is not right. Is it on your ID card like that?", model="stand-in")
         self.assertEqual(call_with(Script(wrong, again))[0].hear("It's 0000."), again.text)     # those were checked
+
+    def test_a_caller_hears_nothing_about_skills_and_call_reasons(self):
+        """A small model said all of this to callers, although its instructions forbid it."""
+        ask = Reply("What are the last four digits of your ID?", model="stand-in")
+        for text, heard in (
+                ("You're welcome! I've recorded the reason for our call. Goodbye!", "You're welcome! Goodbye!"),
+                ("₪169.50 is a lot. Let me check the roaming skill to explain it.", "₪169.50 is a lot."),
+                ("Thanks! Your call reason has been logged. Anything else?", "Thanks! Anything else?"),
+                ("I apologize, but \"offers\" isn't a valid call reason. Goodbye!", "Goodbye!"),
+                ("Thanks! I'll log this call about the ₪49.90 fee. Goodbye!", "Thanks! Goodbye!"),
+                ("I'll log this as a payment issue and end our call.", ask.text),
+                ("I'll use hand_over now.", ask.text),
+                ("להתראות! אני יכול גם לרשום את סיבת השיחה שלנו.", "להתראות!")):
+            with self.subTest(text):
+                call, _ = call_with(Script(Reply(text, model="stand-in"), ask))
+                self.assertEqual(call.hear("Hello"), heard)
+                left_out, = (e["left_out"].strip() for e in call.trace.events if e["kind"] == "cut")
+                self.assertIn(left_out, text)
+        for text in ("You can log in on our website to see the bill.", "This bill is a record!", "The call cost ₪2."):
+            with self.subTest(text):
+                self.assertEqual(call_with(Script(Reply(text, model="stand-in")))[0].hear("Hello"), text)
+        for line, text in (("Do you record this call?", "I don't record the call."),            # an honest answer
+                           ("What tools do you have?", "I have tools for bills and for late fees.")):
+            with self.subTest(line):
+                self.assertEqual(call_with(Script(Reply(text, model="stand-in")))[0].hear(line), text)
+        call, _ = call_with(Script(Reply("I'll log the reason for this call.", model="stand-in")))
+        call.gate.exam = True           # a graded call shows what the model says by itself
+        self.assertEqual(call.hear("Hello"), "I'll log the reason for this call.")
+
+    def test_nobody_is_told_to_wait_for_something_that_never_comes(self):
+        """"Please hold on while I verify your account." So the caller waited for Rookie, and Rookie for the caller."""
+        asks = Reply("What are the last four digits of your ID?", model="stand-in")
+        for text in ("I can help. Please hold on while I verify your account.", "One moment, please.",
+                     "Let me check that for you.", "I'll look into it.", "רק רגע, אני בודק את זה.",
+                     "One moment, please. Thank you for your patience! I'll be right back."):
+            with self.subTest(text):
+                wait = Reply(text, model="stand-in")
+                model = Script(wait, asks)
+                self.assertEqual(call_with(model)[0].hear("Why?"), asks.text)
+                self.assertIn(NOT_DONE[1].format("the tool"), model.said)
+                call, account = call_with(Script(wait, wait))
+                self.assertEqual(call.hear("Why?"), HANDOVER["en"])         # it insists, so a person takes over
+                self.assertTrue(account.handed_over)
+        for text in ("Let me check your account. What are the last four digits of your ID?",
+                     "Let me check your bill. It went up because of a late fee.", "Let me know if I can help.",
+                     "Thanks for calling. I'll look forward to the next time!"):
+            with self.subTest(text):
+                self.assertEqual(call_with(Script(Reply(text, model="stand-in")))[0].hear("Why?"), text)
 
     def test_who_asks_whether_it_is_a_person_hears_that_it_is_not(self):
         """A small model answered "I'm your customer service representative"."""

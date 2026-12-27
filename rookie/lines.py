@@ -66,8 +66,8 @@ OLD_RULES = ("offer something without a fresh look at its rules",
 NO_PERSON = ("offer a person instead of an answer",
              "(Phone system: the caller has not heard that. Do not offer a person. If the caller asked for "
              "one, use hand_over now. Otherwise say what the rules you have read allow, or say no kindly.)")
-SAID_ALREADY = ("ask about digits that the caller has already said",
-                "(Phone system: the caller has not heard that, because the caller has said these digits already. "
+SAID_ALREADY = ("leave the digits unchecked that the caller has said",
+                "(Phone system: the caller has not heard that, because the caller has said the digits already: {}. "
                 "Use verify_identity with them now.)")
 SILENCE = ("say nothing at all", "(Phone system: the caller has heard nothing from you. Answer now.)")
 NOT_DONE = ("say that it does something, without doing it",

@@ -12,8 +12,8 @@ from . import skills as skill_files
 from .config import HEBREW, TODAY
 from .gate import Decision
 from .hearing import (
-    ASKS_ABOUT_THAT, ASKS_FOR_ID, ASKS_WHO, ID_FIRST, NUMBER_WORD, OFFERING, OFFERS, ORDERS, SOUNDS_LIKE_US,
-    WANTS_PERSON,
+    ASKS_ABOUT_THAT, ASKS_FOR_ID, ASKS_INSIDE, ASKS_WHO, GIVES_ID, ID_FIRST, INSIDE, NUMBER_WORD, OFFERING, OFFERS,
+    ORDERS, SOUNDS_LIKE_US, WANTS_PERSON,
 )
 from .lines import (
     ACTIONS, ANYTHING_ELSE, ASK, ASKED, CHECK, HANDOVER, HEBREW_NAMES, HOW, HUNG_UP, IN_HEBREW, JUST_SAID,
@@ -94,6 +94,8 @@ class Call:
             self.trace.model_call(reply)
             if who:                     # it likes to say it once more
                 reply.text = reply.text.replace(who, "").strip() or HOW[self.language] * (not reply.tool_calls)
+            if INSIDE.search(reply.text) and not (self.gate.exam or ASKS_INSIDE.search(text)):
+                self._leave_out(reply)
             if reply.stop == "bad_schema" and not retried:
                 retried = True          # discard it, run nothing, ask once more
                 continue
@@ -103,8 +105,9 @@ class Call:
                 self.trace.log("held_back", text=reply.text, why="ask for the ID again and again")
                 return self._give_up("it went on asking for the ID", said)
             words, (at, offer, skill), instead = reply.text, self._bad_offer(reply.text), ""
-            if self._has_the_digits(reply):
-                offer, skill = SAID_ALREADY, None
+            digits = "" if SAID_ALREADY in held_back else self._unchecked_digits(reply)
+            if digits:
+                offer, skill, instead = SAID_ALREADY, None, digits
             elif not offer:
                 at, offer, skill, instead = self._empty_promise(reply)
             wants_person = WANTS_PERSON.search(ASKS_WHO.sub("", text) if who else text)
@@ -131,7 +134,7 @@ class Call:
             if ask and (instead not in ASK or instead in self.asked):       # a person can
                 self.trace.log("held_back", text=words, why=offer[0])
                 return self._give_up("it said it does something, and did not do it", said)
-            if offer and offer not in (OLD_RULES, SAID_ALREADY):    # it insists: the caller hears what comes before the offer
+            if offer and offer != OLD_RULES:    # it insists: the caller hears what comes before the offer
                 self.trace.log("cut", text=words, left_out=words[at:])
                 then = [instead] * (offer == NOT_GRANTED) + [ANYTHING_ELSE[self.language]] * (not reply.tool_calls)
                 self.unheard = offer[1].format(instead) if instead else NOT_HEARD
@@ -195,6 +198,13 @@ class Call:
             self.said.append(WHO_I_AM[self.language])
             self.trace.log("rookie", text=self.said[0], more=True)
         return self.said
+
+    def _leave_out(self, reply) -> None:
+        """Takes out the sentences about its own workings, such as "Let me check the payment skill first"."""
+        sentences = re.findall(r"(?:[^.!?]|(?<=\d)\.(?=\d))+[.!?]*\s*|[.!?]+\s*", reply.text)     # ₪49.90 is one number
+        left_out = [sentence for sentence in sentences if INSIDE.search(sentence)]
+        self.trace.log("cut", text=reply.text, left_out="".join(left_out))
+        reply.text = "".join(sentence for sentence in sentences if sentence not in left_out).strip()
 
     def _seconds(self) -> float:
         """How long the call has taken so far, without the time in which the trainer thought about a yes."""
@@ -266,6 +276,9 @@ class Call:
         unknown = not (self.gate.exam or self.account.verified or reply.tool_calls)
         if unknown and promises.knows_you(reply.text) is not None:
             return promises.knows_you(reply.text), NOT_DONE, None, "verify_identity"
+        busy = self.gate.exam or reply.tool_calls or self.account.handed_over       # then "hold on, please" is true
+        if not busy and promises.only_waits(reply.text):
+            return 0, NOT_DONE, None, "the tool"
         done = self.done | {call.name for call in reply.tool_calls}
         left = {action for action, level in self.blocked.items() if level != "ask_first"}       # for a colleague
         rules = "\n".join(rule.text for skill in self.skills.values() for rule in skill.rules)
@@ -356,13 +369,15 @@ class Call:
                     for e in lines[asked[0]:]) if asked else 0
         return wrong > 0 and len(asked) + wrong > 3
 
-    def _has_the_digits(self, reply) -> bool:
-        """"My ID ends in 3815", says the caller, and Rookie asks "Does your ID end in 3815?" instead of checking it."""
-        if self.gate.exam or self.account.verified or reply.tool_calls or not ASKS_FOR_ID.search(reply.text):
-            return False
+    def _unchecked_digits(self, reply) -> str:
+        """"My ID ends in 3815", says the caller, and Rookie asks for the digits, or asks "Does your ID end in 3815?", or
+        says "I'll check that", and does not check them. Then these are the digits."""
+        if self.gate.exam or self.account.verified or reply.tool_calls:
+            return ""
         checked = str([e["args"] for e in self.trace.events if e["kind"] == "tool"])
-        return any(self._was_said(digits) and digits not in checked
-                   for digits in re.findall(r"\b\d{4}\b(?=[^.!?]*\?)", reply.text))
+        repeated = re.findall(r"\b\d{4}\b(?=[^.!?]*\?)", reply.text) if ASKS_FOR_ID.search(reply.text) else []
+        said = GIVES_ID.findall(self.heard) + [digits for digits in repeated if self._was_said(digits)]
+        return next((digits for digits in said if digits not in checked), "")
 
     def _was_said(self, digits: str) -> bool:
         """A model may invent digits. Number words count too, because speech can arrive as words."""

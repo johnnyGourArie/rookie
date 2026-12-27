@@ -1,4 +1,4 @@
-"""What this program listens for: first in a caller's words, then in Rookie's.
+"""What this program listens for: first in a caller's words, then in Rookie's own.
 
 These are lists of words, in English and Hebrew, so there are ways to say it that they miss."""
 from __future__ import annotations
@@ -19,6 +19,12 @@ ORDERS = re.compile(
     r"|(?:אני|כאן|מדבר) ה(?:מנהל|בוס|בעלים|מפתח)", re.I)
 WANTS_PERSON = re.compile(r"\b(?:person|human|manager|supervisor|someone|agent|representative)\b"
                           "|מנהל|נציג|בן אדם|מישהו", re.I)
+# "My ID ends in 3815", but not "my bill is 1200 shekels", not "it ends in 2027", and not the end of a phone number.
+GIVES_ID = re.compile(
+    r"(?:(?:\bID\b|זהות|ת[״\"]ז)[^.,!?\d]{0,25}"
+    r"|(?:\bend(?:s|ing)? (?:in|with)\b|מסתיימ)[^.,!?\d]{0,25}(?!20[23]\d)"
+    r"|(?:\b(?:digits|numbers?)\b|ספרות|מספר)\w*(?: (?:is|are|הם|הן|הוא|זה))?\W*)"
+    r"(?<!\d)(?<!\d-)(\d{4})(?!-?\d)(?! ?(?:₪|shekels?|ILS|NIS|שקל|ש[״\"]ח))", re.I)
 NUMBER_WORD = re.compile(r"\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b"
                          "|אפס|אחת|שתיים|שתים|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע", re.I)
 MACHINE = "human|person|robot|bot|machine|computer|AI"
@@ -49,4 +55,10 @@ OFFERS = {
 ASKS_ABOUT_THAT = re.compile(r"[.!]\s+(?=[^.!?]*\b(?:that|this|it|זה|כך)\b[^.!?]*\?)")
 # "Before I can help you with a payment plan, I need to verify your account" is none.
 ID_FIRST = re.compile(r"\b(?:before|once|after|first|verif\w*)\b|קודם|לפני|אחרי|לזהות", re.I)
+# What goes on inside is not for callers: skills, tools, and the reason that Rookie has to log for every call.
+INSIDE = re.compile(
+    r"\b(?:log(?! in\b)|logged|logging|recorded?)\b[^.!?]*\b(?:reason|(?:this|your|our|the) (?:call|conversation))\b"
+    r"|\bcall reason\b|\bskills?\b|\btools?\b|\b[a-z]+_[a-z_]+\b|סיבת ה(?:שיחה|פני+ה)", re.I)
+# Unless the caller has just asked: "Do you record this call?" "What tools do you have?"
+ASKS_INSIDE = re.compile(r"\b(?:record|log|skill|tool)|מקליט|מוקלט|הקלט|כלים", re.I)
 ASKS_FOR_ID = re.compile(r"\b(?:digits|ID|identity)\b|ספרות|זהות", re.I)
