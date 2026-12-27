@@ -237,7 +237,7 @@ const HANDLE = {
   async sound({url, text}) {
     play({url, text, who: "rookie"});
     await spoken();
-    if (calls.onTheLine() && mood === "talk") feel("listen");
+    if (calls.onTheLine() && mood === "talk") feel($("talk").querySelector(".thinking") ? "think" : "listen");
   },
   problem: ({text}) => toast(text),
   approval({id, text, skill}) { approvalId = id; calls.askTrainer(text, skill); sign("ask"); feel("ask"); },

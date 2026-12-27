@@ -248,6 +248,7 @@ export function onTrace(ev, now = app.link.now(), language = chosenLanguage()) {
   if (["caller", "rookie", "call_end"].includes(ev.kind)) thinking(false);
   if (ev.kind === "caller") { current.said += 1; bubble("caller", ev.text); thinking(true); suggest(); }
   if (ev.kind === "rookie") bubble("rookie", ev.text);
+  if (ev.more) thinking(true);                                   // the program said this one, the model still thinks
   if (ev.kind === "tool") { thinking(true); toolStarts(ev); }   // it spoke, and is still working
   if (ev.kind === "skill") skillOpens(ev);
   if (ev.kind === "gate") permission(ev);

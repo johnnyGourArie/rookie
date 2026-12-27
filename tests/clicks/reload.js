@@ -58,10 +58,11 @@ require('./open')(async ({ page, tab, press, bubbles, shot }) => {
     await page.fill('#words', line);
     await page.press('#words', 'Enter');
   };
-  await press('#start', '/call');                     // the caller leaves while Rookie is still at work
-  await say('Hello?');
-  await page.waitForSelector('.bubble.thinking');
-  await page.click('#hangup');
+  await press('#start', '/call');                     // the program answers this one, and the model still thinks
+  await say('Are you a robot?');
+  await page.waitForFunction(() => document.querySelectorAll('.bubble.rookie:not(.thinking)').length === 2);
+  seen.stillThinking = await page.locator('.bubble.thinking').count();
+  await page.click('#hangup');                        // the caller leaves while Rookie is still at work
   seen.leaving = [await page.isDisabled('#hangup').catch(() => true), await page.isVisible('#speak')];
   await page.waitForSelector('#right', { state: 'visible' });
   seen.left = await bubbles();

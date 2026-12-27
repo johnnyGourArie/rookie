@@ -22,13 +22,14 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from .. import ask, config, drill, fix, gate, models, pulls, shadow, skills, voice, words
-from ..loop import GREETING, Call
+from ..loop import ANYTHING_ELSE, GREETING, HANDOVER, WHO_I_AM, Call
 from ..tools import REASONS, Account, customers
 from ..trace import Trace
 from .pages import Server, page_files, stay, tour_page
 
 OPENING = "Hi, it's Rookie. My first shift starts in an hour and something doesn't add up. "
 THANKS = "Thank you. I wrote that down."
+OWN_WORDS = {words["he"]: words["en"] for words in (GREETING, WHO_I_AM, HANDOVER, ANYTHING_ELSE)}
 ENGLISH = {"type": "object", "properties": {"english": {"type": "string"}}, "required": ["english"],
            "additionalProperties": False}
 MAX_BODY = 15_000_000
@@ -250,8 +251,8 @@ class Screen:
             threading.Thread(target=self.translate, args=(event["text"],), daemon=True).start()
 
     def translate(self, line: str) -> None:
-        if line == GREETING["he"]:                   # its own words need no model: a small one wrote "Rocky"
-            self.publish("english", line=line, text=GREETING["en"])
+        if line in OWN_WORDS:                        # they need no model: a small one wrote "Rocky"
+            self.publish("english", line=line, text=OWN_WORDS[line])
             return
         try:
             data, _ = self.small_model.structured("Translate this line from a phone call into natural English.",
