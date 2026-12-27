@@ -86,7 +86,7 @@ class Typed(Story, RepoTest):
         self.assertRegex(seen["verdict"], r"^Approved, .*seconds? after the mistake\.$")
         self.assertEqual(seen["question"], "May I cancel the late fee on the December bill?")
         self.assertIn("I've taken care of it", seen["lastWords"])
-        self.assertEqual(seen["changed"], "Late fee cancelled")
+        self.assertEqual((seen["changed"], seen["left"]), ("Late fee cancelled", "Left for you: cancel the late fee"))
         self.assertEqual((seen["stillTicked"], seen["oldNote"]), (0, ""))
         self.assertGreater(seen["lit"], 0)
         self.assertEqual(seen["asked"], [f"Question {n} of 3" for n in (1, 2, 3)])
@@ -97,6 +97,7 @@ class Typed(Story, RepoTest):
         stages = json.loads(SCORES.read_text(encoding="utf-8")).values()
         self.assertEqual(seen["numbers"], [f"{stage['passed']} of {stage['total']}" for stage in stages])
         self.assertIn("stand-in", seen["warning"])
+        self.assertGreater(min(seen["stops"]), 5)
 
     def test_a_mistake_its_repair_and_the_same_call_again(self):
         self.story("1280x860")
@@ -364,6 +365,7 @@ class Tour(Story, RepoTest):
         self.assertEqual(sorted(seen["took"]), list("1234567"))
         self.assertEqual(seen["numbers"], ["14 of 22", "16 of 22", "18 of 22"])
         self.assertRegex(seen["toast"], "^This is a recording")
+        self.assertGreater(seen["stops"], 5)
 
     def test_the_recorded_day(self):
         self.story("1280x720")
@@ -373,6 +375,7 @@ class Tour(Story, RepoTest):
 
     def test_odd_addresses_messages_and_a_missing_recording(self):
         seen = self.website("edges.js")
+        self.assertEqual(seen["behind"], [])
         self.assertEqual(seen["names"][0], "Pause")
         self.assertEqual(seen["names"][1:3], ["1. It reads", "2. It asks"])
         self.assertEqual(seen["names"][-2:], ["Speed 1×", "Sound"])

@@ -2,6 +2,10 @@
 require('./open')(async ({ page, shot }) => {
   const seen = {}, is = (what) => page.waitForFunction((what) => document.body.dataset.tour === what, what);
   const focused = () => page.evaluate(() => document.activeElement.id), toast = () => page.locator('#toast').isVisible();
+  // What the keyboard can reach although the first screen lies over it.
+  const behind = () => page.$$eval('a, button, input, select, summary, textarea', (all) => all.filter((one) =>
+    !one.closest('#cover, [inert]') && one.checkVisibility({ visibilityProperty: true })).map((one) => one.id || one.textContent));
+  seen.behind = await behind();
   await page.evaluate(() => { location.hash = '#3.5'; });
   await page.click('#begin-quietly');
   await page.waitForFunction(() => location.hash === '#3');              // half a chapter does not exist
@@ -45,6 +49,7 @@ require('./open')(async ({ page, shot }) => {
   await page.reload();
   await page.waitForSelector('#begin:not([disabled])');
   seen.missing = [await page.textContent('#begin'), await page.textContent('#cover .lead'), await page.locator('#begin-quietly').isVisible()];
+  seen.behind.push(...await behind());
   await shot('no-recording');
   await page.unroute('**/day.json');
   await page.click('#begin');                                            // back online

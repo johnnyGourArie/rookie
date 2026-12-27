@@ -291,6 +291,15 @@ class Trainer(Terminal):
         self.assertNotIn("missing usage_alert", self.shown)
 
 
+    def test_the_colleague_who_takes_care_of_it_hears_about_it(self):
+        model, settings = StandInModel(), config.load("standin")
+        for level, left in (("suggest", True), ("alone", False)):
+            gate.Ledger(gate.Policy(), model.model).set("late-fees", level)
+            with self.subTest(level=level), self.typing("There's an extra charge on my bill.", "3815", "Bye."):
+                terminal.phone_call(settings, model, customer("050-000-0001"), config.SKILLS_DIR, review_after=False)
+            self.assertEqual("Left for you  cancel the late fee on the December bill" in self.shown, left, self.shown)
+
+
 class FromTheCommandLine(RepoTest):
     """The commands as a person types them, in a copy of the repo."""
 

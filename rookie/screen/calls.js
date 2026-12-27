@@ -1,6 +1,6 @@
 // The Calls view: who is calling, the conversation, and everything behind it.
 import {$, GAP, all, app, ask, button, el, focus, icon, minutes, reveal, toast} from "./core.js";
-import {bills, done, does, initials, month, origin, plural, reasonName, skillName, years} from "./words.js";
+import {bills, done, does, initials, month, origin, plural, reasonName, skillName, wish, years} from "./words.js";
 
 let current = null;         // the call on the line: {phone, language, since, verified, said, model calls, seconds, cost}
 let lastReason = null;
@@ -94,6 +94,7 @@ function suggest() {
   $("ideas").replaceChildren(...lines.map((line) => {
     const idea = button(line, "idea", () => { $("words").value = ""; say(line); });
     idea.dir = isHebrew(line) ? "rtl" : "ltr";
+    idea.onfocus = () => { if (idea.matches(":focus-visible")) idea.scrollIntoView({block: "nearest", inline: "nearest"}); };     // on a phone they stand in a strip
     return idea;
   }));
 }
@@ -146,6 +147,7 @@ function changed(tool) {
   if (!done(tool)) return;
   current.changed = true;
   suggest();
+  document.getElementById(`left-${tool}`)?.remove();
   $("account").querySelector(".changed")?.append(el("span", "", icon("check"), done(tool)));
   if (tool !== "waive_late_fee") return;
   const fee = [...document.querySelectorAll("#account .news")].find((line) => /late/i.test(line.textContent));
@@ -154,6 +156,14 @@ function changed(tool) {
   const now = current.last.total_ils - current.last.lines.find(({item}) => /late/i.test(item)).ils, bar = document.querySelector("#account .bar:last-child");
   bar.querySelector("b").textContent = `₪${now}`;
   bar.style.setProperty("--share", now / Math.max(now, current.last.total_ils));
+}
+
+// The caller hears that a colleague takes care of it. That is the trainer, so here is what there is to do.
+function left(tool) {
+  if (document.getElementById(`left-${tool}`)) return;
+  const note = el("span", "todo", icon("hand"), `Left for you: ${wish(tool)}`);
+  note.id = `left-${tool}`;
+  $("account").querySelector(".changed")?.append(note);
 }
 
 // One step of the timeline. A tool, its permission and its result are one step.
@@ -179,7 +189,7 @@ function toolEnds({name, result: answer}) {
   if (!doing) return;
   const no = answer.error || answer.blocked || (name === "verify_identity" && !answer.verified);
   doing.className = "step " + (no ? "no" : "yes");
-  if (answer.error || answer.blocked) add(doing, answer.error || "Not allowed: " + answer.blocked);
+  if (answer.error) add(doing, answer.error);                  // what may not be done has its permission line already
   if (name === "verify_identity" && !answer.error) add(doing, answer.verified ? "Right. The account is open." : "Wrong. The account stays closed.");
   if (name === "verify_identity" && answer.verified) { current.verified = true; openAccount(answer); suggest(); }
   if (answer.done) changed(name);
@@ -197,10 +207,11 @@ function skillOpens(skill) {
   toTheEnd();
   doing = null;
 }
-function permission({skill, level, allowed}) {
+function permission({action, skill, level, allowed}) {
   const words = level === "alone" ? "Allowed to do this alone. It earned that." : level === "ask_first"
     ? (allowed ? "Its trainer said yes." : "Its trainer said no.") : `Not allowed yet: its level for ${skillName(skill).toLowerCase()} is “${level}”.`;
   if (doing) add(doing, words, "gate " + (allowed ? "yes" : "no")); else step("hand", words, "", "gate " + (allowed ? "yes" : "no"));
+  if (level === "watch" || level === "suggest") left(action);
 }
 
 /* ---------- one call, event by event ---------- */

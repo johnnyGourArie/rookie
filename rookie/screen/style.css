@@ -285,6 +285,7 @@ body[data-call=on] #line:has(#approval:not([hidden])) #talk { flex-basis: 60px; 
 .news { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 10px 14px; border-radius: 12px; background: var(--red-soft); color: var(--bad); font-weight: 500; font-size: 15px; }
 .news.gone { background: var(--green-soft); color: var(--good); text-decoration: line-through; }
 .changed { display: flex; flex-wrap: wrap; gap: 8px; }
+.changed .todo { background: var(--yellow); color: #12141c; }
 .changed span { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; padding: 6px 14px 6px 10px; border-radius: 999px; background: var(--green); color: #fff; font-size: 14px; font-weight: 600; animation: appear .3s ease-out; }
 #actions { margin: 14px 0; }
 .step { position: relative; display: flex; gap: 13px; padding-bottom: 17px; animation: appear .3s ease-out; }
@@ -480,7 +481,7 @@ i.taught { background: var(--yellow) !important; }
   .columns, .columns.learn { grid-template-columns: minmax(0, 1fr); }
   .stay { position: static; max-height: none; }
   #timeline { flex: none; overflow: visible; }
-  #timeline h2 { position: static; }
+  #timeline h2 { position: static; margin: 0; padding: 0 0 10px; }
   #timeline h2::after { display: none; }
   #call .columns { height: auto; min-height: 0; margin: 0; }
   #call .phone { --full: min(720px, calc(100dvh - var(--top) - 64px)); min-height: var(--full); }
@@ -518,13 +519,14 @@ i.taught { background: var(--yellow) !important; }
   #grid { gap: 5px; }
   #grid button { font-size: 12px; border-radius: 7px; }
   #customers { grid-template-columns: 1fr; overflow: visible; padding-bottom: 3px; mask-image: none; }
+  #customers input:focus-visible { scroll-margin-bottom: 170px; }       /* its whole card, and above the next row */
   .dial { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); margin: 16px -17px -17px; padding: 12px 17px; border-radius: 0 0 var(--round) var(--round); background: var(--card); border-top: 1px solid var(--line); flex-wrap: nowrap; }
   .dial .green { flex: 1; min-width: 0; }
   .customer { scroll-margin-bottom: 84px; }          /* the row with the call button lies over the end of the list */
   .switch span { padding: 7px 13px; }
   #call .phone { min-height: 0; }
   #talk { min-height: 38dvh; max-height: 56dvh; }
-  #ideas { flex-wrap: nowrap; overflow-x: auto; margin: 0 -17px 12px; padding: 2px 30px 2px 17px; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent); }
+  #ideas { flex-wrap: nowrap; overflow-x: auto; margin: 0 -17px 12px; padding: 2px 30px 2px 17px; scroll-padding-inline: 17px 30px; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent); }
   .idea { flex: none; white-space: nowrap; }
   #hangup { width: 48px; padding: 0; flex: none; }
   #hangup span { display: none; }
@@ -560,7 +562,10 @@ i.taught { background: var(--yellow) !important; }
   #handbook h3 { grid-row: auto; }
 }
 
+/* After a call its row holds one more word, and nobody needs the ID any more. */
+@media (max-width: 479.98px) { [data-call=over] #caller .avatar, [data-call=over] #caller small { display: none; } }
 @media (max-width: 379.98px) {
+  #caller .avatar { display: none; }
   :is(#words, #q-words) { padding-inline: 12px; }
   :is(#words, #q-words)::placeholder { font-size: 14px; }
   #next { padding: 9px 12px; }
@@ -615,6 +620,7 @@ i.taught { background: var(--yellow) !important; }
   .stats b { font-size: 21px; }
   .card { padding: 13px 15px; }
   #customers { overflow: visible; mask-image: none; padding-bottom: 6px; }
+  #customers input:focus-visible { scroll-margin-bottom: 150px; }
   .dial { position: sticky; bottom: 0; margin: 10px -15px -13px; padding: 8px 15px; border-radius: 0 0 var(--round) var(--round); background: var(--card); border-top: 1px solid var(--line); flex-wrap: nowrap; }
   .dial .green { min-height: 44px; min-width: 0; font-size: 16px; }
   .customer { scroll-margin-bottom: 64px; }
@@ -630,7 +636,7 @@ i.taught { background: var(--yellow) !important; }
   #caller .avatar, #caller small { display: none; }
   #hangup, #another { min-height: 36px; padding: 4px 14px; }
   .bubble { padding: 8px 14px; }
-  #ideas { flex-wrap: nowrap; overflow-x: auto; margin: 0 -15px 8px; padding: 2px 30px 2px 15px; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent); }
+  #ideas { flex-wrap: nowrap; overflow-x: auto; margin: 0 -15px 8px; padding: 2px 30px 2px 15px; scroll-padding-inline: 15px 30px; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent); }
   .idea { flex: none; white-space: nowrap; }
   .overlay { padding: 6px; }
   .dialog { padding: 10px 16px; border-radius: 22px; }

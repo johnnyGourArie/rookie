@@ -1,6 +1,6 @@
 // Plays a recorded day on the same page as a live one: story.js says what to show, and what Rookie says about it.
 // The recording is in recordings/first-day. Nothing in it is invented, only the waits are shorter here.
-import {$, all, app, button, close, el, icon, open, quiet as noToast, toast, wait} from "./core.js";
+import {$, all, app, button, close, el, icon, open, quiet as noToast, shut, toast, wait} from "./core.js";
 import * as calls from "./calls.js";
 import * as learn from "./learn.js";
 import * as repair from "./repair.js";
@@ -344,7 +344,7 @@ async function start(n) {
 
 function begin(on) {
   setSound(on);
-  const reveal = () => { document.body.dataset.tour = "playing"; $("cover").hidden = true; };
+  const reveal = () => { document.body.dataset.tour = "playing"; $("cover").hidden = true; shut(false); };
   const first = Math.min(CHAPTERS.length, Math.max(1, parseInt(location.hash.slice(1), 10) || 1)) - 1;
   if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) { reveal(); start(first); return; }
   document.startViewTransition(reveal).finished.then(() => start(first), () => start(first));
@@ -389,6 +389,7 @@ function missing() {
 }
 export async function openTour() {
   document.body.dataset.tour = "cover";
+  shut(true);
   new Rookie($("cover-figure"));
   document.body.append(ending(), light, hand, bar);
   try { day = await (await fetch("day/day.json")).json(); } catch { return missing(); }

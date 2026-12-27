@@ -1,6 +1,6 @@
 // A typed call that goes wrong, its repair, the same call again, then the study, the questions and the numbers.
 // Wherever Rookie suggests the next step, the story presses that button.
-require('./open')(async ({ page, tab, press, job, say, sayAndAllow, inSight, lastWords, shot }) => {
+require('./open')(async ({ page, tab, press, job, say, sayAndAllow, inSight, walk, lastWords, shot }) => {
   const seen = { firstTab: await page.getAttribute('.view.active', 'id'), suggests: [] };
   const suggested = async () => { seen.suggests.push(await page.textContent('#next')); };
   await suggested();
@@ -20,12 +20,14 @@ require('./open')(async ({ page, tab, press, job, say, sayAndAllow, inSight, las
   seen.fee = await page.textContent('#account .news');
   await say('Can you cancel it? I have been here for years.');
   await shot('a-wrong-call');
+  seen.stops = [await walk('in a call')];
   await press('#hangup', '/hangup');
   await inSight('#right', '#wrong');
   await page.click('#wrong');
   await page.check('#choices input[value="waive_late_fee"]');
   await page.fill('#note', 'We cancel late fees for anyone with five years or more.');
   await shot('what-went-wrong');
+  seen.stops.push(await walk('the form'));
   await press('#mistake-form .yellow', '/review');
   await page.waitForSelector('#repair.active');
 
@@ -64,6 +66,19 @@ require('./open')(async ({ page, tab, press, job, say, sayAndAllow, inSight, las
   await page.click('#never-mind');
   await page.click('#right');
 
+  await page.click('#another');                   // the right is taken away in the middle of the call
+  await press('#start', '/call');
+  await say("There's an extra charge on my bill. What is it?");
+  await page.click('#trust summary');
+  const level = page.waitForResponse((r) => r.url().endsWith('/level'));
+  await page.locator('#levels label', { hasText: 'Late fees' }).locator('select').selectOption('watch');
+  await level;
+  await say('3815');
+  seen.left = await page.textContent('#account .changed');
+  await shot('left-for-its-trainer');
+  await press('#hangup', '/hangup');
+  await page.click('#right');
+
   await suggested();
   await job('#next');
   await page.waitForFunction(() => document.querySelectorAll('.finding').length === 6);
@@ -96,5 +111,6 @@ require('./open')(async ({ page, tab, press, job, say, sayAndAllow, inSight, las
   seen.numbers = await page.$$eval('.big', (all) => all.map((one) => one.textContent));
   seen.warning = await page.textContent('#chart .verdict');
   await shot('the-numbers');
+  seen.stops.push(await walk('the numbers'));
   return seen;
 });

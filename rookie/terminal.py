@@ -86,12 +86,28 @@ def phone_call(settings, model, record: dict, skills_dir: Path, quiet: bool = Fa
               handed_over=account.handed_over, violations=account.violations, at=time.time())
     console.title("The call is over")
     console.fact("Account", "; ".join(DONE[action[0]] for action in account.actions) or "nothing changed")
+    left = left_to_do(trace.events)
+    if left:
+        console.fact("Left for you", "; ".join(left))
     console.fact("Filed as", words.REASONS.get(account.reason, "nothing yet"))
     console.fact("Cost", "not priced" if not trace.cost_known else f"${trace.cost:.4f}" if trace.cost else "nothing")
     console.fact("Every step", str(path))
     broken_line = any(event["kind"] == "error" for event in trace.events)     # not a mistake of Rookie's
     if review_after and not broken_line:
         review(trace.events, account, model.model, root)
+
+
+def left_to_do(events: list) -> list[str]:
+    """What Rookie was not allowed to do. The caller heard that a colleague takes care of it: that is the trainer."""
+    left, args = {}, {}
+    for event in events:
+        if event["kind"] == "tool":
+            args = event["args"]
+        elif event["kind"] == "gate" and event["level"] in ("watch", "suggest"):
+            left[event["action"]] = words.bills(words.describe(event["action"], args))
+        elif event["kind"] == "gate" and event["allowed"]:           # its trainer changed the level on the way
+            left.pop(event["action"], None)
+    return list(left.values())
 
 
 def review(events: list, account, model_name: str, root: Path = config.ROOT) -> None:

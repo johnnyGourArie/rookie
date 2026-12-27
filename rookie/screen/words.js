@@ -30,6 +30,7 @@ export const reasonName = (reason) => REASONS[reason] || reason;
 const CHANGES = {waive_late_fee: "cancel the late fee", payment_plan: "split the bill in installments", payment_link: "send a payment link",
   travel_bundle: "add the travel bundle", usage_alert: "turn on the usage alert", stay_discount: "give the stay discount",
   credit: "give money back", hand_over: "pass the call to a person"};
+export const wish = (tool) => CHANGES[Object.keys(CHANGES).find((change) => tool.endsWith(change))] || tool;
 export function problem(text) {
   const [, kind, change] = text.match(/^(missing|unexpected) (\w+)$/) || [];
   if (kind) return (kind === "missing" ? "It did not " : "It should not ") + (CHANGES[change] || change) + (kind === "missing" ? "" : ", but it did");

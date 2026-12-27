@@ -9,7 +9,7 @@ const pretend = () => {                           // measure every voice that is
   };
 };
 
-require('./open')(async ({ page, shot }) => {
+require('./open')(async ({ page, walk, shot }) => {
   const seen = { rules: [], views: [], chapters: await page.$$eval('.parts button', (all) => all.map((one) => one.textContent)) };
   const is = (what) => page.waitForFunction((what) => document.body.dataset.tour === what, what);
   const chapter = (n) => page.waitForFunction((n) => location.hash === `#${n}`, n);
@@ -36,6 +36,11 @@ require('./open')(async ({ page, shot }) => {
   const hint = () => page.textContent('#hint'), before = await hint();
   await page.waitForTimeout(1500);
   seen.stoodStill = await hint() === before;
+  await page.click('.parts button:nth-child(3)');
+  await chapter(3);
+  await page.keyboard.press(' ');
+  await is('paused');
+  seen.stops = await walk('paused before a call');
 
   await page.click('.bar-of-tour [aria-label=Sound]');
   await page.evaluate(() => window.rookie.setSpeed(16));

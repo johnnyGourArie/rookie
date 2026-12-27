@@ -37,6 +37,10 @@ There is no tool for looking up an account. It arrives with the right ID, like t
 
 Two more checks came from watching a real model. ID digits are only checked if the caller said them on this call, because a model may make them up. And an action is refused until its skill has been read on this call, because a model may act on what it thinks a phone company does.
 
+What Rookie says together with an action waits for the permission. On a real call in Hebrew it said "I'm cancelling this fee for you" while it was only allowed to watch. The fee stayed, but the caller had heard the promise. Now the caller hears such words only if the action may run. If it may not, the model gets the sentence to say instead, for example "A colleague will take care of cancelling the late fee". Left alone, a small one makes up a reason: after a no from its trainer it told a customer that the waiver was "already used", and it was not. I tried several wordings on the real model, from the same moment of a call. A sentence that names the thing worked best: 25 of 28 answers were true. The colleague is the trainer, so the trainer sees after the call what is left to do.
+
+A level counts from the moment it is set, also in the middle of a call or from another window: the program looks it up when an action comes, not when the call starts.
+
 When a colleague takes over, the call ends for Rookie. It says who takes over and leaves the line. A small model otherwise goes on talking: in one test call it said it was "already connected with the specialist".
 
 A skill moves up after test calls without a mistake, and each counts once: the same call again proves nothing new. *Alone* takes 35: with 35 of 35, the exact 95% confidence interval starts at 89.997%, so "about 90% reliable on calls like these". Test calls are narrower than real customers, so read that number with care. Trust is stored with the model that earned it, and a new model starts again. After a new study nothing stays at *alone* by itself either, because no test has seen the new rules. And when the trainer takes a level away, the count starts from zero, or one good call would bring it back.
