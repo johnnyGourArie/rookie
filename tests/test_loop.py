@@ -573,6 +573,11 @@ class OneCall(unittest.TestCase):
                 (fee, "OK. And my phone is broken.", ("The fee is ₪25, but I can't fix phones.", CANCEL, done), done),
                 (can, "I've been here for years. Can you cancel the fee?", (can, CANCEL, done), done),      # it only
                 (can, "Can you please do that?", (can, CANCEL, done), done),                # said the same once more
+                (can, "Can you cancel it?", (can, CANCEL, done), done),
+                (can, "OK, could you take it off for me, please?", (can, CANCEL, done), done),
+                (can_he, "אפשר לבטל אותו?", (can_he, CANCEL, done_he), done_he),
+                (can, "I want to end my contract. Can you cancel it?", (phone,), phone),
+                (can, "Can you cancel it next month?", (phone,), phone),
                 (can_he, "אני איתכם כבר המון שנים, אפשר לבטל את הקנס?", (can_he, CANCEL, done_he), done_he),
                 (can_he, "אפשר לעשות את זה?", (can_he, CANCEL, done_he), done_he),
                 (can, "How can you cancel a fee?", (phone,), phone), (can, "Don't cancel the fee!", (phone,), phone),
@@ -635,6 +640,7 @@ class OneCall(unittest.TestCase):
                 (offers, "OK. Can you do that now?", True),
                 (offers, "OK. Why did my bill go up?", False),              # that is the next question
                 (cannot_he, "אוקיי. למה החשבון שלי עלה?", False),
+                (offers, "Can you cancel it?", False),
                 ("If you want to talk about it or need a manager, I can transfer you. Shall I do that?", "Yes", True),
                 ("I can explain the bill or transfer you. Would you like that?", "Yes", False),       # which of them?
                 ("I can transfer you to our support team. Is that okay?", "Sure", True),

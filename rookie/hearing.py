@@ -126,6 +126,13 @@ OK_AND = re.compile(r"^\W*(?:OK|okay|all ?right|fine|well|אוקיי?|בסדר|�
 DO_THAT = re.compile(
     r"\b(?:(?:can|could|will|would) you (?:please )?do (?:it|that|this)(?:,? (?:please|for me|now|today|then))*"
     r"|(?:אפשר|תוכלי?|אתה יכול|את יכולה) לעשות (?:את זה|זאת)(?:,? (?:בבקשה|בשבילי|עכשיו|היום))*)\s*(?=$|[.!?])", re.I)
+# "I can cancel this fee for you." "Can you cancel it?" Nothing else may be in the line: "it" could be the contract.
+CANCEL_IT = re.compile(
+    r"^\W*(?:(?:ok|okay|yes|oh|and|so|then|great|please|כן|אז|טוב|אוקיי|בבקשה)\W+)*"
+    r"(?:(?:can|could|will|would) you (?:please )?(?:cancel|remove|waive|take) (?:it|that|this)(?: off)?"
+    r"(?:,? (?:please|for me|now|today|then))*"
+    r"|(?:אפשר|תוכלי?|אתה יכול|את יכולה) (?:לבטל|להסיר|להוריד) (?:לי )?(?:את זה|זאת|אות[והם])"
+    r"(?:,? (?:בבקשה|בשבילי|עכשיו|היום))*)\W*$", re.I)
 LEAVES_OPEN = re.compile(r"n['’]t\b|\b(?:not?|how|why|when|if|לא|אל|איך|למה|מתי|אם)\b", re.I)
 BYE_HE = re.compile(r"להתראות|\bביי\b|יום (?:טוב|נעים)|לילה טוב|זה הכו?ל")       # then it learns how to say that
 # "I apologize for the confusion." The caller knows of none, if the answer before was held back.

@@ -8,9 +8,9 @@ import re
 
 from .config import HEBREW
 from .hearing import (
-    ASKS, ASKS_ABOUT_THAT, ASKS_RECORDED, ASKS_WHO, BYE_HE, DO_THAT, END_IT, KNOWS_ABOUT, LEAVES_OPEN, MORE_HELP,
-    NOT_FREE, NUMBER_WORD, OK_AND, ORDERS, OTHER_LETTERS, POINTS_BACK, SAYS_YES, SOUNDS_LIKE_US, WANTS_PERSON, WISHES,
-    clear_offers, foreign, offers_a_person,
+    ASKS, ASKS_ABOUT_THAT, ASKS_RECORDED, ASKS_WHO, BYE_HE, CANCEL_IT, DO_THAT, END_IT, KNOWS_ABOUT, LEAVES_OPEN,
+    MORE_HELP, NOT_FREE, NUMBER_WORD, OK_AND, ORDERS, OTHER_LETTERS, POINTS_BACK, SAYS_YES, SOUNDS_LIKE_US,
+    WANTS_PERSON, WISHES, clear_offers, foreign, offers_a_person,
 )
 from .lines import (
     ASK, BYE_IN_HEBREW, ID_IN_HEBREW, IN_HEBREW, JUST_SAID, MORE_IN_HEBREW, NOT_US, WHO_I_AM, WRITTEN_DOWN,
@@ -85,7 +85,8 @@ class Listener:
         wants = "" if LEAVES_OPEN.search(text) else text
         if "waive_late_fee" in offered and re.search(WISHES["waive_late_fee"], wants, re.I):
             return "waive_late_fee"             # "Can you cancel the fee?"
-        if not (DO_THAT.search(wants) or SAYS_YES.search(text) and not more):
+        cancel_it = CANCEL_IT.search(wants) and offered in ({"waive_late_fee"}, {"remove_add_on"})
+        if not (cancel_it or DO_THAT.search(wants) or SAYS_YES.search(text) and not more):
             return ""
         half = OK_AND.search(text) and not DO_THAT.search(wants)        # "OK. How long does it last?"
         if asks and offers_a_person(said):
