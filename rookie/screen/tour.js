@@ -86,7 +86,7 @@ async function go() {
     await heard(structuredClone(moment.event));
     while (next().event?.kind === "english") await heard(day.moments[at++].event);      // belongs under the line that is heard now
     const newest = $("talk").lastElementChild;
-    if (newest && !fits(newest.closest(".phone"))) bring(newest);
+    if (newest && !fits(newest.closest(".phone"))) bring(newest, "end");      // so the line before it can be seen too
     still(mine);
     const name = nameOf(moment.event);
     if (name === "call_end") talk = 0;
@@ -177,12 +177,12 @@ function lookAt(what) {
   lit = what ? document.querySelector(what) : null;
   if (lit) bring(lit);
 }
-function bring(node) {
+function bring(node, place = "center") {
   if (node.closest("#stage")) return;                // Rookie never leaves the screen
   const phone = node.closest("[data-call=on] .phone"), [from, to] = free();
   if (phone && fits(phone) && !node.closest("#approval")) node = phone;                      // and a call is seen as a whole
   const {top, bottom, height} = node.getBoundingClientRect();
-  if (top < from || bottom > to || node.closest("#talk, #timeline, #customers, .stay")) node.scrollIntoView({block: height > to - from ? "start" : "center", behavior: "smooth"});
+  if (top < from || bottom > to || node.closest("#talk, #timeline, #customers, .stay")) node.scrollIntoView({block: height > to - from ? "start" : place, behavior: "smooth"});
 }
 // Where the page is free, between what Rookie says and the bar. On all but the tiniest screens, a call fits in there.
 function free() {

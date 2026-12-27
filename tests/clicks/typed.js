@@ -1,6 +1,6 @@
 // A typed call that goes wrong, its repair, the same call again, then the study, the questions and the numbers.
 // Wherever Rookie suggests the next step, the story presses that button.
-require('./open')(async ({ page, tab, press, job, say, sayAndAllow, inSight, walk, lastWords, shot }) => {
+require('./open')(async ({ page, tab, answered, press, job, say, sayAndAllow, inSight, walk, lastWords, shot }) => {
   const seen = { firstTab: await page.getAttribute('.view.active', 'id'), suggests: [] };
   const suggested = async () => { seen.suggests.push(await page.textContent('#next')); };
   await suggested();
@@ -9,7 +9,7 @@ require('./open')(async ({ page, tab, press, job, say, sayAndAllow, inSight, wal
   await tab('call');
   const levels = page.locator('#levels select');
   for (let i = 0; i < await levels.count(); i++) {
-    const redrawn = page.waitForResponse((r) => r.url().endsWith('/state'));
+    const redrawn = answered('/state');
     await levels.nth(i).selectOption('ask_first');
     await redrawn;
   }
@@ -72,7 +72,7 @@ require('./open')(async ({ page, tab, press, job, say, sayAndAllow, inSight, wal
   await press('#start', '/call');
   await say("There's an extra charge on my bill. What is it?");
   await page.click('#trust summary');
-  const level = page.waitForResponse((r) => r.url().endsWith('/level'));
+  const level = answered('/level');
   await page.locator('#levels label', { hasText: 'Late fees' }).locator('select').selectOption('watch');
   await level;
   await say('3815');

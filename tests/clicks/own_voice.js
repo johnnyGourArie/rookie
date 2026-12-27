@@ -18,12 +18,12 @@ const pretend = () => {
   };
 };
 
-require('./open')(async ({ page, tab, press, job, bubbles, shot }) => {
+require('./open')(async ({ page, tab, answered, press, job, bubbles, shot }) => {
   const seen = {};
   const quiet = () => page.waitForFunction(() => !rookie.sound.line);
   const talk = async (line, path) => {
     await page.evaluate((line) => { document.activeElement?.blur(); toHear.push(line); }, line);
-    const answer = page.waitForResponse((r) => new URL(r.url()).pathname === path);
+    const answer = answered(path);
     await page.keyboard.press('Alt+m');
     seen.listensIn = await page.evaluate(() => rookie.sound.recorder.lang);
     await page.keyboard.press('Alt+m');

@@ -19,6 +19,18 @@ module.exports = async (story, { mic = false, pretend = null, path = '/', ready 
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: shots ? 2 : 1, hasTouch: width < 800 });
   page.setDefaultTimeout(20000);
   if (pretend) await page.addInitScript(pretend);               // runs in the page before its own code
+  // An answer of the server is seen here before the page has read it. So the page counts what it is still waiting for.
+  await page.addInitScript(() => {
+    const ask = window.fetch;
+    window.unread = {};
+    window.fetch = async (address, ...rest) => {
+      const { pathname } = new URL(address, location.href), count = (by) => { window.unread[pathname] = (window.unread[pathname] || 0) + by; };
+      count(1);
+      const answer = await ask(address, ...rest).catch((error) => { count(-1); throw error; }), json = answer.json.bind(answer);
+      answer.json = () => json().finally(() => setTimeout(count, 0, -1));       // after what the page does with it
+      return answer;
+    };
+  });
   const problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
   page.on('console', (m) => {
@@ -26,9 +38,12 @@ module.exports = async (story, { mic = false, pretend = null, path = '/', ready 
     if (['error', 'warning'].includes(m.type()) && !mine) problems.push(m.text());
   });
 
-  const answered = (path) => page.waitForResponse((r) => new URL(r.url()).pathname === path, { timeout: 60000 });
+  const answered = async (path) => {
+    await page.waitForResponse((r) => new URL(r.url()).pathname === path, { timeout: 60000 });
+    await page.waitForFunction((path) => !window.unread[path], path);
+  };
   const tools = {
-    page,
+    page, answered,
     tab: (name) => page.click(`nav button[data-tab="${name}"]`),
     // Presses a button and waits for the answer to the request behind it.
     async press(selector, path) { const done = answered(path); await page.click(selector); await done; },

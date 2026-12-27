@@ -11,7 +11,7 @@ const pretend = () => {                           // remember every line the pag
   };
 };
 
-require('./open')(async ({ page, press, job, bubbles, shot }) => {
+require('./open')(async ({ page, answered, press, job, bubbles, shot }) => {
   const seen = { firstTab: await page.getAttribute('.view.active', 'id'), suggests: [] };
   let sounds = 0;
   const heardIt = () => {                         // Rookie said one more thing, to the end
@@ -26,7 +26,7 @@ require('./open')(async ({ page, press, job, bubbles, shot }) => {
   }, key);
   const speak = async (key_) => {
     await letGo();
-    const answer = page.waitForResponse((r) => r.url().includes('/audio'));
+    const answer = answered('/audio');
     await key(key_);
     await page.waitForFunction(() => rookie.sound.recorder?.state === 'recording');
     await page.waitForTimeout(400);               // something to record
@@ -53,8 +53,7 @@ require('./open')(async ({ page, press, job, bubbles, shot }) => {
     await heardIt();
   }
   await page.waitForSelector('#interview', { state: 'hidden' });
-  await page.waitForFunction((old) => document.getElementById('next').textContent !== old, seen.suggests[0]);
-  await page.waitForFunction(() => !document.querySelector('#next').hidden);
+  await page.waitForSelector('#next:text-is("Take a call")');
   seen.suggests.push(await page.textContent('#next'));
   await shot('answers');
 
