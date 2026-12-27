@@ -126,6 +126,7 @@
   [data-mode="tour"] nav { bottom: var(--bar); padding-bottom: 6px; }
   [data-mode="tour"] body { --menu: 65px; }          /* while it plays, the four steps make room */
   [data-mode="tour"] body[data-tour="playing"] { --menu: 0px; }
+  [data-mode="tour"]:has(nav):not(:has([data-tour="playing"])) { scroll-padding-bottom: calc(var(--bar) + 85px); }
   [data-mode="tour"] .light { bottom: calc(var(--bar) + var(--menu)); }
   [data-mode="tour"] .dial { bottom: calc(var(--bar) + var(--menu)); }
   [data-tour="playing"] nav { display: none; }

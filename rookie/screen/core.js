@@ -78,19 +78,20 @@ export function ask(words, ...answers) {
   if (words) focus(words);
 }
 
-// Something that lies over the page. The page behind it can't be reached until it closes.
+// Something that lies over the page. The page behind it can't be reached until it closes, by hand or by keyboard.
+export const shut = (on) => { for (const behind of all(".skip, .top, .shell")) behind.inert = on; };
 let cameFrom = null;
 export function open(id, first) {
   if ($(id).hidden) cameFrom = document.activeElement;
   $(id).hidden = false;
-  for (const behind of all(".top, .shell")) behind.inert = true;
+  shut(true);
   focus(first || $(id).querySelector("button"));
 }
 export function close(id) {
   if ($(id).hidden) return;
   $(id).hidden = true;
   if (document.querySelector(".overlay:not([hidden])")) return;
-  for (const behind of all(".top, .shell")) behind.inert = false;
+  shut(false);
   focus(cameFrom);
 }
 

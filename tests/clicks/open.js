@@ -1,6 +1,6 @@
 // Opens Rookie's page, lets a story click through it, and prints what the story saw as JSON.
-// `problems` lists what the browser complained about, any step wider than the screen or longer than the page, and any button
-// whose words are cut.
+// `problems` lists what the browser complained about, any step wider than the screen or longer than the page, any button whose
+// words are cut, and anything that sticks out of its card.
 // tests/browser.py starts this:   node typed.js PORT [390x664] [FOLDER FOR PICTURES]
 // BROWSER=webkit runs the story in what Safari is made of, and BROWSER=firefox in Firefox.
 const engine = process.env.BROWSER || 'chromium';
@@ -65,6 +65,29 @@ module.exports = async (story, { mic = false, pretend = null, path = '/', ready 
         if (!free) problems.push(`${width}x${height}: ${button} is not in sight`);
       }
     },
+    // Somebody with only a keyboard: the Tab key goes from the first thing on the page to the last. Wherever it stops, that has to
+    // be seen. Returns the number of stops.
+    async walk(where) {
+      await page.evaluate(() => {
+        window.walked = new Set();
+        [...document.querySelectorAll('a, button')].find((one) => !one.closest('[inert]') && one.checkVisibility()).focus();
+      });
+      for (let stops = 0; ; stops += 1) {
+        await page.keyboard.press('Tab');
+        const stop = await page.evaluate(async () => {
+          const one = document.activeElement, box = one.matches('[type=radio], [type=checkbox]') ? one.closest('label') : one;
+          if (one === document.body || window.walked.has(one)) return null;
+          window.walked.add(one);
+          const place = () => JSON.stringify(box.getBoundingClientRect());
+          for (let was; was !== place(); await new Promise((go) => setTimeout(go, 50))) was = place();          // it may scroll
+          const { x, y, width, height } = box.getBoundingClientRect(), parts = [0.2, 0.5, 0.8];
+          const isSeen = parts.some((far) => parts.some((deep) => box.contains(document.elementFromPoint(x + width * far, y + height * deep))));
+          return { name: one.ariaLabel || one.id || (one.labels?.[0] || one).textContent.trim().slice(0, 30), isSeen };
+        });
+        if (!stop) return stops;
+        if (!stop.isSeen) problems.push(`${where}: the keyboard is on “${stop.name}”, and nobody can see that`);
+      }
+    },
     lastWords: () => page.locator('.bubble.rookie:not(.thinking)').last().textContent(),
     bubbles: () => page.$$eval('.bubble', (all) => all.map((b) => ({
       who: b.classList[1], text: b.querySelector('p').textContent, english: b.querySelector('.english')?.textContent,
@@ -72,19 +95,38 @@ module.exports = async (story, { mic = false, pretend = null, path = '/', ready 
     count: 0,
     async shot(name) {
       tools.count += 1;
-      const [wide, deep, cut] = await page.evaluate(() => {
+      const [wide, deep, cut, out] = await page.evaluate(() => {
         const page = document.documentElement, end = document.querySelector('.shell').getBoundingClientRect().bottom + scrollY;
         const words = document.createRange(), isCut = (button) => {
           words.selectNodeContents(button);
           const seen = words.getBoundingClientRect(), { left, right } = button.getBoundingClientRect(), edge = button.clientLeft - 1;
-          return button.clientWidth && (seen.left < left + edge || seen.right > right - edge);
+          return button.checkVisibility({ visibilityProperty: true }) && (seen.left < left + edge || seen.right > right - edge);
+        };
+        const isOut = (thing) => {
+          const card = thing.parentElement.closest('.card'), look = getComputedStyle(thing), mine = thing.getBoundingClientRect();
+          if (!card || /, 0\)$/.test(look.backgroundColor) || !thing.checkVisibility({ visibilityProperty: true })) return false;
+          for (let box = thing.parentElement; ; box = box.parentElement) {
+            if (getComputedStyle(box).overflowX !== 'visible') return false;         // cut off there, so nobody sees it
+            if (box === card) break;
+          }
+          const its = card.getBoundingClientRect(), round = parseFloat(getComputedStyle(card).borderRadius);
+          const far = (at, from, to) => at - Math.min(Math.max(at, from + round), to - round);
+          const covers = (y, x) => {                                                 // a round corner of the card
+            const own = Math.min(parseFloat(look.getPropertyValue(`border-${y}-${x}-radius`)), mine.width / 2, mine.height / 2) * 0.3;
+            return Math.hypot(far(mine[x] + (x === 'left' ? own : -own), its.left, its.right),
+              far(mine[y] + (y === 'top' ? own : -own), its.top, its.bottom)) > round - 0.5;
+          };
+          return mine.left < its.left || mine.right > its.right || mine.top < its.top || mine.bottom > its.bottom
+            || ['top', 'bottom'].some((y) => covers(y, 'left') || covers(y, 'right'));
         };
         return [page.scrollWidth - page.clientWidth, Math.floor(page.scrollHeight - Math.max(end, innerHeight)),
-          [...document.querySelectorAll('button')].filter(isCut).map((b) => b.textContent)];
+          [...document.querySelectorAll('button')].filter(isCut).map((b) => b.textContent),
+          [...document.querySelectorAll('.card *')].filter(isOut).map((e) => e.textContent.trim().slice(0, 40) || e.className)];
       });
       if (wide > 0) problems.push(`${name}: ${wide} pixels wider than the screen`);
       if (deep > 1) problems.push(`${name}: ${deep} empty pixels under the page`);
       for (const words of cut) problems.push(`${name}: “${words}” does not fit on its button`);
+      for (const words of out) problems.push(`${name}: “${words}” sticks out of its card`);
       if (!shots) return;
       await page.waitForTimeout(700);                           // things have moved into place
       await page.screenshot({ path: `${shots}/${String(tools.count).padStart(2, '0')}-${name}.png` });
