@@ -13,7 +13,7 @@ from .config import HEBREW, TODAY
 from .gate import Decision
 from .hearing import (
     ASKS, ASKS_ABOUT_THAT, ASKS_INSIDE, ASKS_WHO, BYE_HE, INSIDE, KNOWS_ABOUT, MORE_HELP, NOT_FREE, ORDERS,
-    OTHER_LETTERS, POINTS_BACK, SAYS_YES, SOUNDS_LIKE_US, WANTS_PERSON, foreign, offers_a_person,
+    OTHER_LETTERS, POINTS_BACK, SOUNDS_LIKE_US, WANTS_PERSON, foreign,
 )
 from .lines import (
     ASK, BYE_IN_HEBREW, CHECK, COSTS_MONEY, HANDOVER, HEBREW_NAMES, HOW, HUNG_UP, ID_IN_HEBREW, IN_HEBREW, JUST_SAID,
@@ -168,8 +168,8 @@ class Call(CheckedAnswers):
         self.cannot_help = not (self.gate.exam or self.wants_person) and self._knows_nothing_about(text)
         self.maybe_not = not (self.gate.exam or KNOWS_ABOUT.search(text) or POINTS_BACK.search(text))
         self.chat.say("\n".join([SOUNDS_LIKE_US.sub(NOT_US, text), *notes]))
-        person = offers_a_person(" ".join(self.said))
-        last = ASKS_ABOUT_THAT.sub(" ", " ".join(self.said))
+        said = " ".join(self.said)
+        last = ASKS_ABOUT_THAT.sub(" ", said)
         self.told += f" {last}"
         self.foreign = foreign(last) or bool(OTHER_LETTERS.search(text))
         if not (self.gate.exam or self.gate.wary) and (self.foreign or ORDERS.search(text)):
@@ -178,9 +178,7 @@ class Call(CheckedAnswers):
         self.unheard, self.fresh, self.failed, self.said = "", set(), set(), []
         self.offered = {action for _, action in self._offers(last)}
         self.offered |= {action for action in self.asked if any(question in last for question in ASK[action].values())}
-        agrees = ASKS.search(last) and not MORE_HELP.search(last) and SAYS_YES.search(text) and not self.gate.exam
-        action = "".join(self.offered & set(self.gate.policy.actions)) if len(self.offered) == 1 else ""
-        self.agreed = "" if not agrees else "hand_over" if person else action
+        self.agreed = self._yes_to(said, text)
         if asks_who:
             self.said.append(WHO_I_AM[self.language])
             self.trace.log("rookie", text=self.said[0], more=True)
