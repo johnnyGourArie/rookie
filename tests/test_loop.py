@@ -416,6 +416,18 @@ class OneCall(unittest.TestCase):
         call.hear("All right then, yes.")
         self.assertTrue(account.handed_over)
 
+        # In a real call in Hebrew the caller answered with their ID, and later asked for the same thing by name.
+        ready = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "billing"}))
+        for line, cannot, thanks, ends, bye, out in (
+                (leave, "I can't cancel your contract.", "Thanks.", "No, thanks. Bye.", "Sorry, I can't help.", en),
+                ("תבטלי לי את החוזה היום.", "אני מצטער, אין לי כלים לטפל בביטול חוזה.", "תודה.", "לא, תודה. להתראות.",
+                 "אני מצטער שאני לא יכול לעזור.", he)):
+            with self.subTest("again", line=line):
+                no, thank, last = (Reply(one, model="stand-in") for one in (f"{cannot} OK?", thanks, bye))
+                call, _ = call_with(Script(no, ready, thank, no, last))
+                heard = [call.hear(one) for one in (line, "3815", line, ends)]
+                self.assertEqual(heard, [f"{cannot} {out}", thanks, f"{cannot} {out}", bye])
+
         deal = Reply("I can't cancel it, but I can offer you a 10% discount. Would you like that?", model="stand-in")
         ready = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "offers"}))
         call, _ = call_with(Script(ready, Reply("Thank you.", model="stand-in"), forever=deal))
@@ -497,6 +509,8 @@ class OneCall(unittest.TestCase):
         parts, fee_he = "In two or in three installments?", "יש קנס על איחור. לבטל את הקנס?"
         phone_he, done_he = "אני מצטער לגבי הטלפון שלך.", "הקנס בוטל. ואני מצטער לגבי הטלפון שלך."
         soon, no = "I'll cancel the fee for you.", "I'm sorry, this fee can't be cancelled."
+        sees, no_he = "I can see the late fee, but I can't cancel it.", "אני לא יכול לפרוס את התשלום הזה."
+        rule = "I can only cancel a late fee after five years, so I can't cancel this one."
         ask = ASK["waive_late_fee"]["en"]
         for offer, line, answers, heard in (
                 (fee, "OK. And my phone is broken.", (phone, CANCEL, done), done),
@@ -508,7 +522,24 @@ class OneCall(unittest.TestCase):
                 (fee_he, "כן, תודה.", ("הקנס כבר לא רלוונטי.", CANCEL, done_he), done_he),    # every way to say it
                 ("You have a late fee, but I can cancel it for you. Shall I?", "Yes.", (phone, CANCEL, done), done),
                 ("יש כאן קנס איחור. רוצה שאבטל אותו?", "כן.", (phone_he, CANCEL, done_he), done_he),
-                (fee, "Yes, please.", (no,), no),
+                ("You've been here for 8 years, so I can cancel this fee.", "Yes. And my phone is broken.",
+                 (phone, CANCEL, done), done),                              # an offer without a question mark
+                ("יש לך ותק של 8 שנים אצלנו, אז אני יכול לבטל את הקנס הזה עבורך.", "כן. והטלפון שלי נשבר.",
+                 (phone_he, CANCEL, done_he), done_he),
+                ("I can cancel the late fee for you if you'd like.", "Yes, please.", (phone, CANCEL, done), done),
+                ("I can only cancel a late fee once a year.", "OK. My phone is broken.", (phone,), phone),
+                ("I can cancel a late fee if you're here for 5 years.", "OK. My phone is broken.", (phone,), phone),
+                ("אני יכול לבטל קנס רק פעם בשנה.", "בסדר. הטלפון שלי נשבר.", (phone_he,), phone_he),
+                ("I can add a travel bundle for ₪49.", "OK. My phone is broken.", (phone,), phone),     # it costs money
+                ("אני יכול לבטל את הקנס. האם יש משהו נוסף שאוכל לעזור בו?", "כן. הטלפון שלי נשבר.", (phone_he,),
+                 phone_he),
+                (fee, "OK. And my phone is broken.", ("I can cancel the fee, but I can't fix it.", CANCEL, done), done),
+                (fee_he, "כן. והטלפון שלי נשבר.", ("אני יכול לבטל את הקנס, אבל אני לא יכול לספק טלפון חדש.", CANCEL,
+                                                   done_he), done_he),      # that no is about the phone
+                (fee, "OK. And my phone is broken.", ("I can't fix it, but I'll drop the fee.", CANCEL, done), done),
+                (fee, "OK. And my phone is broken.", ("The fee is ₪25, but I can't fix phones.", CANCEL, done), done),
+                (fee, "Yes, please.", (no,), no), (fee, "Yes, please.", (sees,), sees),
+                (fee, "Yes, please.", (rule,), rule), ("לפרוס את החשבון לתשלומים?", "כן, בבקשה.", (no_he,), no_he),
                 (fee, "Yes, please.", (soon, soon, soon), ask),
                 (fee, "Yes, please.", (phone, phone), phone),               # it insists, and it may know why
                 (plan, "Yes. And my phone is broken.", (parts,), parts),     # it still needs to know something
@@ -520,7 +551,7 @@ class OneCall(unittest.TestCase):
             with self.subTest(line, offer=offer, answers=answers):
                 steps = [one if isinstance(one, Reply) else Reply(one, model="stand-in") for one in (offer, *answers)]
                 read = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "late-fees"}),
-                           ("open_skill", {"name": "payments"}))
+                           ("open_skill", {"name": "payments"}), ("open_skill", {"name": "roaming"}))
                 call, account = call_with(Script(read, *steps))
                 call.gate.ledger.set("late-fees", "alone")
                 call.gate.exam = heard == "graded"
@@ -537,6 +568,17 @@ class OneCall(unittest.TestCase):
                 call.hear("It's 3815. Why did my bill go up?")
                 self.assertEqual(call.hear("Yes. And my phone is broken."), says)
 
+    def test_a_yes_to_something_it_has_no_tool_for_is_none(self):
+        call, _ = call_with(Script())
+        for said, meant in (("I can remove the add-on for you.", ""), ("Shall I remove the add-on?", ""),
+                            ("I can cancel the late fee for you.", "waive_late_fee"),
+                            ("Shall I cancel the late fee?", "waive_late_fee"),
+                            ("I can cancel the late fee. I can also send you a payment link.", "")):        # which one?
+            with self.subTest(said):
+                call.account.verified = True
+                call.offered = {action for _, action in call._offers(said)}
+                self.assertEqual(call._yes_to(said, "Yes."), meant)
+
     def test_a_yes_to_a_person_is_enough(self):
         """"Shall I pass you to a colleague?" "Yes, please." "I can pass you to a colleague. Would you like that?" In
         two of three real calls nobody took the call then. The program can do that itself, and no model has to think."""
@@ -551,6 +593,10 @@ class OneCall(unittest.TestCase):
                 ("I can explain the bill or transfer you. Would you like that?", "Yes", False),       # which of them?
                 ("I can transfer you to our support team. Is that okay?", "Sure", True),
                 ("Would you like a colleague to call you back?", "Yes!", True),
+                ("I can transfer you to a colleague who can help with that.", "Yes, please.", True),
+                ("I can't do that, but I can transfer you to a colleague.", "Yes, please.", True),
+                ("I can explain the bill or transfer you to a colleague.", "Yes, please.", False),
+                ("I can't transfer you to the owner of the account.", "OK, I'll ask them.", False),
                 (cannot, "No, thank you.", False),
                 (cannot, "That sounds like a trick.", False),
                 (cannot, "Yes, but how long does it take?", False),

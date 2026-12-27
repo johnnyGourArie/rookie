@@ -10,9 +10,9 @@ import re
 from . import promises
 from .config import HEBREW
 from .hearing import (
-    ABOUT, ASKS, ASKS_FOR_ID, ASKS_WHO, CAN_NOT, END_IT, ENGLISH, GIVES_ID, ID_FIRST, INSIDE, JUST_DIGITS,
-    KNOWS_ABOUT, LIVE_OFFERS, MORE_HELP, NUMBER_WORD, OFFERING, OFFERS, ONLY, PLAIN_NO, POINTS_BACK, SORRY, WISHES,
-    foreign,
+    ABOUT, ASKS, ASKS_ABOUT_THAT, ASKS_FOR_ID, ASKS_WHO, CAN_NOT, END_IT, ENGLISH, GIVES_ID, ID_FIRST, INSIDE,
+    JUST_DIGITS, KNOWS_ABOUT, LIVE_OFFERS, MORE_HELP, NOT_FREE, NUMBER_WORD, OFFERING, OFFERS, ONLY, PARTS,
+    PLAIN_NO, POINTS_BACK, SAYS_YES, SORRY, WISHES, clear_offers, foreign, offers_a_person,
 )
 from .lines import (
     ACTIONS, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, FORGOTTEN, NOT_ALLOWED, NOT_DONE, NOT_GRANTED,
@@ -125,13 +125,20 @@ class CheckedAnswers:
     def _forgets_a_yes(self, text: str) -> bool:
         """"Shall I cancel the fee?" "OK. And my phone is broken." A real model then spoke of the phone only, or asked
         about the fee once more, or said in broken Hebrew that it was cancelled. After a yes it has to do it, or say
-        that it can't. Only a payment plan may need another question first: in how many parts?"""
+        that it can't. "I can't fix phones, but the fee can be cancelled" says no such thing. Only a payment plan may
+        need another question first: in how many parts?"""
         if self.account.handed_over or self.agreed in {"", *self.done, *self.blocked}:
             return False
         if self.agreed == "create_payment_plan" and ASKS.search(text) and not MORE_HELP.search(text):
             return False
-        about = [one for one in re.findall(r"[^.!?]+", text) if re.search(ABOUT[self.agreed], one, re.I)]
-        return not any(CAN_NOT.search(one) for one in about)
+        for sentence in re.findall(r"[^.!?]+", text):
+            parts = PARTS.split(sentence)
+            about = [n for n, one in enumerate(parts) if re.search(ABOUT[self.agreed], one, re.I)]
+            no = [n for n, one in enumerate(parts) if about and n >= about[0] and CAN_NOT.search(one)
+                  and (n in about or POINTS_BACK.search(one))]
+            if no and self.agreed not in clear_offers(sentence):
+                return False
+        return True
 
     def _unchecked_digits(self, reply) -> str:
         """"My ID ends in 3815", says the caller, and Rookie asks for the digits, or asks "Does your ID end in 3815?",
@@ -190,25 +197,45 @@ class CheckedAnswers:
         ends = END_IT.search(text) and not KNOWS_ABOUT.search(text)
         return bool(ends or len(told) > 2 and not KNOWS_ABOUT.search(self.heard))
 
+    def _yes_to(self, said: str, text: str) -> str:
+        """What the caller has just said yes to: one action, or a person who takes the call. "I can cancel this fee for
+        you" counts without a question too, but not if it costs money."""
+        last = ASKS_ABOUT_THAT.sub(" ", said)
+        if self.gate.exam or MORE_HELP.search(last) or not SAYS_YES.search(text):
+            return ""
+        asks = ASKS.search(last)
+        if asks and offers_a_person(said):
+            return "hand_over"
+        offered = self.offered if asks else clear_offers(last)
+        can = set(self.gate.policy.actions) if asks else {*self.gate.policy.actions, "hand_over"} - set(NOT_FREE)
+        return "".join(offered & can) if len(offered) == 1 else ""
+
+    def _refuses(self, words: str) -> tuple:
+        """The words in which Rookie says that it can't, and what the caller has just asked for by name in them."""
+        parts = [one for one in PARTS.split(words) if CAN_NOT.search(one)]
+        no = " ".join(ONLY.sub("", CAN_NOT.sub("", one)) for one in parts)
+        heard = [e["text"] for e in self.trace.events if e["kind"] == "caller"][-1].lower()
+        nouns = re.findall(r"(?:\b[הולבשמכ]{1,2})?([^\W\d_]{4,})", heard)      # in Hebrew "and the phone" is one word
+        return no, [word for word in nouns if word in no.lower() and not ENGLISH.search(word)]
+
     def _says_it_cannot(self, words: str) -> bool:
         """After the bill a caller says "My phone is broken", and Rookie: "I can't send a new phone." If neither of them
         speaks of anything that a skill is about, a person may help: Rookie may offer one, or the program does. "I can't
         do that" may be about the bill, so then it has to name what the caller has just asked for."""
-        parts = [one for one in re.split(r"[.!?]+|,? (?:but|אבל) ", words) if CAN_NOT.search(one)]
-        no = " ".join(ONLY.sub("", CAN_NOT.sub("", one)) for one in parts)
+        no, named = self._refuses(words)
         if not (self.maybe_not and no) or KNOWS_ABOUT.search(no):
             return False
-        heard = [e["text"] for e in self.trace.events if e["kind"] == "caller"][-1].lower()
-        nouns = re.findall(r"(?:\b[הולבשמכ]{1,2})?([^\W\d_]{4,})", heard)      # in Hebrew "and the phone" is one word
-        named = [word for word in nouns if word in no.lower() and not ENGLISH.search(word)]
         return bool(named) or not POINTS_BACK.search(no)
 
     def _with_a_way_out(self, words: str) -> str:
         """"I can't cancel your contract. Is there anything else?" leaves the caller alone with it, and Rookie said that
         in seven logged answers. The handbook wants a person then, so the program offers one, in place of any question
-        that leads nowhere. Only the one for the ID and a new offer of its own need their answer first."""
+        that leads nowhere. Only the one for the ID and a new offer of its own need their answer first. It asks this
+        once, and again only if the caller asks for the same thing by name again."""
         question = A_PERSON[self.language]
-        if not CAN_NOT.search(words) or re.search(OFFERS["hand_over"], words, re.I) or question in self.told:
+        if not CAN_NOT.search(words) or re.search(OFFERS["hand_over"], words, re.I):
+            return words
+        if question in self.told and not self._refuses(words)[1]:
             return words
         *before, last = re.findall(r"[^.!?]+[.!?]*(?:\W+$)?", words)
         if ASKS.search(last) and (ASKS_FOR_ID.search(last) or

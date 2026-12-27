@@ -62,14 +62,19 @@ OFFERS = {
 LIVE_OFFERS = {**OFFERS, "waive_late_fee": OFFERS["waive_late_fee"] + r"|\bfee\b.*\b(?:cancel|remov|take)"}
 # What each of them is about, to see whether an answer speaks of it at all.
 ABOUT = {
-    "waive_late_fee": "fee|fine|קנס", "create_payment_plan": "plan|installment|תשלומים",
+    "waive_late_fee": "fee|fine|קנס", "create_payment_plan": "plan|installment|תשלומים|פרוס",
     "send_payment_link": "link|קישור", "add_travel_bundle": "bundle|חביל", "turn_on_usage_alert": "alert|התרא",
     "apply_stay_discount": "discount|הנח", "give_credit": "credit|refund|זיכוי|החזר",
 }
 # And this is how a caller sounds who wants one of them. "I'm flying to London" is about the bundle for that.
 WISHES = {**OFFERS, "add_travel_bundle": r"travel|\bfly(?:ing)?\b|\btrip\b|\babroad\b|חו[״\"]?ל\b|\bטסה?\b|נוסע|טיסה"}
 ASKS = re.compile(r"\?\W*$")               # the last thing it says is a question
-MORE_HELP = re.compile(r"\b(?:any|some)thing else\b|\bhow else\b|עוד משהו", re.I)    # a question, but about nothing yet
+# A question, but about nothing yet.
+MORE_HELP = re.compile(r"\b(?:any|some)thing else\b|\bhow else\b|עוד משהו|משהו (?:אחר|נוסף)|במה עוד", re.I)
+PARTS = re.compile(r"[.!?]+|,? (?:but|אבל) ")          # of an answer: "I can't do that, but I can do this."
+# "I can cancel it for you." "Yes!" But "I can only cancel it if you've been here for five years" is no offer yet.
+LIMITS = re.compile(r"\b(?:only|unless|or)\b|\bif\b(?! you(?:['’]d| would)? (?:like|want|wish|prefer))"
+                    r"|\b(?:רק|אלא|או)\b|\bאם\b(?! (?:תרצ|אתה? רוצה))", re.I)
 CAN_NOT = re.compile(r"\b(?:can(?:no|['’])t|unable|not able|(?:do not|don['’]t) have)\b(?! (?:understand|hear|follow))"
                      r"|\b(?:can only|only able to) (?:help|assist)\b.*"
                      r"|\b(?:is not|isn['’]t) (?:covered|part of|something I)\b"
@@ -132,6 +137,12 @@ MAY_I = re.compile(r"\b(?:shall|should|may|can|could) I\b|\byou (?:like|want|pre
 SOMEONE = re.compile(r"\b(?:transfer|connect|escalat)\w*|\b(?:colleague|specialist|manager|supervisor|someone|person)\b"
                      "|(?:עביר|חבר|קשר) אות|נציג|מנהל|מישהו", re.I)
 PLAIN_NO = re.compile(r"\W*NO\b\W*")      # how a no begins in a language that is not checked: it is told to do that
+
+
+def clear_offers(text: str) -> set:
+    """What the text says that Rookie can do, without an "if": "I can cancel the fee, but I can't send you a phone." """
+    clear = [one for one in PARTS.split(text) if OFFERING.search(one) and not LIMITS.search(one)]
+    return {action for action, like in LIVE_OFFERS.items() if any(re.search(like, one, re.I) for one in clear)}
 
 
 def offers_a_person(text: str) -> bool:
