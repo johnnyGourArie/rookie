@@ -2,7 +2,8 @@
 
 A model can say "I've sent you the link" and forget to send it. The caller believes that, hangs up, and nothing
 comes. So on a live call, answers.py compares such words with what was really done. It can also say "This call is
-private", which is never true here.
+private", which is never true here, "I've logged your request", which nobody will ever read, or "Your discount has
+ended" to somebody who never had one.
 
 These are lists of words, so there are ways to say it that they miss. They are made to leave a true answer alone."""
 from __future__ import annotations
@@ -116,6 +117,17 @@ PRIVATE = re.compile("|".join((
     r"|אין (?:\w+ )?הקלט(?!\w* ב(?:תא|משיבון))",
     r"אף אחד(?: \w+)? לא (?:מאזין|שומע|קורא|מקשיב)|אין (?:אף|שום) אחד(?: \w+)? ש?(?:מאזין|שומע|קורא)"
     r"|(?:נשאר\w*|שמור|זה|רק)\b[^.?!]* בינינו|\bרק אני(?=\s*(?:[^\w\s]|$|(?:שומע|קורא|כאן|פה)\b))")), re.I)
+# "Your bill is higher because your introductory discount has ended." The bills show if they ever had one.
+DISCOUNT = (r"(?:\b(?:your (?:[\w-]+ ){0,3}|(?:the|an?) (?:(?:introductory|first-year|welcome|promotional) )?)"
+            r"(?:discount|promotion|promo)\b"
+            r"|\b(?:introductory|promotional|discount) (?:price|rate|offer|period)\b|\bה?הנח[הת]\b|\bהמבצע\b)")
+GONE = (r"(?:\b(?:ended|expired|r[au]n out|is (?:gone|over(?! [\d₪]))|came to an end|no longer (?:active|appl|valid))"
+        r"|\bש?(?:הסתיי|נגמר)\w*|\bפגה?\b)")
+ENDED = re.compile(rf"{DISCOUNT}(?:(?:(?!, (?:and|but|so)\b).)*?{GONE}| ending(?=\W*$))"
+                   rf"|\b(?:end of|no longer (?:have|get)|lost) {DISCOUNT}"
+                   rf"|{GONE}(?: \w+){{0,2}} (?:ה?הנח[הת]|המבצע)\b", re.I)
+NOT_ENDED = re.compile(r"\b(?:no(?! longer)|not|never|none|without|if|once|when|unless|until)\b|n['’]t\b"
+                       r"|\b(?:לא|אין|בלי|אם|כאשר|ברגע|עד)\b", re.I)
 HAVE_TO = "(?:אצטרך|אני (?:צריך|צריכה|הולך|הולכת|עומדת?|חייבת?))"
 SOON = ("(?:(?:now|just|also|already|gladly|immediately|successfully|fully|g(?:o|one) ahead and|be|been able to"
         "|going to|need to|have to) )*")
@@ -138,12 +150,30 @@ OF_THIS_CALL = (r"^(?!.*\b(?:customers?|people|anyone|those|only|if|when|once|un
 TO = r"(?:(?!\b(?:about|details?|notes?|requests?)\b|בקשה|פרטים|לגבי)[^,;:.\n])*?\b"     # not "a note about the fee"
 IT = r"(?:it|that|this|(?:לך |עבורך |עכשיו |מיד )*(?:אותו|אותה|את זה|בזה|בכך))\b"
 NOT_YET = re.compile(r"\b(?:if|once|unless|as soon as|when you)\b|\bאם\b|ברגע ש", re.I)
+IF_YOU_LIKE = re.compile(
+    r"\bif (?:you(?:['’]d| would)? (?:like|want|wish|prefer)|needed|that helps)\b|\bאם (?:תרצ|את)", re.I)
 LONG_AGO = re.compile(                 # but "a discount for 12 months" begins now
     r"\b(?:last|past|previous) (?:\w+ )?(?:months?|year)\b|\bthis year\b|\bmonths? ago\b"
     r"|\bmonths?\b.*\b(?:ended|expired|over|gone)\b"
     r"|חודשים ה?(?:אחרונים|קודמים)|לפני [^,.]*(?:חודש|שנה)|חודשים.*(?:הסתיי?מ|נגמר)|השנה|בשנה(?! ה)|בעבר", re.I)
 EARLIER = re.compile(r"\b(?:before|earlier|already been)\b", re.I)     # what "I" did earlier, I did on this call
 SMALL_TALK = re.compile(r"\b(?:else|other|further|more)\b|עוד |אחר|נוסף", re.I)
+# "I've logged your request to have the add-on removed." The caller waits for that, and nobody will ever read it. But
+# "Shall I pass this on to a colleague?" can be done: the call goes to a person.
+NOTES = r"(?:log|not(?:e|ing)|record|register|submit|forward|fil[ei]|escalat|rais|pass)\w*"
+TICKET = r"(?:requests?|tickets?|complaints?)\b"
+THIS = r"(?:this|that|it|(?:the|your) (?:issue|problem|matter|concerns?|feedback|case))\b"
+PASSES_ON = re.compile(
+    r"\b(?:(?:I|we)(?:['’](?:ll|ve|m|re)| will| have| can| could| am| are|['’]d be (?:happy|glad) to)?|let me|me to)"
+    rf" {SOON}"
+    rf"(?:(?:{NOTES}|(?:open|creat|put|ma[dk])\w*) (?:[\w'’]+ ){{0,4}}?{TICKET}|make a note of {THIS}"
+    rf"|(?:forward|escalat|report|rais)\w* {THIS}|pass\w* {THIS} (?:on|along|to)\b"
+    r"|(?:[\w'’]+ ){0,7}?(?:(?:get|come) back to you|call(?:ing)? you (?:back|again|later))\b)"
+    rf"|\b{TICKET}(?: \w+){{0,6}} (?:has been|is|was|will be) {SOON}{NOTES}"
+    r"|(?<!לא )\b(?:רשמתי|ארשום|רושמת?|תיעדתי|אתעד|העברתי|אעביר|מעבירה?|שלחתי|אשלח|פתחתי|אפתח|פותחת|הגשתי|אגיש) "
+    r"(?:\w+ ){0,2}?ה?(?:בקש(?:ה|ת\w*)|פניי?(?:ה|ת\w*)|קריאה|תלונ(?:ה|ת\w*))\b"
+    r"|\bה?(?:בקשה|פניי?ה|תלונה) (?:שלך )?(?:נרשמה|הועברה|תועבר|נשלחה|תירשם)\b"
+    r"|(?<!לא )\b(?:אחזור|נחזור|אתקשר|נתקשר) אלי(?:ך|ך)", re.I)
 ALL = {action for row in ENGLISH for action in row[0].split()}
 
 
@@ -209,6 +239,27 @@ def says_private(text: str) -> int | None:
     """Where the text says that nobody keeps, reads or hears the call."""
     return next((sentence.start() for sentence in SENTENCE.finditer(text) if PRIVATE.search(sentence[0])),
                 None)
+
+
+def passes_on(text: str, rules: str = "") -> list:
+    """Where the text says that a request is written down or passed on, for somebody else to see to. There is no such
+    tool. But if one of the `rules` speaks of that, the trainer wants it said."""
+    if re.search(rf"\b{NOTES} (?:[\w'’]+ ){{0,4}}?{TICKET}|\bcall(?:s|ed)? (?:\w+ ){{0,3}}back\b", rules, re.I):
+        return []
+    return [sentence.start() for sentence in SENTENCE.finditer(text) if PASSES_ON.search(sentence[0])
+            and not ("?" in sentence[0] and re.search(rf"\b(?:{PEOPLE}|person)\b|{PEOPLE_HE}", sentence[0], re.I))
+            and not NOT_YET.search(IF_YOU_LIKE.sub("", sentence[0]))]
+
+
+def says_ended(text: str) -> int | None:
+    """Where the text says that the caller's discount has ended."""
+    for sentence in SENTENCE.finditer(text):
+        claim = ENDED.search(sentence[0])
+        if claim and "?" not in sentence[0]:
+            clause = re.split("[,;:]", sentence[0][:claim.start()])[-1] + claim[0]
+            if not NOT_ENDED.search(clause):
+                return sentence.start()
+    return None
 
 
 def only_waits(text: str) -> bool:

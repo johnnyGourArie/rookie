@@ -67,6 +67,16 @@ class Accounts(unittest.TestCase):
             with self.subTest(words):
                 self.assertEqual(Account({**customer(), "bills": bills}).what_changed(), words)
 
+    def test_a_discount_is_lost_when_the_latest_bill_has_it_no_more(self):
+        plan, less, late = ["Flex 50GB", 119], ["Introductory discount", -40], ["Late payment fee", 25]
+        for bills, lost in (([[plan, less], [plan, less], [plan]], True), ([[plan, less], [plan], [plan]], True),
+                            ([[plan], [plan], [plan, late]], False), ([[plan, late], [plan]], False),
+                            ([[plan, less], [plan, less]], False), ([[plan], [plan, less]], False),    # it goes on
+                            ([[plan]], False), ([[plan, less]], False), ([], False)):
+            bills = [{"id": f"2026-{n}", "lines": lines, "late_days": 0} for n, lines in enumerate(bills)]
+            with self.subTest([bill["lines"] for bill in bills]):
+                self.assertEqual(Account({**customer(), "bills": bills}).lost_a_discount(), lost)
+
     def test_other_is_a_reason_only_the_second_time(self):
         account = Account(customer())
         self.assertIn("add_on: a paid add-on", account.run("log_call_reason", {"reason": "other"})["error"])

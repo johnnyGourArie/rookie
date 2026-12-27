@@ -212,7 +212,7 @@ class Call(Listener, CheckedAnswers):
             return Decision(False, "caller", None, YES_FIRST)
         if call.name in NOT_FREE and not NOT_FREE[call.name].search(self.told + self.heard):
             return Decision(False, "caller", None, COSTS_MONEY)
-        return self._ruled_out(call.name, call.args.get("bill_id") or "")
+        return self._ruled_out(call.name, call.args.get("bill_id") or "") or self._undecided(call.name)
 
     def _run(self, call, may: Decision | None = None) -> ToolResult:
         """`may` is the permission, if it was asked for already."""

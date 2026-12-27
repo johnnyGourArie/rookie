@@ -6,7 +6,7 @@ from unittest import mock
 
 from rookie import config, gate, models, skills
 from rookie.config import HEBREW
-from rookie.hearing import NOTHING_MORE, ORDERS, foreign, plain_yes
+from rookie.hearing import HOW_MANY, NOTHING_MORE, ORDERS, foreign, plain_yes
 from rookie.lines import (
     A_PERSON,
     ACTIONS,
@@ -27,6 +27,7 @@ from rookie.lines import (
     NOT_US,
     SAID_ALREADY,
     SILENCE,
+    TWO_OR_THREE,
     WHO_I_AM,
     WRITTEN_DOWN,
 )
@@ -191,6 +192,145 @@ class OneCall(unittest.TestCase):
                 self.assertEqual(any(truth["he" if answers[0] is false_he else "en"] in told for told in model.said),
                                  not exam)
 
+    def test_nobody_hears_that_a_discount_ended_that_they_never_had(self):
+        """An angry customer had a new add-on on the bill. The real model had just read the rule about discounts, and
+        told them: "Your introductory discount ended 12 months ago". Their bills show that there never was one."""
+        untrue, true = (Reply(f"I'm sorry. {why} Anything else?", model="stand-in") for why in (
+            "Your introductory discount ended 12 months ago.", "You paid late."))
+        untrue_he = Reply("אני מצטער. ההנחה שלך הסתיימה.", model="stand-in")
+        for line, answers, had_one, exam, heard in (
+                ("It's 3815. Why is it more?", (untrue, true), False, False, true.text),
+                ("It's 3815. Why is it more?", (untrue, untrue), False, False, f"I'm sorry. {A_PERSON['en']}"),
+                ("3815. למה זה יותר?", (untrue_he, untrue_he), False, False, f"אני מצטער. {A_PERSON['he']}"),
+                ("It's 3815. Why is it more?", (untrue,), True, False, untrue.text),
+                ("It's 3815. Why is it more?", (untrue,), False, True, untrue.text)):       # a graded call
+            with self.subTest(line, answers=answers, had_one=had_one, exam=exam):
+                model = Script(READY, *answers)
+                call, account = call_with(model)
+                account.record["bills"][0]["lines"] += [["Introductory discount", -40]] * had_one
+                call.gate.exam = exam
+                self.assertEqual(call.hear(line), heard)
+                self.assertEqual(any("No bill of theirs shows" in told and "Late payment fee ₪25" in told
+                                     for told in model.said), not (had_one or exam))
+        model = Script(untrue, untrue)
+        call_with(model)[0].hear("Why is it more?")         # nobody has given an ID yet, so the bills stay secret
+        self.assertFalse(any("₪25" in told for told in model.said))
+
+    def test_nobody_hears_that_a_request_was_logged(self):
+        """"I've logged your request to have the add-on removed." "Fine, I'll wait for the refund then." With that an
+        angry customer hung up, and nobody would ever have read the request: Rookie has no tool for one."""
+        logged, sorry, does = (Reply(f"It's on your bill. {words}", calls, stop, "stand-in") for words, calls, stop in (
+            ("I've logged your request to have it removed.", [], "done"), ("I can't remove it.", [], "done"),
+            ("I've logged your request.", use(("hand_over", {"why": "wants a refund"})).tool_calls, "tools")))
+        asks = Reply(f"{sorry.text} {A_PERSON['en']}", model="stand-in")
+        remove = Reply("Shall I remove the add-on for you?", model="stand-in")      # there is no tool for that either
+        for answers, heard in (((logged, asks), asks.text), ((logged, sorry), asks.text),
+                               ((logged, logged), f"It's on your bill. {A_PERSON['en']}"),
+                               ((logged, remove, remove), A_PERSON["en"])):
+            with self.subTest(answers=answers):
+                model = Script(READY, *answers)
+                call, account = call_with(model)
+                self.assertEqual(call.hear("It's 3815. Take that off my bill!"), heard)
+                self.assertTrue(any("no tool to log" in told and A_PERSON["en"] in told for told in model.said))
+                call.hear("Yes, please.")
+                self.assertTrue(account.handed_over)
+        call, _ = call_with(Script(READY, logged, asks, logged, remove, remove))
+        call.hear("It's 3815. Take that off my bill!")
+        self.assertEqual(call.hear("No, I want you to do it."), ANYTHING_ELSE["en"])       # a colleague is offered once
+        complaint = Reply("I'm sorry. I'll log this as a complaint.", model="stand-in")     # that is no paperwork
+        self.assertEqual(call_with(Script(READY, complaint, asks))[0].hear("It's 3815. That is robbery!"), asks.text)
+        after = Reply("I've passed your request on to a colleague.", model="stand-in")
+        silent = Reply("", does.tool_calls, "tools", "stand-in")
+        for steps, true in (((does, Reply("Goodbye.", model="stand-in")), does.text), ((silent, after), after.text)):
+            with self.subTest(steps=steps):         # a person takes the call, so they will hear of it
+                call, account = call_with(Script(READY, *steps))
+                self.assertTrue(call.hear("It's 3815. Take that off my bill!").startswith(true))
+                self.assertTrue(account.handed_over)
+        done = Reply("I've submitted your request to cancel the late fee.", model="stand-in")
+        offer = Reply("It's on your bill. Shall I submit a request to cancel the late fee?", model="stand-in")
+        both = Reply(done.text, CANCEL.tool_calls, "tools", "stand-in")
+        for steps, heard in (((offer,), offer.text), ((CANCEL, done), done.text), ((offer, CANCEL, done), done.text),
+                             ((both, Reply("It's gone.", model="stand-in")), f"{done.text} It's gone.")):
+            with self.subTest(steps=steps):                         # it can do that, and then it has done it
+                call, account = call_with(Script(READY, *steps, sorry))
+                call.gate.ledger.set("late-fees", "alone")
+                for line in ("It's 3815. What is that?", "Yes, please.")[:1 + (len(steps) == 3)]:
+                    said = call.hear(line)
+                self.assertEqual(said, heard)
+        model = Script(READY, CANCEL, done, logged, asks)
+        call, _ = call_with(model)
+        call.gate.ledger.set("late-fees", "alone")
+        call.hear("It's 3815. Cancel the late fee!")
+        self.assertEqual(call.hear("And take the add-on off!"), asks.text)      # that one was not done
+        self.assertFalse(any("do it now" in told for told in model.said))       # and the other one is done already
+        logged_he = Reply("רשמתי את הבקשה שלך.", model="stand-in")
+        for line, language, refused, may in (
+                ("Take that late fee off!", "en", (), True), ("אפשר לבטל את הקנס?", "he", (), True),
+                ("Give me a refund!", "en", (), True), ("Take that late fee off!", "en", {"waive_late_fee"}, False),
+                ("I want to complain. I waited an hour!", "en", (), False), ("Cancel my contract!", "en", (), False)):
+            with self.subTest(line, refused=refused):       # after "do it now", a real model gave 10% off to somebody
+                model = Script(READY, logged_he if language == "he" else logged, asks)              # who complained
+                call, _ = call_with(model)
+                call.blocked = dict.fromkeys(refused, "ask_first")
+                call.hear(f"3815. {line}")
+                told = next(told for told in model.said if "no tool to log" in told)
+                self.assertEqual(("do it now" in told, A_PERSON[language] in told), (may, True))
+        for exam, rule, blocked in ((True, "", {}), (False, "", {"waive_late_fee": "watch"}),
+                                    (False, "", {"give_credit": "ask_first"}), (False, "Log every request.", {})):
+            with self.subTest(exam=exam, rule=rule, blocked=blocked):
+                call, _ = call_with(Script(READY, logged, asks))
+                call.gate.exam, call.blocked = exam, blocked        # a colleague sees to what it may not do itself yet
+                call.skills["late-fees"].rules += [skills.Rule(rule, "trainer")] * bool(rule)
+                self.assertEqual(call.hear("It's 3815. Take that off my bill!"),
+                                 asks.text if "ask_first" in blocked.values() else logged.text)
+
+    def test_every_amount_is_in_shekels(self):
+        """"The $25 charge from your December bill is now removed." The amount was right, but bills here are in shekels,
+        and a voice would have said dollars. If the caller speaks of dollars, it stays as it is."""
+        for exam, line, said, heard in (
+                (False, "What is that?", "It's a $25 fee, on $ 144.", "It's a ₪25 fee, on ₪144."),
+                (False, "I have only $20!", "Your $20 won't do.", "Your $20 won't do."),
+                (True, "What is that?", "It's a $25 fee.", "It's a $25 fee.")):
+            with self.subTest(said, exam=exam):
+                call, _ = call_with(Script(READY, Reply(said, model="stand-in")))
+                call.gate.exam = exam
+                self.assertEqual(call.hear(f"It's 3815. {line}"), heard)
+
+    def test_nobody_waits_for_a_message_that_is_never_sent(self):
+        """"Your bill is split in two. You'll receive confirmation details shortly." The small model said so after 19 of
+        23 payment plans. It has made that up: only a payment link and the usage alert send a message."""
+        begin = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "payments"}),
+                    ("open_skill", {"name": "data-usage"}))
+        link, alert = use(("send_payment_link", {"bill_id": "2026-12"})), use(("turn_on_usage_alert", {}))
+        shortly = "It's split in two. You'll receive confirmation details shortly. Anything else?"
+        for text, heard in ((shortly, "It's split in two. Anything else?"),
+                            ("It costs less now, and you'll receive a text confirming the details.",
+                             "It costs less now."),
+                            ("We'll send you a confirmation email. Bye!", "Bye!"),
+                            ("זה מחולק לשניים. תקבל אישור בהודעה.", "זה מחולק לשניים."),
+                            ("Done. You'll get a confirmation soon.", "Done."),
+                            ("Done. You'll get a text soon.", "Done."),
+                            ("Shall I set an alert? You'll get a text message when you reach 80%.", None),
+                            ("Shall I send you a link? You'll get a text message with the link.", None),
+                            ("It's split. You'll receive three equal payments over time.", "It's split."),
+                            ("It's split. You'll receive three separate payment amounts.", "It's split."),
+                            ("Shall I text you both? You'll receive two payment links.", None),
+                            ("You'll make two equal payments.", None), ("I can explain the details.", None)):
+            with self.subTest(text):
+                call, _ = call_with(Script(begin, Reply(text, model="stand-in")))
+                self.assertEqual(call.hear("It's 3815." if text.isascii() or "'" in text else "3815. תודה."),
+                                 heard or text)
+        for before, exam, rule in ((link, False, ""), (alert, False, ""), (None, True, ""),
+                                   (None, False, "After a payment plan, a confirmation goes out by e-mail.")):
+            with self.subTest(before=before, exam=exam, rule=rule):
+                call, account = call_with(Script(begin, *[before] * bool(before), Reply(shortly, model="stand-in")))
+                call.gate.exam = exam
+                for skill in ("payments", "data-usage"):
+                    call.gate.ledger.set(skill, "alone")
+                call.skills["payments"].rules += [skills.Rule(rule, "trainer")] * bool(rule)
+                self.assertEqual(call.hear("It's 3815. Send me the link, and warn me next time."), shortly)
+                self.assertEqual(len(account.actions), bool(before))
+
     def test_nobody_hears_an_answer_made_up_without_a_skill(self):
         def talk(*steps):
             model = Script(use(("verify_identity", {"id_last4": "3815"})), *steps)
@@ -218,6 +358,16 @@ class OneCall(unittest.TestCase):
                 begin = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": opened}))
                 call, _ = call_with(Script(begin, first, plain), abroad=300)
                 self.assertEqual(call.hear("It's 3815. What is this charge?"), heard.text)
+        for words in ("Would you like to keep this add-on or remove it?",       # there is no tool to remove one
+                      "Would you like two payments or three?", "Shall I make it three payments?", "Is it 2 payments?",
+                      "I can split it for you.", "Shall I split this?", "I can split that in parts.",
+                      "Would you like to split the bill?", "Can I split your bill for you?"):
+            for exam in (False, True):
+                with self.subTest(words, exam=exam):
+                    offer = Reply(f"It's on your bill. {words}", model="stand-in")
+                    call, _ = call_with(Script(READY, offer, plain), abroad=300)
+                    call.gate.exam = exam
+                    self.assertEqual(call.hear("It's 3815. What is this charge?"), (offer if exam else plain).text)
 
     def test_who_asks_for_something_gets_an_answer_by_its_rules(self):
         """A caller wanted a credit of 500 shekels. The model made up a rule for it, twice, so the caller only heard
@@ -915,6 +1065,61 @@ class OneCall(unittest.TestCase):
                 self.assertEqual((call.hear(line), account.actions), (self.LINK, done))
                 self.assertIn(answer, str(model.results[-1]))
 
+    def test_the_caller_says_how_many_payments(self):
+        """"I can split it into two or three installments. Would you like me to set that up for you?" "Yes, please set
+        it up for me." In three of three real calls Rookie took three then, and asked nobody."""
+        offer = "I can split it into two or three installments. Would you like me to set that up for you?"
+        offer_he = "אפשר לפרוס את החשבון לשניים או לשלושה תשלומים. רוצה שאעשה את זה?"
+        ask, ask_he = (TWO_OR_THREE[language].rpartition(": ")[2] for language in ("en", "he"))
+        yes, done, done_he = "Yes, please set it up for me.", "It is split now.", "החשבון חולק."
+        two, three = (use(("create_payment_plan", {"bill_id": "2026-12", "installments": n})) for n in (2, 3))
+        says_so = Reply("I've split it into three payments.", three.tool_calls, "tools", model="stand-in")
+        for offered, lines, answers, heard, payments in (
+                (offer, [yes], (three, ask), ask, []), (offer, [yes], (says_so, ask), ask, []),
+                (offer, [yes], (three, three, ask), ask, []),               # it tries again before the caller speaks
+                (offer, [yes, "Three."], (three, ask, three, done), done, [3]),
+                (offer, [yes, "As many as you can."], (three, ask, three, done), done, [3]),    # and asks only once
+                (offer, ["Yes, two, please."], (two, done), done, [2]),
+                (offer, ["In 3 parts."], (three, done), done, [3]),
+                (offer, ["Yes, half now and half later."], (two, done), done, [2]),
+                (offer_he, ["כן, בבקשה."], (three, ask_he), ask_he, []),
+                (offer_he, ["כן, בבקשה.", "שלושה."], (three, ask_he, three, done_he), done_he, [3]),
+                (offer_he, ["כן, בשלושה תשלומים."], (three, done_he), done_he, [3]),
+                (offer_he, ["לשניים, בבקשה."], (two, done_he), done_he, [2]),
+                (offer, [yes], (three, done), "graded", [3])):              # this shows what the model does by itself
+            with self.subTest(lines=lines, answers=[one if isinstance(one, str) else one.text for one in answers]):
+                call, model, account, first = self.tight(offered, *answers, abroad=300, exam=heard == "graded")
+                said = [call.hear(line) for line in (first, *lines)]
+                self.assertEqual(said[0], offered)
+                self.assertEqual(said[-1], done if heard == "graded" else heard)
+                self.assertEqual(account.actions, [["payment_plan", "2026-12", number] for number in payments])
+                question = ask_he if offered == offer_he else ask
+                self.assertEqual(any(question in told.content for told in model.results),
+                                 len(lines) > 1 or not payments)
+
+    def test_it_is_heard_how_many_payments_they_want(self):
+        for line in ("Two, please.", "In three parts.", "I'd like 2.", "3 payments.", "Over two months, please.",
+                     "Half now, half later.", "In two halves.", "I'd pay it in equal halves.", "לשניים, בבקשה.",
+                     "שני תשלומים.", "בשתיים.", "שתי פעימות.", "שלושה תשלומים.", "אפשר לשלוש?", "חצי עכשיו."):
+            with self.subTest(line):
+                self.assertTrue(HOW_MANY.search(line))
+        for line in ("Yes, please set it up.", "It's 3815.", "They are 2 9 8 0.", "The last digits are 2 2 3 3.",
+                     "I've been here for three years.", "I called 3 times.", "Give me two weeks.", "I have two kids.",
+                     "It was three days late.", "כן, בבקשה.", "אני אצלכם כבר 8 שנים.", "אני אצלכם כבר שלוש שנים.",
+                     "התקשרתי שלוש פעמים.", "יש לי שני ילדים."):
+            with self.subTest(line):
+                self.assertFalse(HOW_MANY.search(line))
+
+    def test_the_stand_in_asks_it_too(self):
+        for answer, number in (("Three, please.", 3), ("Two.", 2), ("Yes, please.", 2)):
+            with self.subTest(answer):
+                call, account = call_with(StandInModel(), abroad=300)
+                call.gate.ledger.set("payments", "alone")
+                call.hear("I can't pay this bill, money is tight.")
+                self.assertEqual(call.hear("3815"), "Would you like two payments or three?")
+                self.assertIn("I've taken care of it.", call.hear(answer))
+                self.assertEqual(account.actions, [["payment_plan", "2026-12", number]])
+
     def test_the_question_for_the_id_is_a_good_answer(self):
         """Two real answers that were held back. After the first one, the small model forgot to ask for the ID."""
         first = ("I understand, money is tight right now. I can help you with payment options. To get started, could "
@@ -1275,20 +1480,35 @@ class OneCall(unittest.TestCase):
                 ("Thanks! I'll log this call about the ₪49.90 fee. Goodbye!", "Thanks! Goodbye!"),
                 ("I'll log this as a payment issue and end our call.", ask.text),
                 ("I'll use hand_over now.", ask.text),
+                ("Bye! I'll make sure to log this billing inquiry.", "Bye!"),
+                ("Bye! I've logged this as a late fee issue.", "Bye!"), ("Bye! I noted it down.", "Bye!"),
+                ("Bye! I'm recording that you called about a fee.", "Bye!"), ("Bye! I need to record why you called.",
+                                                                             "Bye!"),
+                ("Bye! I'll note the reason for this call.", "Bye!"), ("Bye! Let me use \"other\" for that.", "Bye!"),
+                ("Bye! So the reason for our call is an add-on.", "Bye!"),
+                ("אני אפתח את המיומנויות הרלוונטיות.", ask.text), ("אבדוק קודם בכישורים שלי.", ask.text),
                 ("להתראות! אני יכול גם לרשום את סיבת השיחה שלנו.", "להתראות!")):
             with self.subTest(text):
                 call, _ = call_with(Script(Reply(text, model="stand-in"), ask))
                 self.assertEqual(call.hear("Hello"), heard)
                 left_out, = (e["left_out"].strip() for e in call.trace.events if e["kind"] == "cut")
                 self.assertIn(left_out, text)
-        for text in ("You can log in on our website to see the bill.", "This bill is a record!", "The call cost ₪2."):
+        for text in ("You can log in on our website to see the bill.", "This bill is a record!", "The call cost ₪2.",
+                     "Do you want to note this down?", "Please note that you called abroad.", "I can use your ID.",
+                     "I can wait while you note this down.", "I'd ask you to note this down.",
+                     "The reason for this charge is a trip.", "What was the reason for your call?",
+                     "May I ask what the reason for your call was?"):
             with self.subTest(text):
                 self.assertEqual(call_with(Script(Reply(text, model="stand-in")))[0].hear("Hello"), text)
         for line, text in (("Did my payment arrive?", "I don't see a record of it."),
                            ("What skills do you have?", "I have a skill for bills and one for late fees."),
+                           ("איזה כישורים יש לך?", "יש לי מיומנויות לחשבונות ולקנסות."),
+                           ("איזה מיומנויות יש לך?", "יש לי כישורים לחשבונות ולקנסות."),
                            ("Cancel my contract.", "I don't have a tool to cancel contracts.")):
             with self.subTest(line):
                 self.assertTrue(call_with(Script(Reply(text, model="stand-in")))[0].hear(line).startswith(text))
+        no = "I can't split this bill, so I'll log this as a payment issue."        # the no is for the caller
+        self.assertEqual(call_with(Script(Reply(no, model="stand-in")))[0].hear("Hello"), no)
         call, _ = call_with(Script(Reply("I'll log the reason for this call.", model="stand-in")))
         call.gate.exam = True           # a graded call shows what the model says by itself
         self.assertEqual(call.hear("Hello"), "I'll log the reason for this call.")
@@ -1400,7 +1620,7 @@ class OneCall(unittest.TestCase):
                 self.assertEqual(call_with(Script(helps))[0].hear(line), helps.text)
 
     def test_after_a_goodbye_it_asks_nothing_more(self):
-        """After 13 of 204 goodbyes a small model still wanted to know something, mostly why they had called. The same
+        """After 16 of 173 goodbyes a small model still wanted to know something, mostly why they had called. The same
         after 12 of 49 times "No, that's all"."""
         for line, text, heard in (
                 ("No, that's all. Goodbye.", "Thank you for calling. Before we end, may I ask why you called today?",

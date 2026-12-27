@@ -127,6 +127,11 @@ class Account:
                     if before.get(item, ils) != ils]
         return f"{', '.join(changes)}, everything else is as before" if changes else "nothing new on the latest bill"
 
+    def lost_a_discount(self) -> bool:
+        """An earlier bill has a discount that is not on the latest one."""
+        *before, latest = [dict(bill["lines"]) for bill in self.record["bills"]] or [{}]
+        return any(ils < 0 and item not in latest for bill in before for item, ils in bill.items())
+
     def _facts(self) -> dict:
         r = self.record
         return {"name": r["name"], "years_as_customer": self.years, "plan": r["plan"], "monthly_price_ils": r["price"],

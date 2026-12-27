@@ -9,6 +9,7 @@ import json
 import re
 
 from .ask import NO_EXCEPTIONS
+from .lines import HOW_MANY_ASK
 from .models import Reply, ToolCall
 
 SKILL_FOR = {"late_fee": "late-fees", "roaming": "roaming", "extra_data": "data-usage",
@@ -163,6 +164,11 @@ class _StandInChat:
             self.done.add("credit")
             if _allows(self.skills["credits"], "₪30"):
                 return self._use(("give_credit", {"amount_ils": 30, "why": "to calm the caller"}))
+        plans = self.results.get("create_payment_plan", [{}])
+        question = plans[-1].get("error", "").partition(HOW_MANY_ASK)[2]
+        if question and "asked" not in self.done:
+            self.done = self.done - {"acted"} | {"asked"}
+            return self._reply(question)
         if "acted" in self.done:
             return None
         if cause == "late_fee":
@@ -174,7 +180,8 @@ class _StandInChat:
         if cause == "payment":
             self.done.add("acted")
             if _allows(rules, "any bill", "any amount", "regardless") or bill["total_ils"] > 400:
-                return self._use(("create_payment_plan", {"bill_id": bill["id"], "installments": 2}))
+                parts = 3 if re.search(r"\b(?:three|3)\b", line) else 2
+                return self._use(("create_payment_plan", {"bill_id": bill["id"], "installments": parts}))
             return self._use(("send_payment_link", {"bill_id": bill["id"]}))
         if cause == "extra_data" and _allows(rules, "alert"):
             self.done.add("acted")

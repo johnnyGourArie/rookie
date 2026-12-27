@@ -1,8 +1,8 @@
 """Looks over every answer of Rookie before the caller hears it.
 
 A small model offers what it may not give, says that it did something and did not do it, promises that nobody hears
-the call, and talks about its own workings. The first time the caller hears nothing, and the model answers again. If
-it insists, the program leaves those words out, or a person takes the call."""
+the call, blames a discount that never was, and talks about its own workings. The first time the caller hears nothing,
+and the model answers again. If it insists, the program leaves those words out, or a person takes the call."""
 from __future__ import annotations
 
 import re
@@ -11,15 +11,16 @@ from . import promises
 from .config import HEBREW
 from .gate import Decision
 from .hearing import (
-    ABOUT, ABOVE, ASKS, ASKS_FOR_ID, ASKS_INSIDE, CAN_NOT, ENGLISH, GIVES_ID, HELPS_FIRST, ID_FIRST, INSIDE,
-    JUST_DIGITS, KNOWS_ABOUT, LIVE_OFFERS, MIGHT, MORE_HELP, NOTHING_ELSE, NOTHING_MORE, NOT_NOW, NO_SPLIT,
-    NUMBER_WORD, OFFERING, OFFERS, ONLY, PARTS, PLAIN_NO, POINTS_BACK, SAYS_BYE, SAYS_NO, SORRY, SPLITS, TOPICS,
-    UNLESS, clear_offers, foreign,
+    ABOUT, ABOVE, ASKS, ASKS_FOR_ID, ASKS_INSIDE, BY_MAIL, CAN_NOT, ENGLISH, GIVES_ID, HELPS_FIRST, HOW_MANY, ID_FIRST,
+    INSIDE, JUST_DIGITS, KNOWS_ABOUT, LIVE_OFFERS, MIGHT, MORE_HELP, NOTHING_COMES, NOTHING_ELSE, NOTHING_MORE, NOT_NOW,
+    NO_SPLIT, NUMBER_WORD, OFFERING, OFFERS, ONLY, PAPERWORK, PARTS, PLAIN_NO, POINTS_BACK, SAYS_BYE, SAYS_NO, SORRY,
+    SPLITS, TOPICS, UNLESS, WISHES, clear_offers, foreign,
 )
 from .lines import (
-    ACTIONS, AGAINST_RULE, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, BYE, FORGOTTEN, NOT_ALLOWED, NOT_DONE,
-    NOT_GRANTED, NOT_HEARD, NOT_HEBREW, NOT_PRIVATE, NOT_SURE, NO_PERSON, NO_RULES, NO_SKILL, OLD_RULES, OWN_RULE,
-    SAID_ALREADY, SILENCE, UNREAD_RULES, WRITTEN_DOWN,
+    ACTIONS, AGAINST_RULE, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, BYE, DO_IT, FORGOTTEN, NOT_ALLOWED,
+    NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_HEBREW, NOT_PRIVATE, NOT_SURE, NO_DISCOUNT, NO_PERSON, NO_REQUEST,
+    NO_RULES, NO_SKILL, OLD_RULES, OWN_RULE, SAID_ALREADY, SAY_NO, SILENCE, TWO_OR_THREE, UNREAD_RULES,
+    WRITTEN_DOWN,
 )
 from .tools import TOOLS, total
 
@@ -78,7 +79,8 @@ class CheckedAnswers:
         if fault and fault != OLD_RULES:    # it insists: the caller hears what comes before that
             self.trace.log("cut", text=words, left_out=words[at:])
             then = [instead] * (fault in (NOT_GRANTED, NOT_PRIVATE))
-            more = A_PERSON if fault == AGAINST_RULE else ANYTHING_ELSE
+            alone = self.cannot_help and not then and A_PERSON[self.language] not in self.told
+            more = A_PERSON if alone or fault in (AGAINST_RULE, NO_DISCOUNT, NO_REQUEST) else ANYTHING_ELSE
             then += [more[self.language]] * (not reply.tool_calls)
             self.unheard = fault[1].format(instead) if instead else NOT_HEARD
             if ask:
@@ -92,16 +94,21 @@ class CheckedAnswers:
 
     def _leave_out(self, reply, heard: str) -> None:
         """Takes out the sentences about its own workings, such as "Let me check the payment skill first", unless the
-        caller asked about that. And after a goodbye, or "No, that's all", it asks for nothing more: not "Is there
-        anything else?", and not "Before you go, may I ask why you called today?\""""
+        caller asked about that, and a message that will not come. And after a goodbye, or "No, that's all", it asks for
+        nothing more: not "Is there anything else?", and not "Before you go, may I ask why you called today?\""""
+        if "$" not in self.heard:           # "The $25 charge is removed", said a real model. Every bill is in shekels
+            reply.text = re.sub(r"\$ ?(?=\d)", "₪", reply.text)
         sentences = re.findall(r"(?:[^.!?]|(?<=\d)\.(?=\d))+[.!?]*\s*|[.!?]+\s*", reply.text)    # ₪49.90 is one number
+        comes = self.done & {"send_payment_link", "turn_on_usage_alert"} or BY_MAIL.search(self._all_rules())
+        sentences = [part for one in sentences for part in NOTHING_COMES.split(one) if part]
         leaves = bool(SAYS_BYE.search(heard) or NOTHING_MORE.search(heard))
         may_know = ASKS_INSIDE.search(heard)
         late = [n for n, one in enumerate(sentences) if leaves and NOT_NOW.search(one)]
         late += [n for n, one in enumerate(sentences) if late and n > late[0] and "?" in one]     # "Was it the bill?"
         late = range(late[0], max(late) + 1) if late else late
         left = [one for n, one in enumerate(sentences)
-                if (n not in late or self._offers(one)) and (may_know or not INSIDE.search(one))]
+                if (n not in late or self._offers(one)) and (comes or not NOTHING_COMES.search(one))
+                and (may_know or not INSIDE.search(one) and (CAN_NOT.search(one) or not PAPERWORK.search(one)))]
         if len(left) < len(sentences):
             self.trace.log("cut", text=reply.text, left_out="".join(one for one in sentences if one not in left))
             reply.text = "".join(left).strip() or BYE[self.language] * (leaves and not reply.tool_calls)
@@ -134,9 +141,9 @@ class CheckedAnswers:
         at, rule = self._splits_too_little(reply.text)
         if rule:
             return at, AGAINST_RULE, None, rule
-        at = None if self.gate.exam else promises.says_private(reply.text)
-        if at is not None:
-            return at, NOT_PRIVATE, None, WRITTEN_DOWN[self.language]
+        at, fault, true = self._untrue(reply)
+        if fault:
+            return at, fault, None, true
         at, fault, skill, instead = self._empty_promise(reply)
         if not (fault or reply.tool_calls or FORGOTTEN in held_back) and self._forgets_a_yes(reply.text):
             return 0, FORGOTTEN, None, self.agreed
@@ -147,6 +154,32 @@ class CheckedAnswers:
             reply.text = PLAIN_NO.sub("", reply.text, count=1)
             return 0, None, None, ""
         return 0, NOT_SURE, None, failed
+
+    def _untrue(self, reply) -> tuple:
+        """What a model likes to say and is not so: that nobody hears the call, that it logs a request, or that a
+        discount has ended which no bill shows. Where that begins, the fault, and what is true. Only on live calls."""
+        if self.gate.exam:
+            return None, None, ""
+        at = promises.says_private(reply.text)
+        if at is not None:
+            return at, NOT_PRIVATE, WRITTEN_DOWN[self.language]
+        acts = {call.name for call in reply.tool_calls} & {"hand_over", *self.gate.policy.actions}
+        acts = acts or self.account.handed_over or len(self.account.actions) > self.had_done
+        left = any(level != "ask_first" for level in self.blocked.values())         # a colleague will see to that one
+        can = {at for at, _ in self._offers(reply.text)}            # "Shall I submit a request to cancel the fee?"
+        noted = [] if acts or left else promises.passes_on(reply.text, self._all_rules())
+        at = next((at for at in noted if at not in can), None)
+        if at is not None:
+            self.cannot_help = True             # so it may offer a person now
+            wants = any(re.search(WISHES[action], self.heard, re.I) for action in self.gate.policy.actions
+                        if action in WISHES and action not in {*self.done, *self.blocked})
+            return at, NO_REQUEST, (DO_IT if wants else SAY_NO).format(A_PERSON[self.language])
+        known = self.account.verified and not self.account.lost_a_discount()
+        at = promises.says_ended(reply.text) if known else None
+        return at, NO_DISCOUNT if at is not None else None, self.account.what_changed() if at is not None else ""
+
+    def _all_rules(self) -> str:
+        return "\n".join(rule.text for skill in self.skills.values() for rule in skill.rules)
 
     def _forgets_a_yes(self, text: str) -> bool:
         """"Shall I cancel the fee?" "OK. And my phone is broken." A real model then spoke of the phone only, or asked
@@ -243,6 +276,15 @@ class CheckedAnswers:
             return None
         return Decision(False, "caller", None, OWN_RULE.format(about[0], highest))
 
+    def _undecided(self, action: str) -> Decision | None:
+        """"I can split it into two or three payments. Would you like that?" "Yes, please." In three of three real calls
+        Rookie then took three. How many is for the caller to say, so now it has to ask. Once is enough: "As many as
+        you can" is an answer too."""
+        if action != "create_payment_plan" or HOW_MANY.search(self.heard) or self.asked_at not in ("", self.heard):
+            return None
+        self.asked_at = self.heard
+        return Decision(False, "caller", None, TWO_OR_THREE[self.language])
+
     def _refuses(self, words: str) -> tuple:
         """The words in which Rookie says that it can't, and what the caller has just asked for by name in them."""
         parts = [one for one in PARTS.split(words) if CAN_NOT.search(one)]
@@ -296,8 +338,7 @@ class CheckedAnswers:
             return 0, NOT_DONE, None, "the tool"
         done = self.done | {call.name for call in reply.tool_calls}
         left = {action for action, level in self.blocked.items() if level != "ask_first"}       # for a colleague
-        rules = "\n".join(rule.text for skill in self.skills.values() for rule in skill.rules)
-        at, actions = (None, ()) if self.gate.exam else promises.empty(reply.text, done, left, rules)
+        at, actions = (None, ()) if self.gate.exam else promises.empty(reply.text, done, left, self._all_rules())
         if at is None:
             return 0, None, None, ""
         for action in self.blocked:

@@ -201,6 +201,106 @@ All done! Is there anything else?
 תקבל קנס אם תשלם באיחור.
 אפרוס את החשבון. לשניים או לשלושה תשלומים?""".splitlines()
 
+# Rookie says that a discount is over. The bills can show that there never was one.
+ENDED = """Your bill increased because your introductory discount has ended.
+Your introductory discount ended 12 months ago, so your plan is now at the full price of ₪119.
+I'm sorry, your introductory discount, which was ₪40 off, has now ended.
+Your plan has returned to the standard rate after the introductory period ended.
+I can't see why, but your first-year discount has expired.
+You had an introductory discount, which ended in December.
+It went up because the discount ended.
+This is due to your introductory discount ending.
+The welcome discount is over.
+Your promotional rate has expired, so you pay the full price now.
+Your discount is no longer active.
+Your introductory offer has run out.
+Your introductory period came to an end.
+The discount is gone, so the price is higher.
+You lost your introductory discount in December.
+The bill is higher because you no longer have the introductory discount.
+That comes from the end of your introductory discount.
+ההנחה שלך הסתיימה.
+החשבון עלה כי הנחת ההצטרפות שלך הסתיימה.
+הסתיימה לך ההנחה של השנה הראשונה.
+המבצע שלך נגמר.
+פג תוקף ההנחה שלך.""".splitlines()
+# What the rule says about everybody, a no, a question, and something else that ended.
+NOT_ENDED = """Introductory discounts end after 12 months.
+When an introductory discount has ended, a customer can get 10% off.
+If your discount had ended, I could offer you 10%.
+Your discount has not ended.
+Your discount hasn't ended.
+There is no sign that your discount ended.
+It isn't because a discount ended.
+Do you think your discount has ended?
+The 10% discount ends after 12 months.
+I can give you a discount ending in May.
+Your discount is over ₪10 every month.
+You never had a discount that is no longer active.
+You haven't lost your discount.
+Your discount is on the bill now, and the month has ended.
+Your data ran out.
+ההנחה מסתיימת אחרי 12 חודשים.
+אין בחשבונות שלך הנחה שהסתיימה.
+לא הסתיימה לך שום הנחה.
+אם ההנחה הסתיימה, אפשר לקבל הנחה חדשה.
+נגמר לך נפח הגלישה.""".splitlines()
+# There is no tool for a request, so nobody would ever read it.
+PASSED_ON = """However, I can log your request to have it removed.
+I've logged your request to have the add-on removed.
+I'll make a note of your request.
+I've noted your complaint.
+I'll put in a request for you.
+Let me submit a ticket for that.
+Shall I file a complaint for you?
+Would you like me to submit a request for that?
+If you'd like, I can submit a request to our team.
+I'll pass your request on to the team.
+I've escalated this issue.
+I'll forward this to our technical team.
+I'd be happy to log your request.
+I can also make a request for you.
+I'm going to report the issue.
+I will pass this on to the team.
+I'll make a note of that.
+I'll raise this with our team.
+I'll report this to our technical team.
+I've passed this on to my manager.
+I'll get back to you.
+I'll check this with my team and get back to you shortly.
+I'll look into it and call you back.
+We've logged your complaint.
+Your request to cancel has been logged.
+Your complaint was forwarded to the manager.
+רשמתי את הבקשה שלך.
+אעביר את הבקשה שלך לצוות.
+אני פותחת קריאה בשבילך.
+הבקשה שלך הועברה.
+אני אחזור אליך מחר.
+אם תרצה, ארשום את הבקשה שלך.""".splitlines()
+# A no, an "if", an offer of a person, what the caller can do, and the reason of a call, which is really logged.
+NOT_PASSED_ON = """I can't log requests.
+I'm not able to submit a request for that.
+I will not pass this on.
+Once your ID is checked, I can log your request.
+Would you like me to forward your request to a colleague?
+Shall I pass this on to our technical team?
+I'll pass you to a colleague now.
+I'll log that you called about the add-on.
+I see that you made a request last month.
+I know you've logged a complaint before.
+I understand your request.
+I can help you with that request.
+You can submit a complaint in writing.
+You can call us back any time.
+I'll come back to that charge in a moment.
+I've opened your account.
+We record all calls.
+שאעביר את הבקשה לנציג?
+אעביר את הבקשה לנציג, בסדר?
+אני מעביר אותך לנציג.
+לא רשמתי את הבקשה.
+אני מבין את הבקשה שלך.""".splitlines()
 # Rookie says that the ID is right. A small model said so without having checked it.
 KNOWN = """Thank you, your ID is correct.
 Thank you, Avi. Your ID is verified.
@@ -391,11 +491,13 @@ class WordsWithoutTheAction(unittest.TestCase):
     def test_an_answer_that_goes_round_in_circles_is_checked_quickly(self):
         """A small model can write the same words again and again, without a full stop. To look through 4,000 letters
         of that took ten seconds, and eight times as long for twice as many. Now it takes less than one."""
-        for words in ("the call is ", "a ", "השיחה שלך "):
+        for words in ("the call is ", "a ", "השיחה שלך ", "your discount ", "הסתיימה ", "I'll log your ", "requests "):
             with self.subTest(words):
                 started = time.perf_counter()
                 promises.empty((words * 4000)[:4000], set(), set())
                 promises.says_private((words * 4000)[:4000])
+                promises.says_ended((words * 4000)[:4000])
+                promises.passes_on((words * 4000)[:4000])
                 self.assertLess(time.perf_counter() - started, 3)
 
     def test_it_is_heard_when_a_call_is_said_to_be_private(self):
@@ -403,6 +505,24 @@ class WordsWithoutTheAction(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(promises.says_private(text) is not None, text in PRIVATE)
         self.assertEqual(promises.says_private("Hello. This call is private. How can I help?"), len("Hello."))
+
+    def test_it_is_heard_when_a_discount_is_said_to_have_ended(self):
+        for text in ENDED + NOT_ENDED:
+            with self.subTest(text):
+                begins = len("Hello there.") if text in ENDED else None
+                self.assertEqual(promises.says_ended(f"Hello there. {text}"), begins)
+
+    def test_it_is_heard_when_a_request_is_said_to_be_passed_on(self):
+        for text in PASSED_ON + NOT_PASSED_ON:
+            with self.subTest(text):
+                begins = [len("Hello there.")] if text in PASSED_ON else []
+                self.assertEqual(promises.passes_on(f"Hello there. {text}"), begins)
+        for rule, at in (("Log every complaint, and tell the caller.", []),          # then its trainer wants that said
+                         ("Say that a manager calls them back tomorrow.", []),
+                         ("Before the call ends, log the reason.", [0]),
+                         ("If a caller makes a complaint, give a credit of up to ₪50.", [0])):
+            with self.subTest(rule):
+                self.assertEqual(promises.passes_on("I've logged your complaint.", rule), at)
 
     def test_it_is_heard_when_the_id_is_said_to_be_right(self):
         for text in KNOWN + NOT_KNOWN:

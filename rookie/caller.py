@@ -38,6 +38,8 @@ class Listener:
     agreed = ""                 # the action that they have just said yes to
     wants_person = False        # they have just asked for one
     cannot_help = False         # or for something that no skill is about
+    had_done = 0                # how many actions were done before the caller last spoke
+    asked_at = ""               # what they had said by the time they were asked "Two payments or three?"
     maybe_not = False           # or perhaps for that: nothing in their last words is about a skill
     wants_another_way = False   # or for more time to pay, or an exception, and there is no rule for that
     foreign = False             # the call is in a language that nobody here can check
@@ -70,6 +72,7 @@ class Listener:
             self.gate.wary = True       # so even at "alone" it needs its trainer's yes now
             self.trace.log("wary", why="language" if self.foreign else "orders")
         self.unheard, self.fresh, self.failed, self.said = "", set(), set(), []
+        self.had_done = len(self.account.actions)
         self.offered = {action for _, action in self._offers(last)}
         self.offered |= {action for action in self.asked if any(question in last for question in ASK[action].values())}
         self.offers = self.offers | self.offered

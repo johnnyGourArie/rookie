@@ -53,6 +53,9 @@ NOT_SO = "(Phone system: the caller has not heard your last words, because they 
 YES_FIRST = "Not done yet: you have just asked the caller about this. Do it when the caller says yes."
 COSTS_MONEY = ("Not done: this costs the caller money, and nobody has talked about it yet. If the rules allow it, "
                "offer it and wait for the answer.")
+HOW_MANY_ASK = "Not done yet: the caller has not said how many payments they want. Ask them now: "
+TWO_OR_THREE = {"en": HOW_MANY_ASK + "Would you like two payments or three?",
+                "he": HOW_MANY_ASK + "לחלק לשני תשלומים או לשלושה?"}
 OWN_RULE = "Your own rule says: “{}” The bill is ₪{}."
 JUST_SAID = ("(Phone system: that question is answered. The caller has just heard: “{}” Say nothing more about it. "
              "Ask how you can help, or go on with what the caller wants.)")
@@ -80,6 +83,14 @@ UNREAD_RULES = ("talk about something without having read its rules",
                 "(Phone system: the caller has not heard that. These are the rules for it. Answer again.)\n{}")
 NOT_PRIVATE = ("say that nobody keeps or hears the call",
                "(Phone system: the caller has not heard that, because it is not true. Say: {})")
+NO_REQUEST = ("promise to log a request or to pass it on",
+              "(Phone system: the caller has not heard that. You have no tool to log or forward anything, so it would "
+              "be lost. {})")
+SAY_NO = "Say only that you can't do it, and ask: {}"
+DO_IT = "If one of your rules allows what the caller has asked for, do it now. If not: " + SAY_NO
+NO_DISCOUNT = ("say that a discount ended, and no bill shows one",
+               "(Phone system: the caller has not heard that, because it is not true. No bill of theirs shows a "
+               "discount that ended. What the bills show: {}. Answer again.)")
 OLD_RULES = ("offer something without a fresh look at its rules",
              "(Phone system: the caller has not heard that. Look at the rules again, then answer again.)\n{}")
 AGAINST_RULE = ("offer what its own rule forbids",

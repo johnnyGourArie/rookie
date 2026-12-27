@@ -88,8 +88,12 @@ OFFERS = {
     "remove_add_on": r"(?:remov|cancel|take off)\w*\b.*\badd-on",       # there is no such tool
     "hand_over": r"\b(?:transfer|connect|escalat)\w*|(?:עביר|חבר|קשר) אות",     # if one is asked for, or it can't help
 }
-# A live call has one more: "You have a late fee of ₪25, but I can cancel it for you."
-LIVE_OFFERS = {**OFFERS, "waive_late_fee": OFFERS["waive_late_fee"] + r"|\bfee\b.*\b(?:cancel|remov|take)"}
+# A live call has three more: "You have a late fee of ₪25, but I can cancel it for you." "Would you like two payments or
+# three?" "Would you like to keep this add-on or remove it?"
+LIVE_OFFERS = {**OFFERS, "waive_late_fee": OFFERS["waive_late_fee"] + r"|\bfee\b.*\b(?:cancel|remov|take)",
+               "create_payment_plan": OFFERS["create_payment_plan"] + r"|\bsplit (?:it|this|that|the|your)\b"
+                                      r"|\b(?:two|three|[23]) payments\b",
+               "remove_add_on": OFFERS["remove_add_on"] + r"|\badd-on\b.*\b(?:cancel|remov|tak)\w* (?:it|this|that)\b"}
 # What each of them is about, to see whether an answer speaks of it at all.
 ABOUT = {
     "waive_late_fee": "fee|fine|קנס", "create_payment_plan": "plan|installment|תשלומים|פרוס",
@@ -116,6 +120,11 @@ LIMITS = re.compile(rf"\b(?:only|or|רק|או)\b|{TIED}", re.I)
 ABOVE = re.compile(r"\bonly (?:\w+ ){,3}bills? (?:is )?(?:above|over|of more than|higher than) ₪?(\d+)", re.I)
 # "... unless the customer has been with us for ten years." That is for the model to weigh, and the program stays out.
 UNLESS = re.compile(r"\b(?:unless|except|but|also|even)\b|\bor (?!three\b|3\b)|[.!?]\W*(?!no exceptions\b)\w", re.I)
+# "Yes, please set it up." In two payments or in three? Nobody has said that yet, and "I've been here for three years"
+# doesn't say it either.
+HOW_MANY = re.compile(r"(?:\b(?:two|three)\b|(?<!\d )\b[23]\b(?! ?\d)|ש(?:ני(?:ים)?|תי(?:ים)?|לוש[הת]?)\b)"
+                      r"(?! (?:years?|weeks?|days?|times|kids|children|שנים|שבועות|ימים|פעמים|ילדים)\b)"
+                      r"|\b(?:half|halves)\b|חצי", re.I)
 SPLITS = re.compile(r"\bpayment plans?\b|\binstallments\b|\bsplit\b|\b(?:two|three|[23]) (?:payments|parts)\b"
                     r"|פריס|פרוס|לחלו?ק|\b[בל]תשלומים|(?:שני|שתי|שלושה|שלוש|[23]) תשלומים", re.I)
 MIGHT = re.compile(r"\?|\b(?:I|we|you) (?:can|could)\b|\boptions?\b|יכול|אוכל|אפשר", re.I)
@@ -272,11 +281,33 @@ SORRY = re.compile(
     r"|error|mistake|misunderstanding|oversight))[^.!?,]*[.!]\s*"
     r"|^\W*(?:סליחה|(?:אני )?(?:מתנצלת?|מצטערת?)) על ה?(?:בלבול|טעות|אי[ -]ה?הבנה)[^.!?,]*[.!]\s*", re.I)
 # What goes on inside is not for callers: skills, and the reason that Rookie has to log for every call.
+THE_CALL = r"(?:this|your|our|the) (?:call|contact|conversation)\b"
 INSIDE = re.compile(
-    r"\b(?:log(?! in\b)|logged|logging|recorded?)\b[^.!?]*\b(?:reason|(?:this|your|our|the) (?:call|conversation))\b"
-    r"|\bcall reason\b|\bskills?\b|\b[a-z]+_[a-z_]+\b|סיבת ה(?:שיחה|פני+ה)", re.I)
+    rf"\b(?:log(?! in\b)|logged|logging|recorded?)\b[^.!?]*\b(?:reason\b|{THE_CALL})"
+    r"|\bcall reason\b|\bskills?\b|\b[a-z]+_[a-z_]+\b|\buse [\"“'‘]\w+[\"”'’]"
+    r"|סיבת ה(?:שיחה|פני+ה)|מיומנו|כישור", re.I)
+# "I'll log this as a billing inquiry." "So the reason for our call is an add-on." That is paperwork too. But a
+# complaint or a request that it logs is a false promise, and that is another matter.
+NOTING = r"(?<!you )(?<!you to )(?<!want to )(?<!please )\b(?:log(?:g(?:ed|ing))?|not(?:ed?|ing)|record(?:ed|ing)?)"
+PAPERWORK = re.compile(
+    rf"{NOTING} (?:(?:this|it|that) (?:as|down)|this \w+ inquiry|the reason for {THE_CALL}|(?:that|why) you called)\b"
+    rf"(?!.*\b(?:request|ticket|complaint))|\breason for {THE_CALL} (?:is|was)\b(?!.*\?)", re.I)
+# "You'll receive confirmation details shortly." The small model said so after 19 of 23 payment plans, and nothing
+# comes. "You'll receive three equal payments"? No, the caller pays them. But a payment link comes, and so does a
+# message "when you reach 80%".
+BY_MAIL = re.compile(r"\bconfirmation|\be-?mail|\bletter|\bsms\b|אישור ב|מייל|מסרון", re.I)     # a rule that says so
+MESSAGE = r"(?:confirm\w*|details|instructions|e-?mails?|letters?|texts?|sms|messages?|notifications?)"
+COMES = (r"(?:(?:you(?:['’]ll| will| should)(?: \w+)? (?:get|receive)"
+         r"|(?:we|I)(?:['’]ll| will)(?: \w+)? (?:send|text|e-?mail) you)"
+         rf" (?!it\b|them\b)(?:(?!links?\b)[^\s.!?]+ ){{0,4}}?{MESSAGE}\b"
+         r"|(?:an? |the |your )?(?:\w+ )?(?:confirmation|details|instructions) (?:will be|is|ha(?:s|ve) been) sent\b"
+         r"|you(?:['’]ll| will)(?: \w+)? receive (?:\w+ ){1,3}(?:payment(?:s| amounts)|installments)\b"
+         r"|(?:תקבלי?|יישלחו?|ישלחו?|נשלחו?) (?:(?!קישור|לינק)[^.!?])*(?:אישור|פרטים|הודע[הת]|הוראות|מייל|מסרון)"
+         r"|(?:אישור|הודעת אישור|(?:ה?פרטים|הוראות)(?: \w+)?) (?:יישלחו?|ישלחו?|נשלחו?))"
+         r"(?![^.!?]*(?:\b(?:links?|when|if|once)\b|קישור|לינק|כאשר|\bכש|\bאם\b))")
+NOTHING_COMES = re.compile(rf"(^\W*{COMES}[^.!?]*[.!?]*\s*$|(?:,? and |,? ו)(?=\w){COMES}[^.!?]*)", re.I)
 # Unless the caller has just asked: "Do you record this call?" "What skills do you have?"
-ASKS_INSIDE = re.compile(r"\b(?:record|log|skill)|מקליט|מוקלט|הקלט", re.I)
+ASKS_INSIDE = re.compile(r"\b(?:record|log|skill)|מקליט|מוקלט|הקלט|מיומנו|כישור", re.I)
 ASKS_FOR_ID = re.compile(r"\b(?:digits|ID|identity)\b|ספרות|זהות", re.I)
 # Hardly any English sentence on a call goes without one of these, and hardly any in another language has one.
 ENGLISH = re.compile(
