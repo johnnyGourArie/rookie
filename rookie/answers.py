@@ -25,6 +25,12 @@ class GiveUp(Exception):
     """It can't go on like this: a person takes the call. The text says why."""
 
 
+def without_echo(text: str, said: str) -> str:
+    """The text without the sentences that the caller has just heard, or half of them."""
+    parts = re.findall(r"[^.!?]+[.!?]*\s*|[.!?]+\s*", text.replace(said, ""))
+    return "".join(part for part in parts if len(part.split()) < 4 or part.strip(" .!?\n") not in said).strip()
+
+
 class CheckedAnswers:
     """The part of a call that knows what is wrong with an answer. The call itself is in loop.py, and with it the
     account, the log, the permissions and all that was said so far."""

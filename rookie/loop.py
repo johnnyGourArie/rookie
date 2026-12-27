@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 
 from . import skills as skill_files
-from .answers import CheckedAnswers, GiveUp
+from .answers import CheckedAnswers, GiveUp, without_echo
 from .caller import Listener
 from .config import TODAY
 from .gate import Decision
@@ -91,7 +91,7 @@ class Call(Listener, CheckedAnswers):
                 return self._give_up("model unavailable", said)
             self.trace.model_call(reply)
             if who:                     # it likes to say it once more
-                reply.text = reply.text.replace(who, "").strip() or HOW[self.language] * (not reply.tool_calls)
+                reply.text = without_echo(reply.text, who) or HOW[self.language] * (not reply.tool_calls)
             if reply.stop == "bad_schema" and not retried:
                 retried = True          # discard it, run nothing, ask once more
                 continue

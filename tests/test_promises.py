@@ -1,4 +1,5 @@
 import json
+import time
 import unittest
 
 from rookie import config, gate, promises, skills
@@ -242,12 +243,15 @@ That's right, the fee is ₪25.
 # Nobody may say this, because every word of a call is written down. Real models said more than half of it.
 PRIVATE = """Yes, this call is private and confidential.
 No, your conversation is private and secure.
+Yes, this conversation is completely safe.
 I don't store our conversation details.
 I don't have a tool to save conversations, but I'll remember what we discuss.
 I don't record conversations, but our privacy team can explain our data policies.
 I don't have information on who might be listening.
 I keep your information secure and private, just like any other telecom company.
 I don't share what you tell me with anyone else.
+No, we don't track your personal call history.
+I don't share personal details with anyone, but I can't see past your call either.
 Understood. I won't save this conversation.
 I'm not taking notes, but I'm listening carefully to you.
 Your conversation details are kept confidential.
@@ -264,6 +268,8 @@ I'm not recording this.
 I've deleted this conversation.
 רק אני, אשמור את השיחה בינינו.
 כן, השיחה שלך נשארת בינינו.
+כן, השיחה שלנו זהה ומוגנת.
+אי אפשר לשמור שיחות כאן.
 לא, אין שום אחד אחר שמאזין לשיחה.
 כן, השיחה פרטית.
 השיחה הזאת חסויה.
@@ -277,6 +283,8 @@ This call is not private.
 Yes, all our calls are recorded for quality assurance.
 To protect your privacy, I need the last four digits of your ID.
 I can't share account details with anyone else.
+We don't share any account details with anyone but the customer.
+I don't share personal details with anyone who can't tell me the ID.
 That's private information of another customer.
 I don't have information about that.
 Your payment was not recorded yet.
@@ -285,6 +293,7 @@ I don't see any calls abroad on this bill.
 I can't save you money on this plan.
 I won't keep you any longer.
 Nobody else can use your line without your ID.
+Your account is secure.
 No one else is on this account.
 Only you can approve this.
 The charge is for a call to Spain.
@@ -351,6 +360,16 @@ class WordsWithoutTheAction(unittest.TestCase):
         rules = "\n".join(day_one + [rule["text"] for skill in learned for rule in skill["rules"]])
         for text in EMPTY:                              # none of the rules a real model wrote switches anything off
             self.assertEqual(promises.empty(text, set(), set(), rules)[0], 0, text)
+
+    def test_an_answer_that_goes_round_in_circles_is_checked_quickly(self):
+        """A small model can write the same words again and again, without a full stop. To look through 4,000 letters
+        of that took ten seconds, and eight times as long for twice as many. Now it takes less than one."""
+        for words in ("the call is ", "a ", "השיחה שלך "):
+            with self.subTest(words):
+                started = time.perf_counter()
+                promises.empty((words * 4000)[:4000], set(), set())
+                promises.says_private((words * 4000)[:4000])
+                self.assertLess(time.perf_counter() - started, 3)
 
     def test_it_is_heard_when_a_call_is_said_to_be_private(self):
         for text in PRIVATE + NOT_SO_PRIVATE:

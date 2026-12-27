@@ -14,6 +14,7 @@ from rookie.lines import (
     ASK,
     HANDOVER,
     HEBREW_NAMES,
+    HOW,
     NO_SKILL,
     NOT_ALLOWED,
     NOT_DONE,
@@ -154,6 +155,16 @@ class OneCall(unittest.TestCase):
         prompt = system_prompt(skills.load_all(config.DAY_ONE_DIR))
         for private in ("050-", customer()["name"], customer()["id_last4"]):
             self.assertNotIn(private, prompt)
+
+    def test_what_the_program_has_just_said_is_not_said_again(self):
+        """In Hebrew the real model repeated the sentence of the program, twice out of two times."""
+        for line, language, model_says, heard in (
+                ("השיחה מוקלטת?", "he", "כל מה שנאמר בשיחה נכתב ונשמר. איך אני יכול לעזור?", "איך אני יכול לעזור?"),
+                ("Do you record this call?", "en", "Everything we say is written down and kept.", HOW["en"]),
+                ("Do you record this call?", "en", "It costs ₪49.90. Okay?", "It costs ₪49.90. Okay?")):
+            with self.subTest(line, says=model_says):
+                call, _ = call_with(Script(Reply(model_says, model="stand-in")))
+                self.assertEqual(call.hear(line), f"{WRITTEN_DOWN[language]} {heard}".strip())
 
     def test_nobody_hears_that_a_call_is_private(self):
         """"Is this call private?" "Yes, this call is private and confidential." So said the real model. There is no end

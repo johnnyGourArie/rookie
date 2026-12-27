@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+# A small model that goes round in circles sets no full stop, and a search through all of that takes minutes.
+SENTENCE = re.compile(r"[^.!?]{1,400}[.!?]*")
 # How each action sounds: the verb, and what it is done to. The last row is for words like "I'll take care of that".
 ON = "activ|add(?!r)|appl|arrang|creat|enabl|g[ia]v|put|set|switch|turn"
 OFF = r"cancel|remov|revers|waiv|t(?:ak|ook)(?=.*\boff\b)"
@@ -73,24 +75,28 @@ THANKS = re.compile(r"\b(?:thanks?|patience|appreciate|right back|back with you|
 # read it. There is no end to the ways a caller can ask about that, but the untrue answers are much alike.
 CALL = (r"(?:(?:(?:this|the|our|your|my|phone|all|any|these) )*(?:calls?|conversations?|chat)"
         r"|(?:what|everything|anything) (?:you|we) \w+(?: me| about| here)*)")
-KEEP, KEPT = r"(?:record|tap|sav|stor|keep|log|writ|transcri|monitor)\w*", (
+KEEP, KEPT = r"(?:record|tap|sav|stor|keep|log|writ|transcri|monitor|track)\w*", (
     "(?:recorded|taped|saved|stored|kept|logged|written|transcribed|monitored|private|confidential)")
 LISTENS = r"(?:listen\w*|hears?|reads?|access\w*)\b"
 PRIVATE = re.compile("|".join((
     rf"\b(?:{CALL}|it|this|that|your (?:\w+ )?(?:information|details|data|words))(?:['’]s| is| are| stays?| remains?)"
     r"(?: (?!not\b)\w+){0,3} (?:private(?! (?:number|line|info|matter))|confidential|between (?:us|you))\b",
+    rf"\b{CALL}(?: is| are| stays?| remains?)(?: (?!not\b)\w+){{0,3}} (?:secure|safe|protected)\b",
     r"\bkeep(?:s|ing)? (?:your|this|it|our|everything|what)\b(?: \w+){0,5} (?:private|confidential|between us)\b",
     rf"\b(?:I|we)(?:['’]m| am|['’]re| are| do| wo| ca)?(?:n['’]t| not| never)(?: \w+){{0,4}} {KEEP}(?: \w+){{0,3}}"
     rf" (?:{CALL}|anything|this(?=\W*$))",
     rf"\b(?:{CALL}|this|it)(?: is| are| was|['’]s)?(?:n['’]t| not| never)(?: being| ever)* (?!private|confid){KEPT}\b",
     rf"\bnothing\b(?: \w+){{0,4}} (?:is|gets|will be) {KEPT}\b|\bno recording\b|\bprivacy (?:team|department|policy)\b",
     rf"\b(?:do|wo)n['’]t share (?:{CALL}|this|it)\b|\b(?:wo|is|are)n['’]t (?:be )?shared with any"
+    r"|\b(?:do|wo)n['’]t share (?:your|any|personal)(?: \w+){1,3} with any(?:one|body)"
+    r"(?!,? (?:but(?! I\b)|except|other|outside|un|wh))"
     r"|(?:n['’]t|\bnot|\bnever) tak(?:e|ing) (?:any )?notes\b",
     rf"\b(?:no ?one|nobody)(?: else)?(?: \w+){{0,2}} {LISTENS}|\bonly I can {LISTENS}|\b(?:just|only) you and me\b",
     rf"n['’]t have (?:\w+ ){{1,3}}(?:on|about) who\b.*\b{LISTENS}",
     rf"\bI(?:['’]ll| will|['’]ve| have) (?:\w+ )?deleted? {CALL}|\beverything (?:is|gets|will be) deleted\b",
-    r"(?:שיח(?:ה|ות)|(?:מידע|פרטים) שלך)(?: (?!לא\b|אינ)\w+){0,2} (?:פרטי|חסוי|סודי)",
+    r"(?:שיח(?:ה|ות)|(?:מידע|פרטים) שלך)(?: (?!לא\b|אינ)\w+){0,2} ו?(?:פרטי|חסוי|סודי|מוגנ|מאובטח)",
     r"(?:אני|אנחנו) לא (?:מקליט|שומר|מתעד|רוש|כותב)\w*[^.?!]*(?:שיח|את זה|מה שא)",
+    r"(?:אי |לא )(?:אפשר|ניתן) (?:להקליט|לשמור|לתעד)\b[^.?!]*שיח",
     r"שיח(?:ה|ות)(?: ש?\w+)? (?:לא|אינה|אינן) (?:מוקלט|נשמר|מתועד|נרשמ|נכתב)|אין (?:\w+ )?הקלט",
     r"אף אחד(?: \w+)? לא (?:מאזין|שומע|קורא|מקשיב)|אין (?:אף|שום) אחד(?: \w+)? ש?(?:מאזין|שומע|קורא)"
     r"|(?:נשאר\w*|שמור|זה|רק)\b[^.?!]* בינינו|\bרק אני\b(?=\W| שומע| קורא)")), re.I)
@@ -179,19 +185,19 @@ for which, will, to_do, did, will_be, was, what in HEBREW:
 
 def knows_you(text: str) -> int | None:
     """Where the text says that the ID is right."""
-    return next((sentence.start() for sentence in re.finditer(r"[^.!?]+[.!?]*", text)
+    return next((sentence.start() for sentence in SENTENCE.finditer(text)
                  if KNOWS_YOU.search(sentence[0]) and not NOT_YET_KNOWN.search(sentence[0])), None)
 
 
 def says_private(text: str) -> int | None:
     """Where the text says that nobody keeps, reads or hears the call."""
-    return next((sentence.start() for sentence in re.finditer(r"[^.!?]+[.!?]*", text) if PRIVATE.search(sentence[0])),
+    return next((sentence.start() for sentence in SENTENCE.finditer(text) if PRIVATE.search(sentence[0])),
                 None)
 
 
 def only_waits(text: str) -> bool:
     """The text ends with "please hold on", and maybe a thank you. "Let me check. It's the late fee" is an answer."""
-    sentences = [sentence for sentence in re.findall(r"[^.!?]+[.!?]*", text) if not THANKS.search(sentence)
+    sentences = [sentence for sentence in SENTENCE.findall(text) if not THANKS.search(sentence)
                  or WAIT.search(sentence)]
     return "?" not in text and bool(sentences) and bool(WAIT.search(sentences[-1]))
 
@@ -202,9 +208,9 @@ def empty(text: str, done: set, left: set, rules: str = "") -> tuple:
     the `rules` promise themselves: "Say that a manager will call back" is the trainer's word.
 
     A promise may wait if a real question comes with it: "I'll split it for you. In two or three parts?" """
-    asks = any(not SMALL_TALK.search(question) for question in re.findall(r"[^.!?]*\?", text))
+    asks = any(not SMALL_TALK.search(question) for question in re.findall(r"[^.!?]{,400}\?", text))
     untaught = [row for row in WILL_DO if not row[2].search(rules)]
-    for sentence in re.finditer(r"[^.!?]+[.!?]*", text):
+    for sentence in SENTENCE.finditer(text):
         claims = [] if LONG_AGO.search(sentence[0]) else I_HAVE_DONE if EARLIER.search(sentence[0]) else HAS_DONE
         promises = [] if asks or NOT_YET.search(sentence[0]) else untaught
         for sounds, true in (claims, done), (promises, done | left):
