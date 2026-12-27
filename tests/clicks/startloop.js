@@ -1,33 +1,24 @@
-// Repeats the first steps of the typed story: open the page, go to the calls, set every level. Says what the page looked like if one hangs.
+// Repeats the first steps of the typed story: open the page, go to the calls, set every level. If one hangs: for how long, and what does the
+// page look like after that? One line per start goes to the file SEEN.
 require('./open')(async ({ page, tab, answered }) => {
-  const seen = { rounds: 0, slowest: 0, hangs: [] }, end = Date.now() + 1000 * (process.env.SECONDS_LONG || 60);
-  page.on('crash', () => seen.hangs.push('the page crashed'));
-  while (Date.now() < end && seen.hangs.length < 3) {
-    if (seen.rounds) {
-      await page.evaluate(async () => {
-        for (const skill of Object.keys((await (await fetch('state')).json()).levels))
-          await fetch('level', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ skill, level: 'watch' }) });
-      });
-      await page.reload();
-      await page.waitForSelector('#levels select', { state: 'attached' });
+  const seen = { slowest: 0, hangs: [] }, start = Date.now();
+  await page.textContent('#next');
+  await tab('call');
+  seen.tab = Date.now() - start;
+  const levels = page.locator('#levels select');
+  for (let i = 0; i < await levels.count(); i++) {
+    const redrawn = answered('/state'), begin = Date.now();
+    redrawn.catch(() => {});
+    try { await levels.nth(i).selectOption('ask_first', { timeout: 8000 }); } catch (error) {
+      const look = page.evaluate(() => ({ view: document.querySelector('.view.active').id, open: document.getElementById('trust').open, unread: window.unread,
+        selects: [...document.querySelectorAll('#levels select')].map((one) => [one.value, one.checkVisibility(), one.getBoundingClientRect().height]) }));
+      const after = await Promise.race([look, new Promise((go) => setTimeout(go, 60000, 'no answer for 60 more seconds'))]);
+      seen.hangs.push({ i, error: error.message.slice(0, 1500), answeredAfter: Date.now() - begin, after });
+      break;
     }
-    const start = Date.now();
-    await page.textContent('#next');
-    await tab('call');
-    const levels = page.locator('#levels select');
-    for (let i = 0; i < await levels.count(); i++) {
-      const redrawn = answered('/state');
-      redrawn.catch(() => {});
-      try { await levels.nth(i).selectOption('ask_first', { timeout: 6000 }); } catch (error) {
-        seen.hangs.push({ round: seen.rounds, i, error: error.message.slice(0, 1500), page: await page.evaluate(() => ({
-          view: document.querySelector('.view.active').id, open: document.getElementById('trust').open, unread: window.unread,
-          selects: [...document.querySelectorAll('#levels select')].map((one) => [one.value, one.checkVisibility(), one.getBoundingClientRect().height]) })) });
-        break;
-      }
-      await redrawn;
-    }
-    seen.slowest = Math.max(seen.slowest, Date.now() - start);
-    seen.rounds++;
+    await redrawn;
+    seen.slowest = Math.max(seen.slowest, Date.now() - begin);
   }
+  require('fs').appendFileSync(process.env.SEEN, JSON.stringify(seen) + '\n');
   return seen;
 });

@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [loop, fresh, story]
+        what: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -19,13 +19,19 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: |
+      - name: the browser and a sound card
+        run: |
           npm install --no-save --silent playwright
           for try in 1 2 3; do timeout 300 npx playwright install --with-deps firefox && break; done > /dev/null
+          sudo apt-get install -y -qq pulseaudio > /dev/null
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink
       - name: try it
         run: |
-          case $WHAT in
-            loop) SECONDS_LONG=160 python tests/run_loop.py . 390x664 ;;
-            fresh) for i in $(seq 30); do SECONDS_LONG=1 python tests/run_loop.py . 390x664 2>&1 | tr -d '\n' | cut -c1-1800; echo; done ;;
-            story) for i in 1 2 3 4 5 6; do python -m unittest tests.browser.Typed.test_the_same_on_a_phone 2>&1 | tail -40; done ;;
-          esac
+          export SEEN=$PWD/seen.txt; touch $SEEN; end=$((SECONDS + 240))
+          while [ $SECONDS -lt $end ]; do python tests/run_loop.py . 390x664 > last.txt 2>&1 || { tail -25 last.txt | cut -c1-600; }; done
+          echo "STARTS $(wc -l < $SEEN)"; grep -v '"hangs":\[\]' $SEEN || echo "NONE HUNG"; python - <<'P'
+          import json, os
+          all = [json.loads(line) for line in open(os.environ["SEEN"])]
+          print("SLOWEST tab", sorted(one["tab"] for one in all)[-5:], "level", sorted(one["slowest"] for one in all)[-5:])
+          P
