@@ -1,23 +1,18 @@
 """The agent loop: ask the model, run the tool it picks, repeat.
 
-It stops at a step, time or cost limit, and then hands the call to a person.
-"""
+It stops at a step, time or cost limit, and then hands the call to a person."""
 from __future__ import annotations
 
 import json
-import re
 
 from . import skills as skill_files
 from .answers import CheckedAnswers, GiveUp
-from .config import HEBREW, TODAY
+from .caller import Listener
+from .config import TODAY
 from .gate import Decision
-from .hearing import (
-    ASKS, ASKS_ABOUT_THAT, ASKS_INSIDE, ASKS_WHO, BYE_HE, INSIDE, KNOWS_ABOUT, MORE_HELP, NOT_FREE, ORDERS,
-    OTHER_LETTERS, POINTS_BACK, SOUNDS_LIKE_US, WANTS_PERSON, foreign,
-)
+from .hearing import ASKS, ASKS_INSIDE, INSIDE, MORE_HELP, NOT_FREE
 from .lines import (
-    ASK, BYE_IN_HEBREW, CHECK, COSTS_MONEY, HANDOVER, HEBREW_NAMES, HOW, HUNG_UP, ID_IN_HEBREW, IN_HEBREW, JUST_SAID,
-    MORE_IN_HEBREW, NOT_SO, NOT_US, READ_FIRST, WHO_I_AM, YES_FIRST,
+    CHECK, COSTS_MONEY, HANDOVER, HEBREW_NAMES, HOW, HUNG_UP, MORE_IN_HEBREW, NOT_SO, READ_FIRST, YES_FIRST,
 )
 from .models import ModelError, ToolResult
 from .tools import NEEDS_ID, TOOLS
@@ -51,17 +46,16 @@ def open_skill_tool(names: list) -> dict:
                              "required": ["name"], "additionalProperties": False}}
 
 
-class Call(CheckedAnswers):
+class Call(Listener, CheckedAnswers):
+    """One phone call. What the caller says goes through caller.py, and every answer through answers.py."""
+
     def __init__(self, model, account, gate, trace, skills_dir, settings):
         self.account, self.gate, self.trace, self.settings = account, gate, trace, settings
         self.skills = skill_files.load_all(skills_dir)
         tools = [open_skill_tool(list(self.skills))] + TOOLS
         self.chat = model.chat(system_prompt(self.skills), tools)
         self.over = self.gone = False   # gone: the caller hung up while Rookie was at work
-        self.language = "en"
-        self.heard = ""                 # everything the caller said
-        self.said: list = []            # and what Rookie said in its last answer
-        self.told = ""                  # and before the caller's last words
+        self.said: list = []            # what Rookie said in its last answer
         self.read: set = set()          # the skills whose rules the model has seen on this call
         self.fresh: set = set()         # those it has seen since the caller last spoke
         self.opened: set = set()        # and those it sees after this step
@@ -70,12 +64,7 @@ class Call(CheckedAnswers):
         self.failed: set = set()        # those it tried since the caller last spoke, and that were not done
         self.asked: set = set()         # those it only talked about, so the program asked the caller about them
         self.offered: set = set()       # those it offered in its last answer, so the caller can just say yes
-        self.agreed = ""                # and the one that the caller has just said yes to
         self.blocked: dict = {}         # and those that were not allowed, with the level at that moment
-        self.wants_person = False       # the caller has just asked for one
-        self.cannot_help = False        # or for something that no skill is about
-        self.maybe_not = False          # or perhaps for that: nothing in the caller's last words is about a skill
-        self.foreign = False            # the call is in a language that nobody here can check
         trace.log("call_start", call=trace.id, phone=account.record["phone"], model=model.model)
 
     def hear(self, text: str) -> str:
@@ -149,40 +138,6 @@ class Call(CheckedAnswers):
                 self.trace.log("reminded")
                 self.chat.say(READ_FIRST)
         return self._give_up("step limit", said)
-
-    def _listen(self, text: str) -> list:
-        """Takes in what the caller says. Returns what Rookie has said by then: whether it is a person, the program
-        answers itself, because a small model talks around that."""
-        self.trace.log("caller", text=text)
-        self.heard += f" {text}"
-        before = self.language
-        if re.search(r"[^\W\d]", text):          # words: digits alone say nothing about the language
-            self.language = "he" if HEBREW.search(text) else "en"
-        notes = [self.unheard] if self.unheard else []
-        if before == "en" and self.language == "he":
-            notes.append(IN_HEBREW.format(MORE_IN_HEBREW if self.account.verified else ID_IN_HEBREW))
-        notes += [BYE_IN_HEBREW] if BYE_HE.search(text) else []
-        asks_who = not self.gate.exam and bool(ASKS_WHO.search(text))
-        notes += [JUST_SAID.format(WHO_I_AM[self.language])] if asks_who else []
-        self.wants_person = bool(WANTS_PERSON.search(ASKS_WHO.sub("", text) if asks_who else text))
-        self.cannot_help = not (self.gate.exam or self.wants_person) and self._knows_nothing_about(text)
-        self.maybe_not = not (self.gate.exam or KNOWS_ABOUT.search(text) or POINTS_BACK.search(text))
-        self.chat.say("\n".join([SOUNDS_LIKE_US.sub(NOT_US, text), *notes]))
-        said = " ".join(self.said)
-        last = ASKS_ABOUT_THAT.sub(" ", said)
-        self.told += f" {last}"
-        self.foreign = foreign(last) or bool(OTHER_LETTERS.search(text))
-        if not (self.gate.exam or self.gate.wary) and (self.foreign or ORDERS.search(text)):
-            self.gate.wary = True       # so even at "alone" it needs its trainer's yes now
-            self.trace.log("wary", why="language" if self.foreign else "orders")
-        self.unheard, self.fresh, self.failed, self.said = "", set(), set(), []
-        self.offered = {action for _, action in self._offers(last)}
-        self.offered |= {action for action in self.asked if any(question in last for question in ASK[action].values())}
-        self.agreed = self._yes_to(said, text)
-        if asks_who:
-            self.said.append(WHO_I_AM[self.language])
-            self.trace.log("rookie", text=self.said[0], more=True)
-        return self.said
 
     def _seconds(self) -> float:
         """How long the call has taken so far, without the time in which the trainer thought about a yes."""

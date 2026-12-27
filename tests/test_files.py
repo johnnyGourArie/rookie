@@ -108,6 +108,16 @@ class WhoeverRunsTheTests(unittest.TestCase):
                          ["ROOKIE_STATE"])
 
 
+class TheReadme(unittest.TestCase):
+    def test_it_knows_how_long_the_loop_is_and_names_every_file(self):
+        readme = (config.ROOT / "README.md").read_text(encoding="utf-8")
+        loop = (config.ROOT / "rookie/loop.py").read_text(encoding="utf-8")
+        self.assertIn(f"(rookie/loop.py), {len(loop.splitlines())} lines:", readme)
+        files = readme.split("| File | What it does |")[1]
+        for path in (config.ROOT / "rookie").glob("[a-z]*.py"):
+            self.assertIn(path.name, files)
+
+
 class FromTheSettings(unittest.TestCase):
     def test_a_number_that_is_none_is_refused_and_named(self):
         for name, wrong in (("ROOKIE_MAX_COST", ("abc", "0,50", "nan", "inf", "-1")),
