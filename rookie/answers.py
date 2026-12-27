@@ -24,7 +24,8 @@ class GiveUp(Exception):
 
 
 class CheckedAnswers:
-    """The part of a call that knows what is wrong with an answer. The call itself is in loop.py."""
+    """The part of a call that knows what is wrong with an answer. The call itself is in loop.py, and with it the
+    account, the log, the permissions and all that was said so far."""
 
     def _look_over(self, reply, said: list, held_back: set) -> tuple | None:
         """What the caller hears of an answer, and what Rookie has to do instead of only saying it. None if the caller
