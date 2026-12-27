@@ -276,8 +276,11 @@ export function pause(on) {
   hold(on);
   document.body.dataset.tour = on ? "paused" : "playing";
   if (!on && document.querySelector(".view.active")?.id !== CHAPTERS[chapter].view) app.show(CHAPTERS[chapter].view);
-  if (on) scrollTo(0, scrollY);                      // stops a scroll that is on its way
-  else if (sight) bring(...sight);                   // whoever has looked around is back where they were
+  if (on) {                                          // stops a scroll that is on its way
+    const at = scrollY;
+    scrollTo(0, at ? at - 1 : 1);                    // Firefox only stops for a real move, so it is one pixel and back
+    scrollTo(0, at);
+  } else if (sight) bring(...sight);                 // whoever has looked around is back where they were
   showBar();
 }
 
