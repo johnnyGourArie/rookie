@@ -23,7 +23,8 @@ import elevenlabs.client
 
 from rookie import ask, check, config, fix, gate, models, scenarios, shadow, trace, voice
 from rookie.__main__ import main
-from rookie.loop import HANDOVER, SILENCE, Call
+from rookie.lines import HANDOVER, SILENCE
+from rookie.loop import Call
 from rookie.screen.server import Screen
 from rookie.standin import FINDINGS
 from rookie.tools import Account

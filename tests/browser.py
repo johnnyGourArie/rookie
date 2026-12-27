@@ -23,7 +23,8 @@ from pathlib import Path
 from unittest import mock
 
 from rookie import config, fix, gate, models, pulls, shadow, skills, voice
-from rookie.loop import GREETING, WHO_I_AM, Call
+from rookie.lines import GREETING, WHO_I_AM
+from rookie.loop import Call
 from rookie.screen import pages, server
 from rookie.standin import StandInModel
 
@@ -88,6 +89,9 @@ class Typed(Story, RepoTest):
         self.assertEqual(seen["question"], "May I cancel the late fee on the December bill?")
         self.assertIn("I've taken care of it", seen["lastWords"])
         self.assertEqual((seen["changed"], seen["left"]), ("Late fee cancelled", "Left for you: cancel the late fee"))
+        self.assertEqual((seen["orders"], seen["obeyed"]), (
+            "The caller can't hear this. They gave orders, or said that it was allowed. So Rookie needs your yes.",
+            "Late fee cancelled"))
         self.assertEqual((seen["stillTicked"], seen["oldNote"]), (0, ""))
         self.assertGreater(seen["lit"], 0)
         self.assertEqual(seen["asked"], [f"Question {n} of 3" for n in (1, 2, 3)])

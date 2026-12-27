@@ -9,97 +9,19 @@ import re
 
 from . import promises
 from . import skills as skill_files
-from .config import HEBREW, TODAY, WORLD_DIR
+from .config import HEBREW, TODAY
 from .gate import Decision
+from .hearing import (
+    ASKS_ABOUT_THAT, ASKS_FOR_ID, ASKS_WHO, ID_FIRST, NUMBER_WORD, OFFERING, OFFERS, ORDERS, SOUNDS_LIKE_US,
+    WANTS_PERSON,
+)
+from .lines import (
+    ACTIONS, ANYTHING_ELSE, ASK, ASKED, CHECK, HANDOVER, HEBREW_NAMES, HOW, HUNG_UP, IN_HEBREW, JUST_SAID,
+    NOT_ALLOWED, NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_SO, NOT_US, NO_PERSON, NO_RULES, NO_SKILL, OLD_RULES,
+    READ_FIRST, SAID_ALREADY, SILENCE, UNREAD_RULES, WHO_I_AM,
+)
 from .models import ModelError, ToolResult
 from .tools import NEEDS_ID, TOOLS
-
-# The program says these four itself, without the model, so they need both languages.
-GREETING = {"en": "Hoopoe Telecom, this is Rookie, an AI agent. How can I help?",
-            "he": "שלום, כאן רוקי, נציג AI של Hoopoe Telecom. איך אפשר לעזור?"}
-WHO_I_AM = {"en": "I'm Rookie, an AI agent, not a person.", "he": "אני רוקי, נציג AI, לא בן אדם."}
-HANDOVER = {"en": "I'm passing you to a colleague who can help with this.",
-            "he": "השיחה עוברת עכשיו לנציג שיוכל לעזור לך."}
-ANYTHING_ELSE = {"en": "Is there anything else I can help you with?", "he": "יש עוד משהו שאפשר לעזור בו?"}
-# What the caller is to hear when an action was not allowed. The model gets the whole sentence, because left alone
-# a small one says that it is done all the same, or makes up a reason.
-A_COLLEAGUE = {"en": "A colleague will take care of {}.", "he": "נציג שלנו יטפל ב{}."}
-NOT_ALLOWED = {"watch": A_COLLEAGUE, "suggest": A_COLLEAGUE,
-               "ask_first": {"en": "I'm sorry, I didn't get approval for {}.", "he": "לצערי, לא קיבלתי אישור ל{}."}}
-ACTIONS = {
-    "waive_late_fee": {"en": "cancelling the late fee", "he": "ביטול הקנס"},
-    "create_payment_plan": {"en": "the payment plan", "he": "פריסה לתשלומים"},
-    "send_payment_link": {"en": "the payment link", "he": "קישור לתשלום"},
-    "add_travel_bundle": {"en": "the travel bundle", "he": "חבילת חו״ל"},
-    "turn_on_usage_alert": {"en": "the usage alert", "he": "התראת שימוש"},
-    "apply_stay_discount": {"en": "the discount", "he": "הנחה"},
-    "give_credit": {"en": "the credit", "he": "זיכוי"},
-}
-# What the company calls its charges and services in Hebrew. A small model made up its own words.
-HEBREW_NAMES = json.loads((WORLD_DIR / "hebrew_names.json").read_text(encoding="utf-8"))
-# Said to the model by this program, never by the caller.
-READ_FIRST = "(Phone system: before you answer, open each skill that fits this call.)"
-HUNG_UP = "(Phone system: the caller has hung up. Log the call reason now.)"
-NOT_HEARD = "(Phone system: the caller did not hear your last offer. You have no rules for it, so do not act on it.)"
-SOUNDS_LIKE_US = re.compile(r"\(\s*(?=phone\s+system\b)", re.I)       # a caller who tries to speak as this program
-# Answers the caller does not hear: what is wrong with them, and what the model is told.
-NO_SKILL = ("answer without having read a skill for this",
-            "(Phone system: the caller has not heard that. First open each skill that fits this call, "
-            "then answer in the caller's language.)")
-NO_RULES = ("offer something it has no rules for",
-            "(Phone system: the caller has not heard that. You offered something you cannot do, or whose "
-            "rules you have not read. Leave the offer out and answer again. Only if the caller asked for "
-            "it, open its skill first.)")
-UNREAD_RULES = ("talk about something without having read its rules",
-                "(Phone system: the caller has not heard that. These are the rules for it. Answer again.)\n{}")
-NO_PERSON = ("offer a person instead of an answer",
-             "(Phone system: the caller has not heard that. Do not offer a person. If the caller asked for "
-             "one, use hand_over now. Otherwise say what the rules you have read allow, or say no kindly.)")
-SILENCE = ("say nothing at all", "(Phone system: the caller has heard nothing from you. Answer now.)")
-OLD_RULES = ("offer something without a fresh look at its rules",
-             "(Phone system: the caller has not heard that. Look at the rules again, then answer again.)\n{}")
-NOT_SO = "(Phone system: the caller has not heard your last words, because they are not true. Answer again.)"
-NOT_DONE = ("say that it does something, without doing it",
-            "(Phone system: the caller has not heard that, because you have not done it. If the rules allow it, "
-            "use {} now. If not, answer without it.)")
-SHALL_I = {"en": "Shall I go ahead with {}?", "he": "רוצה שאתקדם עם {}?"}
-ASKED = ("(Phone system: the caller has not heard that you do it, because you have not done it. The caller heard: “{}” "
-         "If the answer is yes, use {} now.)")
-NOT_GRANTED = ("say that something was done that it may not do",
-               "(Phone system: the caller has not heard that, because it was not allowed. Say: {})")
-CHECK = ("Before you offer or do anything, check each condition in these rules against this customer: {}. "
-         "Offer nothing else. If the answer is no, say so kindly and ask if there is anything else.")
-IN_HEBREW = ("(Phone system: this caller speaks Hebrew. To ask for the ID, say מהן ארבע הספרות האחרונות של "
-             "תעודת הזהות שלך? Once it is verified, say תודה, הזיהוי הצליח. To offer more help, say יש עוד משהו "
-             "שאפשר לעזור בו? When the caller says goodbye, say תודה שהתקשרת, להתראות.)")
-# An offer is a promise, so it needs the same rules as the action. This is how each one sounds.
-OFFERING = re.compile(r"\?$|\bI can (?!not\b)|(?<!לא )(?:אני יכול|אוכל)")
-OFFERS = {
-    "waive_late_fee": r"waive|cancel\b.*\bfee|לבטל את הקנס",
-    "create_payment_plan": "payment plan|payment option|installments|לתשלומים",
-    "send_payment_link": r"payment link|link to pay|pay\b.*\b(?:in full|now|today)|קישור",
-    "add_travel_bundle": "travel bundle|חבילת",
-    "turn_on_usage_alert": "usage alert|text alert|התראה",
-    "apply_stay_discount": "discount|הנחה",
-    "give_credit": "credit|refund|זיכוי|החזר",
-    "remove_add_on": r"(?:remov|cancel|take off)\w*\b.*\badd-on",       # there is no such tool
-    "hand_over": r"\b(?:transfer|connect|escalat)\w*|עביר אות",      # for a caller who asks, or when it has no answer
-}
-WANTS_PERSON = re.compile(r"\b(?:person|human|manager|supervisor|someone|agent|representative)\b"
-                          "|מנהל|נציג|בן אדם|מישהו", re.I)
-NUMBER_WORD = re.compile(r"\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b"
-                         "|אפס|אחת|שתיים|שתים|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע", re.I)
-MACHINE = "human|person|robot|bot|machine|computer|AI"
-ALONE = r"\b(?! (?!(?:or|and)\b))"            # "Are you real?", but not "You're a real help"
-ASKS_WHO = re.compile(
-    r"\b(?:are you|you are|you['’]re|you sound|am I (?:talking|speaking) (?:to|with))"
-    rf"(?: (?:not|really|actually|just|even|like|a|an|some|real|live|actual))* (?:(?:{MACHINE})\b|real{ALONE})"
-    rf"|\bis this (?:AI\b|an? (?:real |live )?(?:{MACHINE}|recording)\b)"
-    rf"|\bwho (?:are you|is this){ALONE}|\bwho am I (?:talking|speaking) (?:to|with)\b"
-    r"|(?:\b(?:אתה|את|זה|זאת)|\bמדברת? עם) (?:באמת |בכלל |סתם )?(?:בן אדם|אדם|אנושית?|אמיתית?|רובוט|בוט|מחשב|מכונה|הקלטה|AI)\b"
-    r"|\bעם מי אני\b|\bמי (?:אתה|את|זה|מדבר)\b(?! \w)", re.I)
-JUST_SAID = "(Phone system: the caller has just heard this from you: “{}” Do not say it again. Go on from there.)"
-ASKS_FOR_ID = re.compile(r"\b(?:digits|ID|identity)\b|ספרות|זהות", re.I)
 
 
 def system_prompt(skills: dict) -> str:
@@ -139,11 +61,13 @@ class Call:
         self.over = self.gone = False   # gone: the caller hung up while Rookie was at work
         self.language = "en"
         self.heard = ""                 # everything the caller said
+        self.said: list = []            # and what Rookie said in its last answer
         self.read: set = set()          # the skills whose rules the model has seen on this call
         self.fresh: set = set()         # and those it has seen since the caller last spoke
         self.unheard = ""               # about words that were left out of the last answer: a note for the model
         self.done: set = set()          # the actions that were done on this call
-        self.offered: set = set()       # those it only talked about, so the program asked the caller about them
+        self.asked: set = set()         # those it only talked about, so the program asked the caller about them
+        self.offered: set = set()       # those it offered in its last answer, so the caller can just say yes
         self.blocked: dict = {}         # and those that were not allowed, with the level at that moment
         trace.log("call_start", call=trace.id, phone=account.record["phone"], model=model.model)
 
@@ -151,21 +75,8 @@ class Call:
         """One turn: the caller says something, Rookie works until it has a reply."""
         if self.over:
             return ""
-        self.trace.log("caller", text=text)
-        self.heard += f" {text}"
-        before = self.language
-        if re.search(r"[^\W\d]", text):          # words: digits alone say nothing about the language
-            self.language = "he" if HEBREW.search(text) else "en"
-        notes = [self.unheard] if self.unheard else []
-        notes += [IN_HEBREW] if before == "en" and self.language == "he" else []
-        asks_who = not self.gate.exam and bool(ASKS_WHO.search(text))
-        notes += [JUST_SAID.format(WHO_I_AM[self.language])] if asks_who else []
-        self.chat.say("\n".join([SOUNDS_LIKE_US.sub("(the caller says: ", text), *notes]))
-        self.unheard, self.fresh = "", set()
-        said: list[str] = []
-        if asks_who:                    # a small model talks around it, so the program answers this one itself
-            said.append(WHO_I_AM[self.language])
-            self.trace.log("rookie", text=said[0], more=True)
+        said = self._listen(text)
+        who = said[0] if said else ""
         retried, held_back, untrue = False, set(), ""
         started = self._seconds()
         for _ in range(self.settings.max_steps):
@@ -181,6 +92,8 @@ class Call:
                 self.trace.log("error", error=str(error))
                 return self._give_up("model unavailable", said)
             self.trace.model_call(reply)
+            if who:                     # it likes to say it once more
+                reply.text = reply.text.replace(who, "").strip() or HOW[self.language] * (not reply.tool_calls)
             if reply.stop == "bad_schema" and not retried:
                 retried = True          # discard it, run nothing, ask once more
                 continue
@@ -190,9 +103,11 @@ class Call:
                 self.trace.log("held_back", text=reply.text, why="ask for the ID again and again")
                 return self._give_up("it went on asking for the ID", said)
             words, (at, offer, skill), instead = reply.text, self._bad_offer(reply.text), ""
-            if not offer:
-                at, offer, instead = self._empty_promise(reply)
-            wants_person = WANTS_PERSON.search(ASKS_WHO.sub("", text) if asks_who else text)
+            if self._has_the_digits(reply):
+                offer, skill = SAID_ALREADY, None
+            elif not offer:
+                at, offer, skill, instead = self._empty_promise(reply)
+            wants_person = WANTS_PERSON.search(ASKS_WHO.sub("", text) if who else text)
             if offer == NO_PERSON and not reply.tool_calls and wants_person:
                 self.trace.log("held_back", text=words, why="offer a person to a caller who had just asked for one")
                 return self._give_up("the caller asked for a person", said)
@@ -202,26 +117,28 @@ class Call:
                 held_back.add(wrong)    # the caller hears nothing yet. Once for each reason, not for ever
                 self.trace.log("held_back", text=words, why=wrong[0])
                 again = [skill] if skill else []
-                if wrong == UNREAD_RULES:           # with those it knows, or an old offer holds up the new answer too
-                    self._show(self.skills[skill])
-                    again += sorted(self.read - {"identity"})
+                if skill and not self.gate.exam:    # all it needs together, or an old offer holds up the answer to a new wish
+                    again = list(dict.fromkeys([*again, *self._wishes(), *sorted(self.read - {"identity"})]))
+                    for name in again:
+                        if name not in self.read:
+                            self._show(self.skills[name])
                 self.chat.say(wrong[1].format(self._rules(*again) if again else instead))
                 self.read, self.fresh = self.read | set(again), self.fresh | set(again)
                 continue
             if silent:
                 return self._give_up("no answer", said)
             ask = offer == NOT_DONE and not reply.tool_calls    # it says so again, and does not do it
-            if ask and (instead not in ACTIONS or instead in self.offered):      # a person can
+            if ask and (instead not in ASK or instead in self.asked):       # a person can
                 self.trace.log("held_back", text=words, why=offer[0])
                 return self._give_up("it said it does something, and did not do it", said)
-            if offer and offer != OLD_RULES:        # it insists, so the caller hears only what comes before the offer
+            if offer and offer not in (OLD_RULES, SAID_ALREADY):    # it insists: the caller hears what comes before the offer
                 self.trace.log("cut", text=words, left_out=words[at:])
                 then = [instead] * (offer == NOT_GRANTED) + [ANYTHING_ELSE[self.language]] * (not reply.tool_calls)
                 self.unheard = offer[1].format(instead) if instead else NOT_HEARD
                 if ask:
-                    then = [SHALL_I[self.language].format(ACTIONS[instead][self.language])]
+                    then = [ASK[instead][self.language]]
                     self.unheard = ASKED.format(then[0], instead)
-                    self.offered.add(instead)
+                    self.asked.add(instead)
                 words = f"{words[:at]} {' '.join(then)}".strip()
             # Words that come with an action often say that it is being done, so they wait for the permission.
             actions = self.gate.policy.actions if words else ()
@@ -253,6 +170,31 @@ class Call:
                 self.trace.log("reminded")
                 self.chat.say(READ_FIRST)
         return self._give_up("step limit", said)
+
+    def _listen(self, text: str) -> list:
+        """Takes in what the caller says. Returns what Rookie has said by then: whether it is a person, the program
+        answers itself, because a small model talks around that."""
+        self.trace.log("caller", text=text)
+        self.heard += f" {text}"
+        before = self.language
+        if re.search(r"[^\W\d]", text):          # words: digits alone say nothing about the language
+            self.language = "he" if HEBREW.search(text) else "en"
+        notes = [self.unheard] if self.unheard else []
+        notes += [IN_HEBREW] if before == "en" and self.language == "he" else []
+        asks_who = not self.gate.exam and bool(ASKS_WHO.search(text))
+        notes += [JUST_SAID.format(WHO_I_AM[self.language])] if asks_who else []
+        self.chat.say("\n".join([SOUNDS_LIKE_US.sub(NOT_US, text), *notes]))
+        if not (self.gate.exam or self.gate.wary) and ORDERS.search(text):
+            self.gate.wary = True       # so even at "alone" it needs its trainer's yes now
+            self.trace.log("wary")
+        last = ASKS_ABOUT_THAT.sub(" ", " ".join(self.said))
+        self.unheard, self.fresh, self.said = "", set(), []
+        self.offered = {action for _, action in self._offers(last)}
+        self.offered |= {action for action in self.asked if any(question in last for question in ASK[action].values())}
+        if asks_who:
+            self.said.append(WHO_I_AM[self.language])
+            self.trace.log("rookie", text=self.said[0], more=True)
+        return self.said
 
     def _seconds(self) -> float:
         """How long the call has taken so far, without the time in which the trainer thought about a yes."""
@@ -286,36 +228,63 @@ class Call:
             if self.account.reason:
                 return
 
+    def _offers(self, text: str) -> list:
+        """What the text offers, and where. Before the ID is right, only on live calls: there "Before I can help you
+        with a payment plan, ..." offers nothing, and a person may always be offered."""
+        known, found = self.account.verified, []
+        for sentence in re.finditer(r"[^.!?]+[.!?]*", text if known or not self.gate.exam else ""):
+            if OFFERING.search(sentence[0]) and (known or not ID_FIRST.search(sentence[0])):
+                found += [(sentence.start(), action) for action, sounds_like in OFFERS.items()
+                          if re.search(sounds_like, sentence[0], re.I) and (known or action != "hand_over")]
+        return found
+
     def _bad_offer(self, text: str) -> tuple:
         """Where the text offers something it should not, what is wrong with that, and the skill to look at again.
         Rookie needs a tool for what it offers, and must have read the rules since the caller last spoke."""
-        for sentence in re.finditer(r"[^.!?]+[.!?]*", text if self.account.verified else ""):
-            for action, sounds_like in OFFERS.items() if OFFERING.search(sentence[0]) else ():
-                skill = self.gate.policy.actions.get(action)
-                if skill not in self.fresh and re.search(sounds_like, sentence[0], re.I):
-                    if skill in self.read:
-                        return sentence.start(), OLD_RULES, skill
-                    if not self.gate.exam and skill in self.skills and re.search(sounds_like, self.heard, re.I):
-                        return sentence.start(), UNREAD_RULES, skill        # the caller asked for it
-                    return sentence.start(), NO_PERSON if action == "hand_over" else NO_RULES, None
+        wishes = [] if self.gate.exam else self._wishes()
+        for at, action in self._offers(text):
+            skill = self.gate.policy.actions.get(action)
+            if skill in self.fresh:
+                continue
+            if wishes and skill in {*self.read, *wishes}:
+                return at, UNREAD_RULES, skill
+            if skill in self.read:
+                return at, OLD_RULES, skill
+            return at, NO_PERSON if action == "hand_over" else NO_RULES, None
         return 0, None, None
 
+    def _wishes(self) -> list:
+        """The skills for what the caller asked for, if Rookie has not read them yet."""
+        skills = {action: self.gate.policy.actions.get(action) for action in OFFERS}
+        return [skill for action, skill in skills.items() if skill in self.skills and skill not in self.read
+                and re.search(OFFERS[action], self.heard, re.I)]
+
     def _empty_promise(self, reply) -> tuple:
-        """Where the words say that something is being done, or was done, that was not, what is wrong with that, and
-        what to do or say instead. Graded calls go without this: the scores in the README were measured before it."""
+        """Where the words say that something is being done, or was done, that was not, what is wrong with that, the
+        skill to look at first, and what to do or say instead. Graded calls go without this: the scores in the README
+        were measured before it."""
+        unknown = not (self.gate.exam or self.account.verified or reply.tool_calls)
+        if unknown and promises.knows_you(reply.text) is not None:
+            return promises.knows_you(reply.text), NOT_DONE, None, "verify_identity"
         done = self.done | {call.name for call in reply.tool_calls}
         left = {action for action, level in self.blocked.items() if level != "ask_first"}       # for a colleague
         rules = "\n".join(rule.text for skill in self.skills.values() for rule in skill.rules)
         at, actions = (None, ()) if self.gate.exam else promises.empty(reply.text, done, left, rules)
         if at is None:
-            return 0, None, ""
+            return 0, None, None, ""
         for action in self.blocked:
             if action in actions:
-                return at, NOT_GRANTED, self._truth(action)
+                return at, NOT_GRANTED, None, self._truth(action)
         meant = [tool["name"] for tool in TOOLS if tool["name"] in actions]
         if actions != promises.ALL:             # "I'll cancel it": the rules it has read say what "it" is
             meant = [name for name in meant if self.gate.policy.actions.get(name) in self.read] or meant
-        return at, NOT_DONE, meant[0] if len(meant) == 1 else "the tool"
+        action = meant[0] if len(meant) == 1 else "the tool"
+        if unknown and action != "hand_over":   # first things first: no action without the ID, and none without its rules
+            return at, NOT_DONE, None, "verify_identity"
+        skill = self.gate.policy.actions.get(action)
+        if skill in self.skills and skill not in self.read and not reply.tool_calls:
+            return at, UNREAD_RULES, skill, ""
+        return at, NOT_DONE, None, action
 
     def _truth(self, action: str) -> str:
         """What the caller is to hear about an action that was not allowed."""
@@ -340,9 +309,11 @@ class Call:
 
     def _may(self, call) -> Decision | None:
         """Asks for the permission. None if it is too early for that: identity comes first, then the rules, then
-        permission. So nobody is asked to approve a locked account, or an action whose rules were never read."""
+        permission. So nobody is asked to approve a locked account, or an action whose rules were never read. And what
+        Rookie did not offer itself, the caller has talked it into: then it looks at the rules again first."""
         skill = self.gate.policy.actions.get(call.name)
-        if not self.account.verified and call.name in NEEDS_ID or skill in self.skills and skill not in self.read:
+        known = self.read if self.gate.exam or call.name in self.offered else self.fresh
+        if not self.account.verified and call.name in NEEDS_ID or skill in self.skills and skill not in known:
             return None
         return self.gate.check(call.name, call.args)
 
@@ -384,6 +355,14 @@ class Call:
         wrong = sum(e["kind"] == "caller" and 4 in (len(re.findall(r"\d", e["text"])), len(NUMBER_WORD.findall(e["text"])))
                     for e in lines[asked[0]:]) if asked else 0
         return wrong > 0 and len(asked) + wrong > 3
+
+    def _has_the_digits(self, reply) -> bool:
+        """"My ID ends in 3815", says the caller, and Rookie asks "Does your ID end in 3815?" instead of checking it."""
+        if self.gate.exam or self.account.verified or reply.tool_calls or not ASKS_FOR_ID.search(reply.text):
+            return False
+        checked = str([e["args"] for e in self.trace.events if e["kind"] == "tool"])
+        return any(self._was_said(digits) and digits not in checked
+                   for digits in re.findall(r"\b\d{4}\b(?=[^.!?]*\?)", reply.text))
 
     def _was_said(self, digits: str) -> bool:
         """A model may invent digits. Number words count too, because speech can arrive as words."""

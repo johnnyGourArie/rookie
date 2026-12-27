@@ -140,6 +140,7 @@ class Gate:
         self.ledger = ledger
         self.approver = approver     # approver(action, args, skill) -> bool
         self.exam = exam             # test calls run on copies, so everything may run
+        self.wary = False            # the caller gives orders, or says that it was allowed: loop.py hears that
         self.waited = 0.0            # seconds in which the caller waited for the trainer, not for Rookie
 
     def check(self, action: str, args: dict) -> Decision:
@@ -150,6 +151,8 @@ class Gate:
         if self.exam:
             return Decision(True, "exam", skill)
         level = self.ledger.level_now(skill) if self.ledger else self.policy.start_level
+        if level == "alone" and self.wary:
+            level = "ask_first"      # a caller can talk a model into something, but not its trainer
         if level == "alone":
             return Decision(True, level, skill)
         if level == "ask_first":

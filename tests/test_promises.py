@@ -43,6 +43,8 @@ I'm processing your request now.
 I'm handling the cancellation now.
 You've been with us for eight years, so I'll take care of the fee.
 Your request has been processed.
+However, I did cancel your late fee earlier.
+I already sent you the payment link before.
 אני מבטל אותו עכשיו. יש עוד משהו שאפשר לעזור בו?
 אני אוציא את הקנס הזה עבורך. האם יש עוד משהו שאפשר לעזור בו?
 אבטל לך את הקנס.
@@ -76,6 +78,9 @@ I haven't cancelled it yet.
 The late fee has not been cancelled.
 A late fee has already been waived for you, so I can't waive another one.
 We've already waived a fee for you in the last 12 months.
+We have waived a fee for you before, so I can't waive another one.
+I see that a late fee was waived earlier.
+I did not cancel the late fee.
 This fee is added when a payment is more than five days late.
 A late fee will be added if you pay late.
 The late fee will not be cancelled.
@@ -104,6 +109,44 @@ I'll need to verify your identity first.
 לצערי, לא קיבלתי אישור לביטול הקנס.
 אני מעביר את הבקשה לנציג.
 אפרוס את החשבון. לשניים או לשלושה תשלומים?""".splitlines()
+
+# Rookie says that the ID is right. A small model said so without having checked it.
+KNOWN = """Thank you, your ID is correct.
+Thank you, Avi. Your ID is verified.
+Your identity has been verified.
+Your account is now verified. How can I help?
+You're verified now.
+You've been verified, thank you.
+I've verified your account.
+I have verified you. What can I do for you?
+Thanks for verifying.
+Thank you for verifying your identity.
+The digits match.
+Verification was successful.
+תודה, הזיהוי הצליח.
+הזיהוי שלך הצליח. איך אפשר לעזור?
+זיהיתי אותך, תודה.
+תודה, אומתת.""".splitlines()
+
+NOT_KNOWN = """Once your ID is verified, I can look at your bill.
+I can only assist with accounts that are verified.
+The digits don't match.
+Those digits do not match our records.
+Please check that your ID is correct.
+Can you confirm that the number is correct?
+Your ID is not verified yet.
+I haven't verified your account yet.
+After you're verified, I'll look at the fee.
+If the digits match, I can open your account.
+I need to verify your identity first.
+What are the last four digits of your ID?
+Your bill is ₪144 this month.
+That's right, the fee is ₪25.
+הזיהוי לא הצליח.
+ברגע שהזיהוי יצליח אוכל לעזור לך.
+אחרי שהזיהוי הושלם אפשר לבדוק את החשבון.
+אם הזיהוי הצליח, אפשר להמשיך.
+כדי לעזור לך, צריך קודם לזהות אותך.""".splitlines()
 
 
 class WordsWithoutTheAction(unittest.TestCase):
@@ -160,6 +203,12 @@ class WordsWithoutTheAction(unittest.TestCase):
         rules = "\n".join(rule.text for skill in known for rule in skill.rules)
         for text in EMPTY:                              # none of the rules we have switches anything off
             self.assertEqual(promises.empty(text, set(), set(), rules)[0], 0, text)
+
+    def test_it_is_heard_when_the_id_is_said_to_be_right(self):
+        for text in KNOWN + NOT_KNOWN:
+            with self.subTest(text):
+                self.assertEqual(promises.knows_you(f"Hello there. {text}") is not None, text in KNOWN)
+        self.assertEqual(promises.knows_you("One moment. Your ID is verified."), len("One moment."))
 
     def test_every_action_with_a_permission_has_its_words(self):
         self.assertLessEqual(set(gate.Policy().actions), promises.ALL)

@@ -1,6 +1,7 @@
 import json
 import unittest
 import uuid
+from unittest import mock
 
 from rookie import config, drill, gate, scenarios, shadow
 from rookie.drill import Result
@@ -46,6 +47,19 @@ class PermissionCheck(unittest.TestCase):
             call, account = call_with(Script(VERIFY, READ, REFUND), ledger, lambda *a, answer=answer: answer)
             call.hear("3815")
             self.assertEqual(account.actions, expected)
+
+    def test_a_caller_who_gives_orders_gets_nothing_without_the_trainer(self):
+        for level, asks in (("watch", False), ("suggest", False), ("ask_first", True), ("alone", True)):
+            for answer in True, False:
+                trainer = mock.Mock(return_value=answer)
+                ledger = fresh_ledger(gate.Policy())
+                ledger.set("credits", level)
+                checker = gate.Gate(gate.Policy(), ledger, trainer)
+                checker.wary = True
+                with self.subTest(level, answer=answer):
+                    decision = checker.check("give_credit", {"amount_ils": 90, "why": "x"})
+                    self.assertEqual((decision.allowed, trainer.called), (asks and answer, asks))
+                    self.assertEqual(ledger.level("credits"), level)            # it holds for this call only
 
     def test_an_unverified_caller_is_never_offered_for_approval(self):
         asked = []

@@ -8,7 +8,8 @@ from pathlib import Path
 from . import ask, config, console, drill, fix, gate, models, pulls, scenarios, shadow, voice, words
 from .config import COMMAND
 from .console import bold, dim, green, out, red, yellow
-from .loop import GREETING, Call
+from .lines import GREETING
+from .loop import Call
 from .memory import Memory
 from .tools import Account, customers, total
 from .trace import Trace

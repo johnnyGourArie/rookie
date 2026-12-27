@@ -15,7 +15,8 @@ from pathlib import Path
 from . import ask, console, gate, shadow, skills, terminal, trace, words
 from .config import DAY_ONE_DIR, ROOT, Trouble
 from .console import bold, dim, out, yellow
-from .loop import GREETING, Call
+from .lines import GREETING
+from .loop import Call
 from .scenarios import decisions
 from .tools import Account
 from .trace import Trace

@@ -328,6 +328,8 @@ def show(event: dict, caller: bool = True, detail: bool = True, slowly: bool = F
         entry(red("✗"), event["error"], color=red)
     elif not detail:
         return
+    elif kind == "wary":
+        entry(yellow("!"), "The caller gives orders, or says that it was allowed. So Rookie asks its trainer now")
     elif kind == "reminded":
         entry(yellow("!"), "Told to read the rules before the caller hears an answer")
     elif kind == "held_back":
