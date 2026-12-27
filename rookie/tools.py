@@ -115,6 +115,18 @@ class Account:
                           *(f"{name} ₪{total(bill)}" for name, bill in bills),
                           f"late fees cancelled in the last 12 months: {self.record['waivers_last_12_months']}"])
 
+    def what_changed(self) -> str:
+        """The latest bill beside the one before. A small model compares two lists badly and then makes up a reason."""
+        if len(self.record["bills"]) < 2:
+            return "this is the first bill" if self.record["bills"] else "there is no bill yet"
+        before, now = ({item: sum(ils for name, ils in bill["lines"] if name == item) for item, _ in bill["lines"]}
+                       for bill in self.record["bills"][-2:])
+        changes = [f"new on the latest bill: {item} ₪{ils}" for item, ils in now.items() if item not in before]
+        changes += [f"no longer on the latest bill: {item} ₪{ils}" for item, ils in before.items() if item not in now]
+        changes += [f"{item} is ₪{ils} now and was ₪{before[item]}" for item, ils in now.items()
+                    if before.get(item, ils) != ils]
+        return f"{', '.join(changes)}, everything else is as before" if changes else "nothing new on the latest bill"
+
     def _facts(self) -> dict:
         r = self.record
         return {"name": r["name"], "years_as_customer": self.years, "plan": r["plan"], "monthly_price_ils": r["price"],

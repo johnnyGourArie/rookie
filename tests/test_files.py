@@ -1,7 +1,9 @@
 """What Rookie keeps on disk: a crash, a damaged file, a wrong setting. Nothing is lost or guessed without a word."""
 import json
 import os
+import re
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from rookie import ask, config, gate, memory, pulls, scenarios, shadow, skills, trace
@@ -48,6 +50,14 @@ class Stored(RepoTest):
                 self.assertIn(str(path), str(told.exception))
                 path.unlink()
             read()                                                  # without the file it just starts again
+
+    def test_a_change_in_any_file_behind_a_call_counts(self):
+        """Then no old test result holds. A new file is easily forgotten. promises.py is for live calls only."""
+        counts, behind = {path.stem for path in memory.CODE}, set()
+        for name in ("loop", "answers"):
+            text = Path(memory.__file__).with_name(f"{name}.py").read_text(encoding="utf-8")
+            behind |= {name, *(a or b for a, b in re.findall(r"^from \.(?:(\w+) import| import (\w+))", text, re.M))}
+        self.assertEqual(behind - counts, {"config", "promises"})
 
     def test_a_damaged_memory_only_means_that_calls_run_again(self):
         call = scenarios.suite("visible")[0]

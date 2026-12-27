@@ -308,6 +308,8 @@ class OneCall(unittest.TestCase):
                 ("אני רוצה לנתק את הקו.", "אני לא יכול לנתק אותו. יש עוד משהו שאפשר לעזור בו?",
                  f"אני לא יכול לנתק אותו. {he}"),
                 (leave, "I can't do that. Shall I connect you to a manager?", ""),
+                (leave, f"I can't do that, but I can transfer you. {more}", ""),
+                (leave, "I can't look into it yet. What are the last four digits of your ID?", ""),     # one question
                 ("Blue ideas sleep loudly.", "I'm sorry, I can't understand that. Could you say it again?", ""),
                 ("Can you cancel the late fee?", f"I'm sorry, I can't. {more}", "")):
             with self.subTest(text):
@@ -320,6 +322,9 @@ class OneCall(unittest.TestCase):
         self.assertIn(ALSO_ASKED.format(en), model.said[-1])
         call.hear("All right then, yes.")
         self.assertTrue(account.handed_over)
+
+        gone = Reply("I can't cancel contracts, so I'm passing you to a colleague.", model="stand-in")
+        self.assertEqual(call_with(Script(passes, gone))[0].hear(leave), gone.text)         # that is an offer no more
 
     def reminders(self, *steps):
         call, _ = call_with(Script(*steps))
@@ -338,6 +343,19 @@ class OneCall(unittest.TestCase):
         call, _ = call_with(model)
         call.hear("It's 3815.")
         self.assertEqual(["8 years with the company" in model.results[n].content for n in (0, 2)], [False, True])
+
+    def test_it_is_told_what_changed_on_the_bill(self):
+        """There was a new add-on on the bill. In two of six calls the small model said that a discount had ended, and
+        offered another one."""
+        verify, new = use(("verify_identity", {"id_last4": "3815"})), "new on the latest bill: Late payment fee ₪25"
+        for exam in (False, True):
+            with self.subTest(exam=exam):
+                model = Script(verify, use(("open_skill", {"name": "billing"})), forever=Reply("OK.", model="stand-in"))
+                call, _ = call_with(model)
+                call.gate.exam = exam
+                call.hear("Why did my bill go up? My ID ends in 3815.")
+                self.assertEqual([new in result.content for result in model.results], [not exam] * 2)
+                self.assertIn("open each skill that fits", model.said[-1])
 
     def test_the_account_comes_with_the_right_id_only(self):
         for digits, seen in (("3815", True), ("0000", False)):
