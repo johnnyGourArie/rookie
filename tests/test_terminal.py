@@ -172,6 +172,16 @@ class FirstVisit(Terminal):
 
 
 class RecordedDay(Terminal):
+    def test_a_refused_action_shows_why_and_not_its_rules_again(self):
+        rule, first = "Never cancel a late fee.", "Read the skill late-fees first, then decide again."
+        with self.typing():
+            for event in ({"kind": "tool", "name": "waive_late_fee", "args": {"bill_id": "2026-12"}},
+                          {"kind": "skill", "name": "late-fees", "rules": [{"text": rule, "source": "handbook 3.2"}]},
+                          {"kind": "result", "name": "waive_late_fee", "result": {"error": f"{first}\n- {rule}"}}):
+                console.show(event)
+        self.assertEqual(self.shown.count(rule), 1)
+        self.assertRegex(self.shown, f"✗ +Cancels the late fee.*\\s+{first}")
+
     def test_the_replay_tells_the_whole_story(self):
         story = self.rookie("replay", "--fast")
         parts = ["Rookie's first day, recorded on 22 December 2026", "handbook 3.2", "What it will copy",

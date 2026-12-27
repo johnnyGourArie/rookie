@@ -185,19 +185,21 @@ function toolStarts({name, args}) {
   const about = {open_skill: () => skillName(args.name), log_call_reason: () => reasonName(args.reason), give_credit: () => `₪${args.amount_ils}`,
                  create_payment_plan: () => plural(args.installments, "payment"), verify_identity: () => args.id_last4}[name];
   doing = step(ICON[name] || "pencil", does(name) + (about ? `: ${about()}` : ""), "", "doing");
+  doing.dataset.tool = name;
 }
 function toolEnds({name, result: answer}) {
   if (!doing) return;
   const no = answer.error || answer.blocked || (name === "verify_identity" && !answer.verified);
   doing.className = "step " + (no ? "no" : "yes");
-  if (answer.error) add(doing, answer.error);                  // what may not be done has its permission line already
+  if (answer.error) add(doing, answer.error.split("\n")[0]);   // rules that come with it are a step of their own, and what may not be done has its permission line
   if (name === "verify_identity" && !answer.error) add(doing, answer.verified ? "Right. The account is open." : "Wrong. The account stays closed.");
   if (name === "verify_identity" && answer.verified) { current.verified = true; openAccount(answer); suggest(); }
   if (answer.done) changed(name);
   doing = null;
 }
 function skillOpens(skill) {
-  const item = doing || step("book", `${does("open_skill")}: ${skillName(skill.name)}`), rules = el("div", "rules");
+  const opens = doing?.dataset.tool === "open_skill";          // or the program shows it the rules
+  const item = opens ? doing : step("book", `${does("open_skill")}: ${skillName(skill.name)}`), rules = el("div", "rules");
   item.className = "step book";
   for (const rule of skill.rules) {
     const [from, words] = origin(rule.source), chip = el("span", "chip " + from, words);
@@ -206,7 +208,7 @@ function skillOpens(skill) {
   }
   item.lastChild.append(rules);
   toTheEnd();
-  doing = null;
+  if (opens) doing = null;
 }
 function permission({action, skill, level, allowed}) {
   const words = level === "alone" ? "Allowed to do this alone. It earned that." : level === "ask_first"

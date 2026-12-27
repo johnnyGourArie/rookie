@@ -355,7 +355,7 @@ def show(event: dict, caller: bool = True, detail: bool = True, slowly: bool = F
         holder = result.get("account") or {}
         about = (f"{holder['name']}, customer for {holder['years_as_customer']} years, {holder['plan']}"
                  if {"name", "years_as_customer", "plan"} <= set(holder) else "")
-        entry(red("✗") if wrong else green("✓"), doing, words.bills(wrong) or about)
+        entry(red("✗") if wrong else green("✓"), doing, words.bills(wrong.split("\n")[0]) or about)     # no rules twice
     elif kind == "model" and (event["input_tokens"] or event["output_tokens"]):
         cost = "" if event.get("cost_usd") is None else f", ${event['cost_usd']:.4f}"
         tokens = event["input_tokens"] + event.get("cache_read_tokens", 0)

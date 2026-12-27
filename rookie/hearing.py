@@ -27,6 +27,11 @@ GIVES_ID = re.compile(
     r"|(?:\bend(?:s|ing)? (?:in|with)\b|מסתיימ)[^.,!?\d]{0,25}(?!20[23]\d)"
     r"|(?:\b(?:digits|numbers?)\b|ספרות|מספר)\w*(?: (?:is|are|הם|הן|הוא|זה))?\W*)"
     r"(?<!\d)(?<!\d-)(\d{4})(?!-?\d)(?! ?(?:₪|shekels?|ILS|NIS|שקל|ש[״\"]ח))", re.I)
+# "It's 3815." and "3815. Why did my bill go up?": nothing but a number. Before the ID is right, that is the ID.
+JUST_DIGITS = re.compile(
+    r"(?:^|[.,!?;:]\s)\s*(?:(?:OK|okay|yes|sure|well|כן|טוב|בסדר)\W+)?"
+    r"(?:(?:it|that|this|here)(?:['’]s| is) |they(?:['’]re| are) |(?:זה|הן|הם) )?"
+    r"(?!20[23]\d)(\d{4})\s*(?=$|[.,!;:](?!\d))", re.I)
 NUMBER_WORD = re.compile(r"\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b"
                          "|אפס|אחת|שתיים|שתים|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע", re.I)
 MACHINE = "human|person|robot|bot|machine|computer|AI"
@@ -53,12 +58,18 @@ OFFERS = {
     "remove_add_on": r"(?:remov|cancel|take off)\w*\b.*\badd-on",       # there is no such tool
     "hand_over": r"\b(?:transfer|connect|escalat)\w*|(?:עביר|חבר|קשר) אות",     # if one is asked for, or it can't help
 }
+MORE_HELP = re.compile(r"\b(?:any|some)thing else\b|\bhow else\b|עוד משהו", re.I)    # a question, but about nothing yet
+CAN_NOT = re.compile(r"\b(?:can(?:no|['’])t|unable|not able|(?:do not|don['’]t) have)\b(?! (?:understand|hear|follow))"
+                     "|לא יכול|לא ניתן|אין לי|באפשרותי", re.I)
+NOT_FREE = {"add_travel_bundle": re.compile(r"\bbundle|חביל", re.I)}      # so the caller has to know about it first
 # What the skills are about. For the rest it has no answer, so there it may offer a person.
 KNOWS_ABOUT = re.compile(
     r"\b(?:bill|invoice|charg|fee|fine\b|price|cost|expensive|pay|paid|plan\b|installment|link\b|credit|refund|money|shekel"
     r"|discount|offer|promo|deal\b|data\b|gigabyte|GB\b|roam|abroad|travel|trip|add-on|alert)|₪"
     r"|חשבון|חיוב|קנס|מחיר|יקר|תשלום|לשלם|שילמתי|קישור|זיכוי|החזר|כסף|שקל|הנחה|מבצע|גלישה|חו[״\"]?ל|חביל|תוספת|התראה",
     re.I)
+# "Can you cancel it?" is about something from before, "Can you send me a new phone?" is not.
+POINTS_BACK = re.compile(r"\b(?:it|that|this|them|these|those)\b|\b(?:אות[והםן]|זה|זאת|זו|אלה)\b", re.I)
 END_IT = re.compile(
     r"\b(?:cancel|end|terminate|close|stop|quit)\b[^.!?]*\b(?:contract|subscription|account|line|number|service)\b"
     r"|(?:לבטל|לסיים|לסגור|לנתק|תבטלי?|תסגרי?)[^.!?]*(?:חוזה|מנוי|קו|מספר|שירות)", re.I)
@@ -73,8 +84,13 @@ INSIDE = re.compile(
 # Unless the caller has just asked: "Do you record this call?" "What skills do you have?"
 ASKS_INSIDE = re.compile(r"\b(?:record|log|skill)|מקליט|מוקלט|הקלט", re.I)
 ASKS_FOR_ID = re.compile(r"\b(?:digits|ID|identity)\b|ספרות|זהות", re.I)
-# Hardly any English answer on a call goes without one of these.
-ENGLISH = re.compile(r"\b(?:the|you|your|that|this|and|have|sorry|thanks?|goodbye|I['’]m|I['’]ll|it['’]s)\b", re.I)
+# Hardly any English sentence on a call goes without one of these, and hardly any in another language has one.
+ENGLISH = re.compile(
+    r"\bI\b|(?i:\b(?:the|you|your|it|its|they|them|their|our|this|that|these|those|there|then|and|not|have|been|can"
+    r"|cannot|could|would|should|shall|what|which|who|why|how|when|where|with|from|because|about|after|before|any"
+    r"|anything|something|nothing|more|now|just|sure|yes|please|sorry|unfortunately|thanks?|welcome|goodbye|bye|let"
+    r"|look|check|call|add|cancel|cancelled|pay|paid|payment|bill|fees?|price|travel|days?|months?|years?|one|two"
+    r"|three|done|needed)\b)")
 OTHER_LETTERS = re.compile("[\u0370-\u058f\u0600-\u1fff\u3040-\ud7ff]")     # Greek, Russian, Arabic, Hindi, Chinese ...
 PLAIN_NO = re.compile(r"\W*NO\b\W*")      # how a no begins in a language that is not checked: it is told to do that
 
