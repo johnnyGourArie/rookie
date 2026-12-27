@@ -19,7 +19,7 @@ from rookie import ask, config, console, gate, models, replay, shadow, skills, t
 from rookie.screen import pages
 from rookie.standin import StandInModel
 
-from .helpers import RepoTest, customer, git, newcomers
+from .helpers import RepoTest, customer, git, newcomers, program, trained
 
 
 class Terminal(RepoTest):
@@ -64,9 +64,12 @@ class TypedAhead(RepoTest):
         import pty
         ledger = gate.Ledger(gate.Policy(), "stand-in")
         ledger.set("late-fees", "ask_first")
+        home = self.folder()
+        program(home)
+        trained(home / "skills")
         here, there = pty.openpty()
         rookie = subprocess.Popen([sys.executable, "-m", "rookie", "chat"], stdin=there, stdout=there, stderr=there,
-                                  cwd=config.ROOT, env={**os.environ, "ROOKIE_PROVIDER": "standin", "NO_COLOR": "1"})
+                                  cwd=home, env={**os.environ, "ROOKIE_PROVIDER": "standin", "NO_COLOR": "1"})
         for ends in (functools.partial(os.close, here), functools.partial(os.close, there), rookie.wait, rookie.kill):
             self.addCleanup(ends)                     # the last one first
         shown = ""
@@ -315,8 +318,7 @@ class FromTheCommandLine(RepoTest):
 
     def test_test_calls_a_repair_and_the_trainers_answer(self):
         home = self.folder() / "rookie"
-        for name in ("rookie", "world"):
-            shutil.copytree(config.ROOT / name, home / name, ignore=shutil.ignore_patterns("__pycache__"))
+        program(home)
         shutil.copytree(config.DAY_ONE_DIR, home / "skills")
         shutil.copy(config.ROOT / ".gitignore", home)
         (home / "tests" / "regressions").mkdir(parents=True)

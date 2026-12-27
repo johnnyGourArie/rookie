@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import random
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 
 from .config import ROOT, TODAY, WORLD_DIR, Trouble, read_json, state_dir, write_json
 from .tools import LATE_FEE, total
@@ -199,7 +200,7 @@ def exam(skill: str, calls: int = 35) -> list[Scenario]:
     return [make(kinds[i % len(kinds)], 5000 + i, chosen) for i in range(calls)]
 
 
-def regressions(folder=REGRESSIONS) -> list[Scenario]:
+def regressions(folder: Path | None = None) -> list[Scenario]:
     """Calls that once failed. They are added, never edited."""
     return [Scenario(**json.loads(path.read_text(encoding="utf-8"))["scenario"])
-            for path in sorted(folder.glob("*.json"))]
+            for path in sorted((folder or REGRESSIONS).glob("*.json"))]

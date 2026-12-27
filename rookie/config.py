@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+DOTENV = ROOT / ".env"                  # keys and settings
 SKILLS_DIR = ROOT / "skills"            # what Rookie knows now
 WORLD_DIR = ROOT / "world"              # the practice company
 DAY_ONE_DIR = WORLD_DIR / "day_one"     # what Rookie knows from the handbook alone
@@ -85,7 +86,8 @@ def write_whole(path: Path, text: str) -> None:
         new.unlink(missing_ok=True)
 
 
-def load_dotenv(path: Path = ROOT / ".env") -> None:
+def load_dotenv(path: Path | None = None) -> None:
+    path = path or DOTENV
     if not path.exists():
         return
     raw = path.read_bytes()             # Windows likes to write UTF-16, or three bytes in front of UTF-8

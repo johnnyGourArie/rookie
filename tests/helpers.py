@@ -7,8 +7,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from rookie import config, fix, pulls, tools
+from rookie import ask, config, fix, pulls, shadow, skills, tools
 from rookie.models import Reply, ToolCall
+from rookie.scenarios import decisions
+from rookie.standin import StandInModel
 
 
 def customer(phone="050-000-0001"):
@@ -22,6 +24,25 @@ def newcomers(folder):
     everyone[0]["bills"], everyone[1]["bills"] = everyone[0]["bills"][-1:], []
     (folder / "customers.json").write_text(json.dumps(everyone), encoding="utf-8")
     return mock.patch.object(tools, "WORLD_DIR", folder)
+
+
+def answer_from_key(number, total, finding, text):
+    return decisions()[ask.habit_of(finding)], "", "from the answer key"
+
+
+def trained(folder) -> Path:
+    """What Rookie knows after its first day, if the trainer gives the answers in the key."""
+    skills.copy_folder(config.DAY_ONE_DIR, folder)
+    findings, _ = shadow.learn(StandInModel())
+    shadow.apply(findings, folder)
+    ask.apply(ask.interview(findings, answer_from_key), folder)
+    return folder
+
+
+def program(folder) -> None:
+    """The program without any rules, for a test that starts it as a person does."""
+    for name in ("rookie", "world"):
+        shutil.copytree(config.ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
 
 
 class Script:

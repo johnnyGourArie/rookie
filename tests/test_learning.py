@@ -8,12 +8,10 @@ import unittest
 from pathlib import Path
 
 from rookie import ask, config, drill, shadow, skills
-from rookie.scenarios import decisions, needs_teaching, suite
+from rookie.scenarios import needs_teaching, suite
 from rookie.standin import FINDINGS, StandInModel
 
-
-def answer_from_key(number, total, finding, text):
-    return decisions()[ask.habit_of(finding)], "", "from the answer key"
+from .helpers import answer_from_key
 
 
 class Learning(unittest.TestCase):
