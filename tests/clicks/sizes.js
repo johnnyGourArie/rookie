@@ -4,7 +4,7 @@
 const SIZES = ['320x568', '360x640', '375x553', '390x664', '430x932', '480x320', '568x320', '667x331', '844x340', '768x1024', '1024x768', '1280x720', '1920x1080'];
 const TINY = ['360x400', '320x256'];
 
-require('./open')(async ({ page }) => {
+require('./open')(async ({ page, walk }) => {
   const seen = { cut: [], hidden: [], nameless: [], wide: [] };
   await page.click('#begin-quietly');
   await page.waitForFunction(() => document.body.dataset.tour === 'playing');
@@ -68,6 +68,22 @@ require('./open')(async ({ page }) => {
       }, 50);
     }));
     seen.followed.push(...pixels.slice(0, 4).map(Math.round));
+  }
+
+  // With only a keyboard, in the paused tour: what the Tab key stops at is not behind what Rookie says. The shade reaches the bar.
+  seen.stops = [];
+  seen.unshaded = [];
+  for (const size of TINY) {
+    const [width, height] = size.split('x').map(Number);
+    await page.setViewportSize({ width, height });
+    await page.click('.parts button:nth-child(3)');
+    await page.click('.bar-of-tour > button');
+    await page.waitForFunction(() => document.body.dataset.tour === 'paused');
+    seen.stops.push(await walk(`${size}, paused`));
+    seen.unshaded.push(await page.evaluate(() => {
+      const [shade, bar] = ['.light', '.bar-of-tour'].map((part) => document.querySelector(part).getBoundingClientRect());
+      return Math.round(bar.top - shade.bottom);
+    }));
   }
   return seen;
 }, { path: '/rookie/', ready: '#begin:not([disabled])' });

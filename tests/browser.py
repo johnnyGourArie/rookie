@@ -446,6 +446,8 @@ class Tour(Story, RepoTest):
         self.assertEqual((seen["cut"], seen["hidden"], seen["nameless"], seen["wide"]), ([], [], [], []))
         self.assertEqual(len(seen["followed"]), 8)
         self.assertGreater(min(seen["followed"]), 45, seen["followed"])          # at least two lines of text
+        self.assertGreater(min(seen["stops"]), 5)
+        self.assertEqual(seen["unshaded"], [0, 0])
 
 
 if __name__ == "__main__":

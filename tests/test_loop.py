@@ -733,6 +733,7 @@ class OneCall(unittest.TestCase):
                 (link, "OK, send me the link to pay.", "send_payment_link"),
                 (link.replace("Or shall", "Shall"), "OK, just send me the link.", "send_payment_link"),
                 (fee, "Please take that fee off.", cancel),
+                (fee, "That sounds good.", cancel), (fee, "That sounds bad.", ""),
                 (fee, "Yes, but never take the fee off again without asking.", ""),
                 (fee, "OK. When do I pay the rest?", cancel)):                      # nobody pays for this one
             with self.subTest(offer, line=line):

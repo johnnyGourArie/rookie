@@ -156,6 +156,7 @@
 /* Zoomed in to 400 %, a call doesn't fit on the screen. It takes the room it needs, and the page follows its newest line. */
 @media (max-width: 479.98px) and (max-height: 420px) {
   [data-mode="tour"] { --says: 78px; scroll-padding-block: calc(var(--says) + 6px) calc(var(--bar) + 6px); }
+  [data-mode="tour"] body { --menu: 0px; }           /* the four steps are up on the page here */
   [data-mode="tour"] body:is([data-tour="playing"], :has(.overlay:not([hidden]))) .top { display: none; }
   [data-mode="tour"] #stage#stage { padding: 0 8px; align-items: center; }
   [data-mode="tour"] #stage#stage .figure, [data-mode="tour"] #stage#stage .says::after { display: none; }
@@ -163,6 +164,7 @@
   [data-mode="tour"] #stage#stage #hint { font-size: 14px; }
   [data-mode="tour"] body[data-call=on] #call .phone { height: auto; }
   [data-mode="tour"] :is(.ring, .goodbye) .face { display: none; }
+  [data-mode="tour"] #customers input:focus-visible { scroll-margin: 0; }      /* there is room for one card only */
 }
 @media (min-width: 480px) and (max-height: 480.98px) and (orientation: landscape) {
   [data-mode="tour"] { --bar: 52px; }
