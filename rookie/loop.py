@@ -109,23 +109,14 @@ class Call:
             if not reply.tool_calls and self._asks_for_ever(reply.text):
                 self.trace.log("held_back", text=reply.text, why="ask for the ID again and again")
                 return self._give_up("it went on asking for the ID", said)
-            words, (at, offer, skill), instead = reply.text, self._bad_offer(reply.text), ""
-            digits = "" if SAID_ALREADY in held_back else self._unchecked_digits(reply)
-            if digits:
-                offer, skill, instead = SAID_ALREADY, None, digits
-            elif not offer:
-                at, offer, skill, instead = self._empty_promise(reply)
-            failed = "" if offer else self._nobody_can_check(reply)
-            if failed and PLAIN_NO.match(words):
-                words = PLAIN_NO.sub("", words, count=1)
-            elif failed:
-                offer, instead = NOT_SURE, failed
-            if offer == NO_PERSON and not reply.tool_calls and self.wants_person:
+            at, fault, skill, instead = self._fault_in(reply, held_back)
+            words = reply.text
+            if fault == NO_PERSON and not reply.tool_calls and self.wants_person:
                 self.trace.log("held_back", text=words, why="offer a person to a caller who had just asked for one")
                 return self._give_up("the caller asked for a person", said)
             silent = not (words or said or reply.tool_calls)
             person = self.cannot_help and {action for _, action in self._offers(words)} == {"hand_over"}
-            wrong = NO_SKILL if self._knows_no_rules() and not person else SILENCE if silent else offer
+            wrong = NO_SKILL if self._knows_no_rules() and not person else SILENCE if silent else fault
             if wrong and not reply.tool_calls and wrong not in held_back:
                 held_back.add(wrong)    # the caller hears nothing yet. Once for each reason, not for ever
                 self.trace.log("held_back", text=words, why=wrong[0])
@@ -140,14 +131,14 @@ class Call:
                 continue
             if silent:
                 return self._give_up("no answer", said)
-            ask = offer in (NOT_DONE, NOT_SURE) and not reply.tool_calls        # it says so again, and does not do it
-            if ask and (offer == NOT_SURE or instead not in ASK or instead in self.asked):      # a person can
-                self.trace.log("held_back", text=words, why=offer[0])
+            ask = fault in (NOT_DONE, NOT_SURE) and not reply.tool_calls        # it says so again, and does not do it
+            if ask and (fault == NOT_SURE or instead not in ASK or instead in self.asked):      # a person can
+                self.trace.log("held_back", text=words, why=fault[0])
                 return self._give_up("it said it does something, and did not do it", said)
-            if offer and offer != OLD_RULES:    # it insists: the caller hears what comes before the offer
+            if fault and fault != OLD_RULES:    # it insists: the caller hears what comes before that
                 self.trace.log("cut", text=words, left_out=words[at:])
-                then = [instead] * (offer == NOT_GRANTED) + [ANYTHING_ELSE[self.language]] * (not reply.tool_calls)
-                self.unheard = offer[1].format(instead) if instead else NOT_HEARD
+                then = [instead] * (fault == NOT_GRANTED) + [ANYTHING_ELSE[self.language]] * (not reply.tool_calls)
+                self.unheard = fault[1].format(instead) if instead else NOT_HEARD
                 if ask:
                     then = [ASK[instead][self.language]]
                     self.unheard = ASKED.format(then[0], instead)
@@ -252,6 +243,24 @@ class Call:
                 return
         if self.account.said_other and not self.gate.exam:      # it was told to look again, and found nothing better
             self.account.reason = "other"
+
+    def _fault_in(self, reply, held_back: set) -> tuple:
+        """What is wrong with the words, if anything: where it begins, the fault and what the model is told about it
+        (from lines.py), the skill to look at first, and what to do or say instead."""
+        at, fault, skill = self._bad_offer(reply.text)
+        digits = "" if SAID_ALREADY in held_back else self._unchecked_digits(reply)
+        if digits:
+            return at, SAID_ALREADY, None, digits
+        if fault:
+            return at, fault, skill, ""
+        at, fault, skill, instead = self._empty_promise(reply)
+        failed = "" if fault else self._nobody_can_check(reply)
+        if not failed:
+            return at, fault, skill, instead
+        if PLAIN_NO.match(reply.text):          # a no that the program understands: the caller hears the rest
+            reply.text = PLAIN_NO.sub("", reply.text, count=1)
+            return 0, None, None, ""
+        return 0, NOT_SURE, None, failed
 
     def _offers(self, text: str) -> list:
         """What the text offers, and where. Before the ID is right, only on live calls: there "Before I can help you
