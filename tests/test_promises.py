@@ -2,7 +2,7 @@ import json
 import time
 import unittest
 
-from rookie import config, gate, promises, skills
+from rookie import config, gate, hearing, promises, skills
 
 # All of this is said while nothing has been done. Real models said some of it.
 EMPTY = """I'll cancel that fee for you.
@@ -411,7 +411,10 @@ class WordsWithoutTheAction(unittest.TestCase):
         self.assertEqual(promises.knows_you("One moment. Your ID is verified."), len("One moment."))
 
     def test_every_action_with_a_permission_has_its_words(self):
-        self.assertLessEqual(set(gate.Policy().actions), promises.ALL)
+        """Whoever gives Rookie one more tool sees here which lists have to know it."""
+        for name, words in (("ALL", promises.ALL), ("ABOUT", hearing.ABOUT), ("OFFERS", hearing.OFFERS)):
+            with self.subTest(words=name):
+                self.assertLessEqual(set(gate.Policy().actions), set(words))
 
 
 if __name__ == "__main__":

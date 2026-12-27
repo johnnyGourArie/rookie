@@ -475,6 +475,8 @@ class OneCall(unittest.TestCase):
                 ("Can you send me the link?", f"I can only send it for the full amount. {more}", ""),
                 ("אין דרך אחרת לשלם את החשבון?", "לא, זה לא אפשרי. יש עוד משהו שאפשר לעזור בו?",
                  f"לא, זה לא אפשרי. {he}"),
+                ("אין דרך אחרת לשלם את החשבון?", "זו הדרך היחידה. יש עוד משהו שאפשר לעזור בו?",
+                 f"זו הדרך היחידה. {he}"),
                 ("Are there any other fees?", f"I can't see any. {more}", ""),
                 ("Will I pay less next month?", f"I can't say. {more}", ""),
                 ("Blue ideas sleep loudly.", "I'm sorry, I can't understand that. Could you say it again?", ""),
