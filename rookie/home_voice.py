@@ -26,6 +26,7 @@ from pathlib import Path
 from .config import ROOT, WORLD_DIR
 
 ENGINE = "sherpa-onnx>=1.13,<2"         # version 2 leaves out words it doesn't know, and says "thee bill" and "ay fee"
+NEWEST_PYTHON = (3, 14)                 # version 1 has no package for a newer one
 MODEL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2"
 SHA256 = "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4"
 SIZE = 349_886_476
@@ -38,6 +39,11 @@ NUMBER = r"\d+(?:,\d{3})*(?:\.\d+)?"
 
 def installed() -> bool:
     return importlib.util.find_spec("sherpa_onnx") is not None
+
+
+def fits() -> bool:
+    """Can this Python run it at all?"""
+    return installed() or sys.version_info[:2] <= NEWEST_PYTHON
 
 
 def ready() -> bool:

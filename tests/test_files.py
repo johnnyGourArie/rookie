@@ -118,6 +118,16 @@ class TheReadme(unittest.TestCase):
             self.assertIn(path.name, files)
 
 
+class OnGitHub(unittest.TestCase):
+    def test_a_step_on_windows_stops_at_the_first_error(self):
+        """Its own shell goes on, and only the last command counts. So "the packages install" was green for days, and
+        they did not install."""
+        for path in (config.ROOT / ".github/workflows").glob("*.yml"):
+            text = path.read_text(encoding="utf-8")
+            if "windows" in text:
+                self.assertIn("        shell: bash", text, path.name)
+
+
 class FromTheSettings(unittest.TestCase):
     def test_a_number_that_is_none_is_refused_and_named(self):
         for name, wrong in (("ROOKIE_MAX_COST", ("abc", "0,50", "nan", "inf", "-1")),

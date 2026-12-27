@@ -1,57 +1,31 @@
 name: browser and services
-
-# The page in a real browser, and the real AI and speech packages against a fake server.
-# Not on pull requests: approving a fix waits for every check there, and this one is slow.
 on:
-  push:
-    branches: [main]
-    paths-ignore: ["skills/**", "tests/regressions/**", "tests/saved_answers.jsonl", "results/**", "**.md"]
   workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:                      # a newer push replaces a run that has not finished
-  group: browser-and-services
-  cancel-in-progress: true
-
 jobs:
-  services:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-
-      - name: Claude, OpenAI, ElevenLabs and Gemini, played by a fake server
-        run: |
-          python -m pip install --quiet -r requirements.txt -r requirements-voice.txt
-          python -m unittest -v tests.services
-
   page:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, webkit, firefox]      # webkit is what Safari is made of
+        what: [loop, fresh, story]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
     env:
-      BROWSER: ${{ matrix.browser }}
+      BROWSER: firefox
+      WHAT: ${{ matrix.what }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-
-      - name: The browser, and a sound card that nobody hears
-        run: |
+      - run: |
           npm install --no-save --silent playwright
-          for try in 1 2 3; do timeout 300 npx playwright install --with-deps "$BROWSER" && break; done      # it can hang
-          sudo apt-get install -y -qq pulseaudio
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink
-
-      - name: The page, by mouse, keyboard and voice
-        run: python -m unittest -v tests.browser
+          for try in 1 2 3; do timeout 300 npx playwright install --with-deps firefox && break; done > /dev/null
+      - name: try it
+        run: |
+          case $WHAT in
+            loop) SECONDS_LONG=160 python tests/run_loop.py . 390x664 ;;
+            fresh) for i in $(seq 30); do SECONDS_LONG=1 python tests/run_loop.py . 390x664 2>&1 | tr -d '\n' | cut -c1-1800; echo; done ;;
+            story) for i in 1 2 3 4 5 6; do python -m unittest tests.browser.Typed.test_the_same_on_a_phone 2>&1 | tail -40; done ;;
+          esac

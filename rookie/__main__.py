@@ -153,6 +153,11 @@ def cmd_voice(args) -> None:
     if args.compare:
         terminal.compare_voices(config.state_dir() / "voices")
         return
+    if not home_voice.fits():
+        this, newest = (".".join(str(number) for number in python[:2])
+                        for python in (sys.version_info, home_voice.NEWEST_PYTHON))
+        raise Trouble(f"This is Python {this}, and the free voice needs {newest} or older. "
+                      "All the rest works here too, and your browser speaks.")
     if not home_voice.installed():
         console.title("A natural voice for Rookie", "Free, without a key, and nothing you say leaves this computer. "
                       "It takes two steps:")

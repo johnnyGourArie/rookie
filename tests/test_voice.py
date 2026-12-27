@@ -8,7 +8,8 @@ import unittest
 import wave
 from unittest import mock
 
-from rookie import home_voice, voice
+from rookie import config, home_voice, voice
+from rookie.__main__ import cmd_voice
 
 from .helpers import RepoTest
 
@@ -35,6 +36,21 @@ class Aloud(unittest.TestCase):
                               "Call 050-000-0004.": "Call 050-000-0004.",
                               "Is this Tamar? Hoopoe here.": "Is this tamaar? hoopoo here."}.items():
             self.assertEqual(home_voice.aloud(written), said)
+
+
+class ItsPython(unittest.TestCase):
+    def test_a_python_that_is_too_new_is_told_so(self):
+        """There is no package of the engine for it. pip then tries to build one for minutes, and fails."""
+        with mock.patch.object(home_voice, "NEWEST_PYTHON", (3, 1)), \
+                mock.patch.object(home_voice, "installed", lambda: False), \
+                self.assertRaises(config.Trouble) as told:
+            cmd_voice(types.SimpleNamespace(compare=False, say=""))
+        self.assertIn("needs 3.1 or older", str(told.exception))
+
+    def test_the_list_of_packages_leaves_it_out_there(self):
+        major, minor = home_voice.NEWEST_PYTHON
+        self.assertIn(f'{home_voice.ENGINE}; python_version < "{major}.{minor + 1}"',
+                      (config.ROOT / "requirements-voice.txt").read_text(encoding="utf-8"))
 
 
 class AtHome(RepoTest):
