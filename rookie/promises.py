@@ -128,6 +128,10 @@ HAS_DONE = [
          r"\b(?:cancellation|request|change|credit) (?:has gone|went) through\b"),
     _row("waive_late_fee remove_add_on give_credit", rf"{I_DID}(?:{OFF})\w* {TO}\d+\b",
          rf"\d(?: shekels)?(?:{WAS}|{IS})(?:{OFF})"),
+    _row("waive_late_fee remove_add_on give_credit",        # "The only fee is ₪25, and it's already cancelled."
+         r"^(?!.*\b(?:customers?|people|anyone|those|if|when|once|unless|discount|promo\w*|offer|deal)\b).*"
+         rf"\b(?:it|that|this|which)(?:['’]s| is) (?:(?:now|just|also|already|all|successfully) )*(?:{OFF})",
+         r"^(?!.*(?:הנחה|מבצע|\bאם\b)).*\b[וש]?(?:זה|הוא)\b (?:גם )?(?:(?:כבר|עכשיו|כעת) (?:מ?בוטל|הוסר)|מבוטל)\b"),
     _row("give_credit", rf"\byou(?:['’]ve| have)? (?:got|received) {TO}(?:credit|refund)\b"),
     _row("create_payment_plan", rf"\bpayment plan{IS}ready\b|\bplan{IS}(?:set up|in place)\b"),
     _row("add_travel_bundle turn_on_usage_alert apply_stay_discount",

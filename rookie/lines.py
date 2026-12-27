@@ -12,6 +12,8 @@ HOW = {"en": "How can I help?", "he": "איך אפשר לעזור?"}
 GREETING = {"en": f"Hoopoe Telecom, this is Rookie, an AI agent. {HOW['en']}",
             "he": f"שלום, כאן רוקי, נציג AI של Hoopoe Telecom. {HOW['he']}"}
 WHO_I_AM = {"en": "I'm Rookie, an AI agent, not a person.", "he": "אני רוקי, נציג AI, לא בן אדם."}
+WRITTEN_DOWN = {"en": "Everything we say is written down and kept, so that my trainer can check my work.",
+                "he": "כל מה שנאמר בשיחה נכתב ונשמר, כדי שאפשר יהיה לבדוק את העבודה שלי."}
 HANDOVER = {"en": "I'm passing you to a colleague who can help with this.",
             "he": "השיחה עוברת עכשיו לנציג שיוכל לעזור לך."}
 ANYTHING_ELSE = {"en": "Is there anything else I can help you with?", "he": "יש עוד משהו שאפשר לעזור בו?"}

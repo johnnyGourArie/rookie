@@ -35,15 +35,23 @@ JUST_DIGITS = re.compile(
 NUMBER_WORD = re.compile(r"\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b"
                          "|אפס|אחת|שתיים|שתים|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע", re.I)
 MACHINE = "human|person|robot|bot|machine|computer|AI"
-MACHINE_HE = "בן אדם|אדם|אנושית?|אמיתית?|רובוט|בוט|מחשב|מכונה|הקלטה|AI"
+MACHINE_HE = "בן אדם|אדם|אנושית?|אמיתית?|רובוט|בוט|מחשב|מכונה|הקלטה|הודעה מוקלטת|AI"
 ALONE = r"\b(?! (?!(?:or|and)\b))"            # "Are you real?", but not "You're a real help"
 ASKS_WHO = re.compile(
     r"\b(?:are you|you are|you['’]re|you sound|am I (?:talking|speaking) (?:to|with))"
     rf"(?: (?:not|really|actually|just|even|like|a|an|some|real|live|actual))* (?:(?:{MACHINE})\b|real{ALONE})"
-    rf"|\bis this (?:AI\b|an? (?:real |live )?(?:{MACHINE}|recording)\b)"
+    rf"|\bis this (?:AI\b|an? (?:real |live |answering )?(?:{MACHINE}|recording|recorded \w+)\b)"
     rf"|\bwho (?:are you|is this){ALONE}|\bwho am I (?:talking|speaking) (?:to|with)\b"
     rf"|(?:\b(?:אתה|את|זה|זאת)|\bמדברת? עם) (?:באמת |בכלל |סתם )?(?:{MACHINE_HE})\b"
     r"|\bעם מי אני\b|\bמי (?:אתה|את|זה|מדבר)\b(?! \w)", re.I)
+# "Do you record this call?", but not "I recorded it", and not "Is my payment recorded?"
+THIS_CALL = r"(?:(?:this|the|these|your|our|my|all|phone) )*(?:calls?|conversations?|line)|this|me|us|everything"
+ALSO = r"(?: (?:being|be|always|all|also|even|still|really|now|going|gonna|to|guys))*"
+ASKS_RECORDED = re.compile(
+    r"\b(?:(?:do|does|did|are|is|will) )?(?:you(?:['’]re| are)?|anybody|anyone|somebody|someone|they|don['’]t)"
+    rf"{ALSO} (?:record(?:ing)?|tap(?:e|ing))(?: (?:{THIS_CALL})\b|\b(?=\W*$|[?.!,]))"
+    rf"|\b(?:(?:is|are|will) )?(?:{THIS_CALL}|am I|I['’]m|I am|are we|we['’]re|we are|want){ALSO} (?:recorded|taped)\b"
+    r"|(?<!הודעה )(?<!קול )\bמוקלט(?:ת|ים|ות)?\b|(?<!אני )\bש?[מתי]קליט(?:ה|ים|ות|ו|י)?\b", re.I)
 
 # An offer is a promise, so it needs the same rules as the action. This is how each one sounds.
 OFFERING = re.compile(r"\?$|\bI can (?!not\b)|(?<!לא )(?:אני יכול|אוכל)")
@@ -110,6 +118,12 @@ SAYS_YES = re.compile(
     r"|כן|בטח|אוקיי?|סבבה|יאללה|בסדר|בשמחה|ברור|אשמח|בבקשה(?=\W*$))\b"
     r"(?!.*(?:n['’]t|\b(?:but|not?|wait|first|before|how much|(?:good)?bye|אבל|לא|רגע|קודם|כמה|להתראות|ביי))\b)",
     re.I | re.S)
+# "I've been with you for years. Can you do that, please?" A yes in other words. "How can you do that?" is none, and
+# neither is "Can you do that next month?"
+DO_THAT = re.compile(
+    r"\b(?:(?:can|could|will|would) you (?:please )?do (?:it|that|this)(?:,? (?:please|for me|now|today|then))*"
+    r"|(?:אפשר|תוכלי?|אתה יכול|את יכולה) לעשות (?:את זה|זאת)(?:,? (?:בבקשה|בשבילי|עכשיו|היום))*)\s*(?=$|[.!?])", re.I)
+LEAVES_OPEN = re.compile(r"n['’]t\b|\b(?:not?|how|why|when|if|לא|אל|איך|למה|מתי|אם)\b", re.I)
 BYE_HE = re.compile(r"להתראות|\bביי\b|יום (?:טוב|נעים)|לילה טוב|זה הכו?ל")       # then it learns how to say that
 # "I apologize for the confusion." The caller knows of none, if the answer before was held back.
 SORRY = re.compile(

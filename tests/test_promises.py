@@ -117,7 +117,11 @@ You don't have to pay the late fee anymore.
 הקישור בדרך אליך.
 תקבל קישור לתשלום בעוד רגע.
 קיבלת זיכוי של 50 שקלים.
-זה בוצע.""".splitlines()
+זה בוצע.
+The only fee is ₪25, and it's already cancelled.
+There was a late fee of ₪25, but that is cancelled now.
+הקנס היחיד הוא 25 ש"ח, וזה כבר בוטל כי יש לך ותק של 8 שנים אצלנו.
+יש קנס של 25 ש"ח, אבל הוא מבוטל.""".splitlines()
 
 FINE = """I can cancel that fee for you. Would you like me to do that?
 Shall I set up a payment plan?
@@ -138,6 +142,13 @@ We've already waived a fee for you in the last 12 months.
 כבר ביטלנו לך קנס ב-12 החודשים האחרונים.
 לפני שלושה חודשים ביטלנו לך קנס, ולכן זה לא אפשרי שוב.
 הנחת ההצטרפות ניתנה לשישה חודשים, והיא הסתיימה.
+You had a late fee in May, and it was waived.
+Your introductory discount was for six months, and it's removed now.
+This is waived for customers who have been here for six years.
+Your last bill was ₪119, and it's gone up by ₪25.
+היה לך קנס במאי, והוא בוטל.
+הקנס הזה לא מבוטל.
+אם הוא כבר בוטל, זה יופיע בחשבון הבא.
 We have waived a fee for you before, so I can't waive another one.
 I see that a late fee was waived earlier.
 I did not cancel the late fee.

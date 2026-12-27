@@ -8,7 +8,7 @@ import time
 from unittest import mock
 
 from rookie import config, fix, gate, models, shadow, skills, standin, voice
-from rookie.lines import ANYTHING_ELSE, ASK, GREETING, HANDOVER, HOW, WHO_I_AM
+from rookie.lines import ANYTHING_ELSE, ASK, GREETING, HANDOVER, HOW, WHO_I_AM, WRITTEN_DOWN
 from rookie.screen import server
 
 from .helpers import RepoTest
@@ -112,7 +112,7 @@ class ScreenServer(Client, RepoTest):
         self.screen.translate("שלום?")                # this time the service fails
         self.screen.show({"kind": "rookie", "text": "Hello."})
         self.assertEqual([e["kind"] for e in self.seen], ["trace", "english", "trace"])
-        for words in GREETING, HOW, WHO_I_AM, HANDOVER, ANYTHING_ELSE, *ASK.values():     # these need no service at all
+        for words in GREETING, HOW, WHO_I_AM, WRITTEN_DOWN, HANDOVER, ANYTHING_ELSE, *ASK.values():     # without any
             self.screen.translate(words["he"])
             self.assertEqual(self.seen[-1]["text"], words["en"])
 

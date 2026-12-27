@@ -8,10 +8,23 @@ import re
 
 from .config import HEBREW
 from .hearing import (
-    ASKS, ASKS_ABOUT_THAT, ASKS_WHO, BYE_HE, END_IT, KNOWS_ABOUT, MORE_HELP, NOT_FREE, NUMBER_WORD, ORDERS,
-    OTHER_LETTERS, POINTS_BACK, SAYS_YES, SOUNDS_LIKE_US, WANTS_PERSON, WISHES, clear_offers, foreign, offers_a_person,
+    ASKS, ASKS_ABOUT_THAT, ASKS_RECORDED, ASKS_WHO, BYE_HE, DO_THAT, END_IT, KNOWS_ABOUT, LEAVES_OPEN, MORE_HELP,
+    NOT_FREE, NUMBER_WORD, ORDERS, OTHER_LETTERS, POINTS_BACK, SAYS_YES, SOUNDS_LIKE_US, WANTS_PERSON, WISHES,
+    clear_offers, foreign, offers_a_person,
 )
-from .lines import ASK, BYE_IN_HEBREW, ID_IN_HEBREW, IN_HEBREW, JUST_SAID, MORE_IN_HEBREW, NOT_US, WHO_I_AM
+from .lines import (
+    ASK, BYE_IN_HEBREW, ID_IN_HEBREW, IN_HEBREW, JUST_SAID, MORE_IN_HEBREW, NOT_US, WHO_I_AM, WRITTEN_DOWN,
+)
+
+# A small model talks around the first question, and guesses at the second. So the program answers both itself.
+ABOUT_ITSELF = [(ASKS_WHO, WHO_I_AM), (ASKS_RECORDED, WRITTEN_DOWN)]
+
+
+def besides(text: str) -> str:
+    """What a caller says apart from these questions."""
+    for asks, _ in ABOUT_ITSELF:
+        text = asks.sub("", text)
+    return text
 
 
 class Listener:
@@ -27,8 +40,7 @@ class Listener:
     foreign = False             # the call is in a language that nobody here can check
 
     def _listen(self, text: str) -> list:
-        """Takes in what the caller says. Returns what Rookie has said by then: whether it is a person, the program
-        answers itself, because a small model talks around that."""
+        """Takes in what the caller says. Returns what Rookie has said by then: the answers about itself."""
         self.trace.log("caller", text=text)
         self.heard += f" {text}"
         before = self.language
@@ -38,9 +50,9 @@ class Listener:
         if before == "en" and self.language == "he":
             notes.append(IN_HEBREW.format(MORE_IN_HEBREW if self.account.verified else ID_IN_HEBREW))
         notes += [BYE_IN_HEBREW] if BYE_HE.search(text) else []
-        asks_who = not self.gate.exam and bool(ASKS_WHO.search(text))
-        notes += [JUST_SAID.format(WHO_I_AM[self.language])] if asks_who else []
-        self.wants_person = bool(WANTS_PERSON.search(ASKS_WHO.sub("", text) if asks_who else text))
+        answers = [says[self.language] for asks, says in ABOUT_ITSELF if asks.search(text) and not self.gate.exam]
+        notes += [JUST_SAID.format(" ".join(answers))] if answers else []
+        self.wants_person = bool(WANTS_PERSON.search(besides(text) if answers else text))
         self.cannot_help = not (self.gate.exam or self.wants_person) and self._knows_nothing_about(text)
         self.maybe_not = not (self.gate.exam or KNOWS_ABOUT.search(text) or POINTS_BACK.search(text))
         self.chat.say("\n".join([SOUNDS_LIKE_US.sub(NOT_US, text), *notes]))
@@ -55,21 +67,28 @@ class Listener:
         self.offered = {action for _, action in self._offers(last)}
         self.offered |= {action for action in self.asked if any(question in last for question in ASK[action].values())}
         self.agreed = self._yes_to(said, text)
-        if asks_who:
-            self.said.append(WHO_I_AM[self.language])
+        if answers:
+            self.said.append(" ".join(answers))
             self.trace.log("rookie", text=self.said[0], more=True)
         return self.said
 
     def _yes_to(self, said: str, text: str) -> str:
         """What the caller has just said yes to: one action, or a person who takes the call. "I can cancel this fee for
-        you" counts without a question too, but not if it costs money."""
-        last = ASKS_ABOUT_THAT.sub(" ", said)
-        if self.gate.exam or MORE_HELP.search(last) or not SAYS_YES.search(text):
+        you" counts without a question too, but not if it costs money. And "I've been here for years. Can you do that?"
+        is a yes in other words."""
+        if self.gate.exam:
             return ""
-        asks = ASKS.search(last)
+        last = ASKS_ABOUT_THAT.sub(" ", said)
+        more = MORE_HELP.search(last)           # a plain yes to "Is there anything else?" is about something else
+        asks = not more and ASKS.search(last)
+        offered = self.offered if asks else clear_offers(last)
+        wants = "" if LEAVES_OPEN.search(text) else text
+        if "waive_late_fee" in offered and re.search(WISHES["waive_late_fee"], wants, re.I):
+            return "waive_late_fee"             # "Can you cancel the fee?"
+        if not (DO_THAT.search(wants) or SAYS_YES.search(text) and not more):
+            return ""
         if asks and offers_a_person(said):
             return "hand_over"
-        offered = self.offered if asks else clear_offers(last)
         can = set(self.gate.policy.actions) if asks else {*self.gate.policy.actions, "hand_over"} - set(NOT_FREE)
         return "".join(offered & can) if len(offered) == 1 else ""
 
@@ -81,7 +100,7 @@ class Listener:
 
     def _knows_nothing_about(self, text: str) -> bool:
         """The caller wants something that no skill is about. Then the handbook says: hand the call to a person."""
-        told = re.findall(r"[^\W\d]{2,}", ASKS_WHO.sub("", self.heard))        # more than "Hi" and the digits
+        told = re.findall(r"[^\W\d]{2,}", besides(self.heard))        # more than "Hi" and the digits
         ends = END_IT.search(text) and not KNOWS_ABOUT.search(text)
         return bool(ends or len(told) > 2 and not KNOWS_ABOUT.search(self.heard))
 

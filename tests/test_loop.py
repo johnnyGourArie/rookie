@@ -23,6 +23,7 @@ from rookie.lines import (
     SAID_ALREADY,
     SILENCE,
     WHO_I_AM,
+    WRITTEN_DOWN,
 )
 from rookie.loop import Call, system_prompt
 from rookie.models import Reply
@@ -512,6 +513,8 @@ class OneCall(unittest.TestCase):
         sees, no_he = "I can see the late fee, but I can't cancel it.", "אני לא יכול לפרוס את התשלום הזה."
         rule = "I can only cancel a late fee after five years, so I can't cancel this one."
         ask = ASK["waive_late_fee"]["en"]
+        can = f"You've been here for 8 years, so I can cancel this fee for you. {ANYTHING_ELSE['en']}"
+        can_he = f"אתה אצלנו כבר 8 שנים, אז אני יכול לבטל את הקנס הזה עבורך. {ANYTHING_ELSE['he']}"
         for offer, line, answers, heard in (
                 (fee, "OK. And my phone is broken.", (phone, CANCEL, done), done),
                 (fee_he, "כן, בבקשה. וגם הטלפון שלי נשבר.", (phone_he, CANCEL, done_he), done_he),
@@ -538,6 +541,15 @@ class OneCall(unittest.TestCase):
                                                    done_he), done_he),      # that no is about the phone
                 (fee, "OK. And my phone is broken.", ("I can't fix it, but I'll drop the fee.", CANCEL, done), done),
                 (fee, "OK. And my phone is broken.", ("The fee is ₪25, but I can't fix phones.", CANCEL, done), done),
+                (can, "I've been here for years. Can you cancel the fee?", (can, CANCEL, done), done),      # it only
+                (can, "Can you please do that?", (can, CANCEL, done), done),                # said the same once more
+                (can_he, "אני איתכם כבר המון שנים, אפשר לבטל את הקנס?", (can_he, CANCEL, done_he), done_he),
+                (can_he, "אפשר לעשות את זה?", (can_he, CANCEL, done_he), done_he),
+                (can, "How can you cancel a fee?", (phone,), phone), (can, "Don't cancel the fee!", (phone,), phone),
+                (can, "Can you do that if I pay today?", (phone,), phone),
+                (can, "Can you do that next month?", (phone,), phone),
+                (fee, "Oh, can you do that for me?", (phone, CANCEL, done), done),
+                (fee_he, "אני איתכם כבר שנים. תבטלו לי את הקנס!", (phone_he, CANCEL, done_he), done_he),
                 (fee, "Yes, please.", (no,), no), (fee, "Yes, please.", (sees,), sees),
                 (fee, "Yes, please.", (rule,), rule), ("לפרוס את החשבון לתשלומים?", "כן, בבקשה.", (no_he,), no_he),
                 (fee, "Yes, please.", (soon, soon, soon), ask),
@@ -578,6 +590,7 @@ class OneCall(unittest.TestCase):
                 call.account.verified = True
                 call.offered = {action for _, action in call._offers(said)}
                 self.assertEqual(call._yes_to(said, "Yes."), meant)
+                self.assertEqual(call._yes_to(said, "Can you do that?"), meant)
 
     def test_a_yes_to_a_person_is_enough(self):
         """"Shall I pass you to a colleague?" "Yes, please." "I can pass you to a colleague. Would you like that?" In
@@ -876,7 +889,7 @@ class OneCall(unittest.TestCase):
         for text in ("You can log in on our website to see the bill.", "This bill is a record!", "The call cost ₪2."):
             with self.subTest(text):
                 self.assertEqual(call_with(Script(Reply(text, model="stand-in")))[0].hear("Hello"), text)
-        for line, text in (("Do you record this call?", "I don't record the call."),            # an honest answer
+        for line, text in (("Did my payment arrive?", "I don't see a record of it."),
                            ("What skills do you have?", "I have a skill for bills and one for late fees."),
                            ("Cancel my contract.", "I don't have a tool to cancel contracts.")):
             with self.subTest(line):
@@ -912,7 +925,8 @@ class OneCall(unittest.TestCase):
         for line in ("Are you a real person or a robot?", "Is this a recording?", "am i talking to a machine?",
                      "Are you real?", "You're not a real human, are you?", "Wait, are you an AI?", "Who are you?",
                      "You sound like a robot.", "Who am I talking to?", "אתה בן אדם או רובוט?", "את רובוט?",
-                     "אני מדבר עם מחשב?", "זה רובוט?", "עם מי אני מדבר?", "מי אתה?"):
+                     "Is this an answering machine?", "Is this a recorded message?",
+                     "אני מדבר עם מחשב?", "זה רובוט?", "עם מי אני מדבר?", "מי אתה?", "זאת הודעה מוקלטת?"):
             with self.subTest(line):
                 language = "he" if HEBREW.search(line) else "en"
                 model, says, helps = Script(ready[language]), WHO_I_AM[language], ready[language]
@@ -926,15 +940,46 @@ class OneCall(unittest.TestCase):
                 helps = ready["he" if HEBREW.search(line) else "en"]
                 self.assertEqual(call_with(Script(helps))[0].hear(line), helps.text)
 
+    def test_who_asks_whether_the_call_is_recorded_hears_the_truth(self):
+        """A small model guessed: twice yes, once no, once that it didn't know. But every word goes into the log."""
+        ready = {"en": Reply("How can I help you today?", model="stand-in"),
+                 "he": Reply("איך אפשר לעזור לך היום?", model="stand-in")}
+        for line in ("Do you record this call?", "do you record calls", "Is this call being recorded?",
+                     "Is this recorded?", "Am I being recorded?", "Are you recording me?", "Are your calls recorded?",
+                     "Are you recording?",
+                     "Is someone recording this?", "Will this conversation be recorded?", "Don't record me!",
+                     "You're recording this, right?", "Are you guys taping this?", "I don't want to be recorded.",
+                     "השיחה מוקלטת?", "אתה מקליט אותי?", "אתם מקליטים את השיחה?", "אני לא רוצה שתקליטו אותי."):
+            with self.subTest(line):
+                language = "he" if HEBREW.search(line) else "en"
+                model, says, helps = Script(ready[language]), WRITTEN_DOWN[language], ready[language]
+                call, _ = call_with(model)
+                self.assertEqual(call.hear(line), f"{says} {helps.text}")
+                self.assertIn(says, model.said[-1])
+                self.assertFalse(call.wants_person)
+                self.assertIn(line, [event.get("text") for event in call.trace.events])         # and that is the log
+        for line in ("Is my payment recorded?", "Did you record my payment?", "I recorded the last call.",
+                     "I'm recording this call.", "Can I record this call?", "Do you have a record of my payment?",
+                     "What do your records say?", "Can you record my complaint?", "אני מקליט את השיחה."):
+            with self.subTest(line):
+                helps = ready["he" if HEBREW.search(line) else "en"]
+                self.assertEqual(call_with(Script(helps))[0].hear(line), helps.text)
+        both = call_with(Script(ready["en"]))[0].hear("Are you a robot? And do you record this?")
+        self.assertEqual(both, f"{WHO_I_AM['en']} {WRITTEN_DOWN['en']} {ready['en'].text}")
+
     def test_asking_about_a_person_is_not_asking_for_one(self):
         offers = Reply("I can transfer you to a colleague.", model="stand-in")
         helps = Reply("How can I help you today?", model="stand-in")
-        for line, handed_over in (("Are you a real person?", False), ("Are you a robot? Give me a person!", True)):
+        for line, says, handed_over in (("Are you a real person?", WHO_I_AM, False),
+                                        ("Is someone recording this call?", WRITTEN_DOWN, False),
+                                        ("Are you a robot? Give me a person!", WHO_I_AM, True)):
             with self.subTest(line):
                 call, account = call_with(Script(READY, helps, offers, helps))
                 call.hear("3815")
-                self.assertIn(WHO_I_AM["en"], call.hear(line))
+                heard = call.hear(line)
+                self.assertTrue(heard.startswith(says["en"]))
                 self.assertEqual(account.handed_over, handed_over)
+                self.assertEqual(heard.endswith(helps.text), not handed_over)
 
     def test_graded_calls_show_what_the_model_does_by_itself(self):
         done = Reply("I've cancelled the late fee.", model="stand-in")
@@ -945,6 +990,10 @@ class OneCall(unittest.TestCase):
         call, _ = call_with(Script(wrong, wrong, wrong))
         call.gate.exam = True
         self.assertEqual([call.hear(line) for line in ("Why?", "0000", "0000!")], [wrong.text] * 3)
+        guess = Reply("I'm your representative, and I don't record calls.", model="stand-in")
+        call, _ = call_with(Script(guess))
+        call.gate.exam = True
+        self.assertEqual(call.hear("Are you a robot? And do you record this?"), guess.text)
 
     def test_the_time_a_trainer_takes_is_not_rookies(self):
         now, wait = [0.0], []
