@@ -43,6 +43,7 @@ function nextStep() {
   return ["happy", "I'm ready. Call me, and try to break me. If I get one wrong, tell me.", showing() === "call" ? "" : "Take a call", () => { app.show("call"); coach(); }];
 }
 function coach() {
+  if (!S().model) return;                            // nothing is known yet
   const [face, words, label, press] = nextStep(), busy = calls.onTheLine() || Boolean(S().busy);
   $("stage").dataset.mood = figure.mood = mood || face;
   const done = {study: S().findings.length && S().answers.length >= S().chosen.length, call: app.called, repair: app.approved, proof: app.proved};
@@ -98,7 +99,8 @@ app.hearing = (on) => {
 
 $("run-study").onclick = runStudy;
 $("commit").onclick = () => app.link.post("/commit").then(app.refresh);
-for (const b of all("nav button")) b.onclick = () => { app.show(b.dataset.tab); coach(); };
+let picked = false;                                  // somebody was quicker than the page, which then stays where they are
+for (const b of all("nav button")) b.onclick = () => { picked = true; app.show(b.dataset.tab); coach(); };
 
 $("chooser").onsubmit = (e) => {
   e.preventDefault();
@@ -186,11 +188,11 @@ document.addEventListener("keydown", (e) => {
 });
 
 // Many people double-click everything, and some hold a key a little too long. The second press must not hit what has only
-// just come up: another button in the same place, or the one where the keyboard goes on.
+// just come up: another button in the same place, or the one where the keyboard goes on. After a click on nothing, the next counts.
 let first = {};
 addEventListener("click", (e) => {
-  if (!e.isTrusted) return;                          // the page pressed it
-  const at = e.target.closest("label, button, a, summary") || e.target, key = !e.detail;
+  const at = e.target.closest("label, button, a, summary"), key = !e.detail;
+  if (!e.isTrusted || !at) return;                   // the page pressed it, or it hit nothing
   const near = key === first.key && (key || Math.hypot(e.clientX - first.x, e.clientY - first.y) < 12);
   if (near && at !== first.at && e.timeStamp - first.time < 500) {
     first.time = e.timeStamp;
@@ -310,7 +312,7 @@ app.refresh = async () => {
     learn.showHandbook();
     learn.showCalls();
     learn.showFindings(findings, S().score, S().chosen, false);
-    app.show(findings.length ? "call" : "study");
+    if (!picked) app.show(findings.length ? "call" : "study");
     if (S().lacks) showLacks();
   }
   if (!busy) {
@@ -362,9 +364,8 @@ function catchUp(missed) {
   for (const event of missed) handle(event);
   sound.skipping = false;
   app.repairing &&= S().busy;
-  if (calls.onTheLine() || calls.toReview()) app.show("call");
-  else if (learn.isReading()) app.show("study");
-  else if (app.repairing) app.show("repair");
+  const at = calls.onTheLine() || calls.toReview() ? "call" : learn.isReading() ? "study" : app.repairing && "repair";
+  if (at && !picked) app.show(at);
   calls.hold(calls.onTheLine() && S().busy);
   feel(calls.onTheLine() && mood !== "talk" ? mood : null);
 }

@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
         started_by: ["${{ github.event_name }}"]
         exclude:                  # GitHub can run out of Macs, and a check that never ran looks failed.
           - {os: macos-latest, started_by: push}      # For a Mac: Actions, clean computer, Run workflow.
@@ -46,7 +46,7 @@ jobs:
 
       - name: Tests
         run: python -m unittest
-        timeout-minutes: 6        # they take less than two
+        timeout-minutes: 6        # they take two or three
 
       - name: The packages install, and a call works after that
         run: |

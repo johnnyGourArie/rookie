@@ -184,6 +184,19 @@ class Refused(Story, RepoTest):
         self.assertTrue(any(step.startswith("yes: Cancels the late fee Allowed") for step in steps), steps)
 
 
+class Early(Story, RepoTest):
+    def test_nothing_is_lost_when_somebody_is_quicker_than_the_page(self):
+        """It jumped back to its first view as soon as the server had answered. And after a click that came too early to
+        hit a button, the next one was taken for the other half of a double click."""
+        skills.copy_folder(config.SKILLS_DIR, self.root / "skills")
+        self.allow_everything()
+        seen = self.play("early.js")
+        self.assertEqual(seen["early"], [["repair", False, False], ["call", False, False]])      # nothing to press yet
+        self.assertEqual(seen["after"], ["call", True, False])
+        self.assertIn("It's my first day", seen["says"])
+        self.assertEqual((seen["asks"], seen["changed"]), ([True, False], "Late fee cancelled"))
+
+
 class Reload(Story, RepoTest):
     def test_the_page_can_be_opened_again_at_any_moment(self):
         self.allow_everything()
