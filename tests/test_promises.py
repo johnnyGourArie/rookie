@@ -1,3 +1,4 @@
+import json
 import unittest
 
 from rookie import config, gate, promises, skills
@@ -276,10 +277,11 @@ class WordsWithoutTheAction(unittest.TestCase):
                 self.assertEqual(promises.empty(text, set(), set(), rule), (None, set()))
                 for other in ("I've cancelled the late fee.", "I'll send you a payment link."):
                     self.assertEqual(promises.empty(other, set(), set(), rule)[0], 0)
-        folders = config.SKILLS_DIR, config.DAY_ONE_DIR
-        known = [skill for folder in folders for skill in skills.load_all(folder).values()]
-        rules = "\n".join(rule.text for skill in known for rule in skill.rules)
-        for text in EMPTY:                              # none of the rules we have switches anything off
+        day = json.loads((config.ROOT / "recordings" / "first-day" / "day.json").read_text(encoding="utf-8"))
+        learned = [moment["state"] for moment in day["moments"] if "state" in moment][-1]["skills"]
+        day_one = [rule.text for skill in skills.load_all(config.DAY_ONE_DIR).values() for rule in skill.rules]
+        rules = "\n".join(day_one + [rule["text"] for skill in learned for rule in skill["rules"]])
+        for text in EMPTY:                              # none of the rules a real model wrote switches anything off
             self.assertEqual(promises.empty(text, set(), set(), rules)[0], 0, text)
 
     def test_it_is_heard_when_the_id_is_said_to_be_right(self):

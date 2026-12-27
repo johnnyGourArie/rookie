@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from rookie import ask, config, gate, memory, pulls, scenarios, shadow, skills, trace
+from rookie import ask, config, gate, home_voice, memory, pulls, scenarios, shadow, skills, trace
 from rookie.config import Trouble, read_json, state_dir, write_json
 from rookie.fix import saved_mistake
 from rookie.standin import StandInModel
@@ -97,6 +97,15 @@ class RuleFiles(unittest.TestCase):
         skills.add_rule(folder, "credits", " \n ", "trainer")
         self.assertEqual(len(skills.load_all(folder)["credits"].rules), 1)
         self.assertNotIn("trainer", (folder / "credits.md").read_text(encoding="utf-8"))
+
+
+class WhoeverRunsTheTests(unittest.TestCase):
+    def test_nothing_of_theirs_is_used(self):
+        """A key in .env would cost them money here. Other rules, or one repaired mistake, would turn a test red."""
+        for place in (config.DOTENV, config.SKILLS_DIR, config.state_dir(), scenarios.REGRESSIONS, home_voice.FOLDER):
+            self.assertNotIn(config.ROOT, place.parents)
+        self.assertEqual([name for name in os.environ if name.endswith("_API_KEY") or name.startswith("ROOKIE_")],
+                         ["ROOKIE_STATE"])
 
 
 class FromTheSettings(unittest.TestCase):

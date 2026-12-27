@@ -60,8 +60,11 @@ class Recording(unittest.TestCase):
         rules = [rule for skill in state["skills"] for rule in skill["rules"]]
         self.assertTrue(any("five or more years" in rule["text"] for rule in rules))
         self.assertFalse(any("12 months" in rule["text"] and "waiver" in rule["text"] for rule in rules))
-        measured = server.Screen("local", None).scores()
-        self.assertTrue(state["scores"] == measured, "not the numbers in results/scores.json")
+        readme = (config.ROOT / "README.md").read_text(encoding="utf-8")
+        measured = re.findall(r"(?:handbook only|recorded calls|trainer's answers): (\d+), (one|three|five)", readme)
+        taught = {"one": 1, "three": 3, "five": 5}
+        self.assertEqual([(stage["passed"], stage["taught"]) for stage in state["scores"]["stages"]],
+                         [(int(right), taught[of_six]) for right, of_six in measured], "not the numbers in the README")
         approved = next(m["event"] for m in DAY["moments"] if m.get("event", {}).get("step") == "approved")
         self.assertTrue(approved["waited"].startswith("79"), approved["waited"])
 
