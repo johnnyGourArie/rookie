@@ -97,6 +97,7 @@ function suggest() {
     idea.onfocus = () => { if (idea.matches(":focus-visible")) idea.scrollIntoView({block: "nearest", inline: "nearest"}); };     // on a phone they stand in a strip
     return idea;
   }));
+  $("ideas").scrollLeft = 0;
 }
 
 // One line at a time: nobody can speak while Rookie is still answering. Returns false if this line has to wait.

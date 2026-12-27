@@ -16,7 +16,9 @@ require('./open')(async ({ page, tab, press, job, say, sayAndAllow, inSight, wal
   await shot('who-is-calling');
   await press('#start', '/call');
   await say("There's an extra charge on my bill. What is it?");
+  await page.evaluate(() => { document.getElementById('ideas').scrollLeft = 999; });     // a finger went through the ideas
   await say('3815');
+  seen.strip = await page.evaluate(() => document.getElementById('ideas').scrollLeft);
   seen.fee = await page.textContent('#account .news');
   await say('Can you cancel it? I have been here for years.');
   await shot('a-wrong-call');
