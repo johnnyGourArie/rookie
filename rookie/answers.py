@@ -11,8 +11,8 @@ from . import promises
 from .config import HEBREW
 from .hearing import (
     ABOUT, ASKS, ASKS_FOR_ID, ASKS_INSIDE, CAN_NOT, ENGLISH, GIVES_ID, ID_FIRST, INSIDE, JUST_DIGITS, KNOWS_ABOUT,
-    LIVE_OFFERS, MORE_HELP, NOT_NOW, NUMBER_WORD, OFFERING, OFFERS, ONLY, PARTS, PLAIN_NO, POINTS_BACK, SAYS_BYE,
-    SORRY, clear_offers, foreign,
+    LIVE_OFFERS, MORE_HELP, NOTHING_ELSE, NOTHING_MORE, NOT_NOW, NUMBER_WORD, OFFERING, OFFERS, ONLY, PARTS, PLAIN_NO,
+    POINTS_BACK, SAYS_BYE, SORRY, clear_offers, foreign,
 )
 from .lines import (
     ACTIONS, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, BYE, FORGOTTEN, NOT_ALLOWED, NOT_DONE, NOT_GRANTED,
@@ -89,9 +89,11 @@ class CheckedAnswers:
 
     def _leave_out(self, reply, heard: str) -> None:
         """Takes out the sentences about its own workings, such as "Let me check the payment skill first", unless the
-        caller asked about that. And after a goodbye, "Before you go, may I ask why you called today?\""""
+        caller asked about that. And after a goodbye, or "No, that's all", it asks for nothing more: not "Is there
+        anything else?", and not "Before you go, may I ask why you called today?\""""
         sentences = re.findall(r"(?:[^.!?]|(?<=\d)\.(?=\d))+[.!?]*\s*|[.!?]+\s*", reply.text)    # ₪49.90 is one number
-        leaves, may_know = bool(SAYS_BYE.search(heard)), ASKS_INSIDE.search(heard)
+        leaves = bool(SAYS_BYE.search(heard) or NOTHING_MORE.search(heard))
+        may_know = ASKS_INSIDE.search(heard)
         late = [n for n, one in enumerate(sentences) if leaves and NOT_NOW.search(one)]
         late += [n for n, one in enumerate(sentences) if late and n > late[0] and "?" in one]     # "Was it the bill?"
         late = range(late[0], max(late) + 1) if late else late
@@ -211,7 +213,7 @@ class CheckedAnswers:
         speaks of anything that a skill is about, a person may help: Rookie may offer one, or the program does. "I can't
         do that" may be about the bill, so then it has to name what the caller has just asked for."""
         no, named = self._refuses(words)
-        if self.wants_time and no:
+        if self.wants_another_way and (no or NOTHING_ELSE.search(words)):
             return True
         if not (self.maybe_not and no) or KNOWS_ABOUT.search(no):
             return False
@@ -223,7 +225,8 @@ class CheckedAnswers:
         that leads nowhere. Only the one for the ID and a new offer of its own need their answer first. It asks this
         once, and again only if the caller asks for the same thing by name again."""
         question = A_PERSON[self.language]
-        if not CAN_NOT.search(words) or re.search(OFFERS["hand_over"], words, re.I):
+        no = CAN_NOT.search(words) or self._says_it_cannot(words)
+        if not no or re.search(OFFERS["hand_over"], words, re.I):
             return words
         if question in self.told and not self._refuses(words)[1]:
             return words

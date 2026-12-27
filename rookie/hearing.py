@@ -109,11 +109,15 @@ LIMITS = re.compile(r"\b(?:only|unless|or)\b|\bif\b(?! you(?:['’]d| would)? (?
 CAN_NOT = re.compile(r"\b(?:can(?:no|['’])t|unable|not able|(?:do not|don['’]t) have)\b(?! (?:understand|hear|follow))"
                      r"|\b(?:can only|only able to) (?:help|assist)\b.*"
                      r"|\b(?:is not|isn['’]t) (?:covered|part of|something I)\b|\b(?:not|isn['’]t) possible\b"
+                     r"|\bno other (?:\w+ )?(?:options?|ways?|solutions?|arrangements?|possibilit\w+)\b"
                      r"|\byou(?:['’]ll|['’]d| will| would| may| might) (?:need|have|want) to"
                      r" (?:contact|visit|call|speak)\b"
                      "|לא (?:יכול|ניתן|אפשרי|נוכל|אוכל)|אי[ -]אפשר|אין (?:לי|(?:כל |שום )?אפשרות)|באפשרותי"
                      "|יכולה? (?:לעזור )?רק.*"
                      "|תצטר(?:ך|כי) (?:לפנות|להתקשר|לגשת)", re.I)
+# "Is there anything else you can do?" "I can only offer a payment link." To that question it is a no.
+NOTHING_ELSE = re.compile(r"\b(?:can only|only able to|the only (?:\w+ )?(?:option|way|thing))\b"
+                          r"|(?:האפשרות|הדרך|הדבר) היחיד", re.I)
 # "I can't help with phones, only with bills." That no is about phones.
 ONLY = re.compile(r"\bonly (?:with|for|about)\b.*|\bרק (?:עם|לגבי|על|ב\w+).*", re.I)
 NOT_FREE = {"add_travel_bundle": re.compile(r"\bbundle|חביל", re.I)}      # so the caller has to know about it first
@@ -128,11 +132,15 @@ POINTS_BACK = re.compile(r"\b(?:it|that|this|them|these|those)\b|\b(?:אות[ו�
 END_IT = re.compile(
     r"\b(?:cancel|end|terminate|close|stop|quit)\b[^.!?]*\b(?:contract|subscription|account|line|number|service)\b"
     r"|(?:לבטל|לסיים|לסגור|לנתק|תבטלי?|תסגרי?)[^.!?]*(?:חוזה|מנוי|קו|מספר|שירות)", re.I)
-# "Can I pay next month?" "Could you put it on hold?" No rule is about more time, so that is for a person too.
-MORE_TIME = re.compile(
+# "Can I pay next month?" "Could you put it on hold?" "Are there any other options?" There are no rules for more time or
+# for exceptions, so that is for a person too.
+ANOTHER_WAY = re.compile(
     r"\b(?:on hold|skip|postpone|defer|delay|pause|freeze|suspend|extension|due date|deadline|more time)\b"
     r"|\bpay(?: (?:it|that|you|them|all|everything|(?:this|the|my) \w+))?"
     r" (?:later|(?:next|another) (?:week|month|day|time))\b"
+    r"|\bother (?:\w+ )?(?:options?|ways?|solutions?|arrangements?|possibilit\w+)\b|\bmake an exception\b"
+    r"|\b(?:any|some)thing else (?:that )?you (?:can|could) (?:do|offer)\b|\bwhat else can (?:you|I|we) do\b"
+    r"|(?:אפשרו(?:ת|יות)|פתרון|דרך) אחר|עוד משהו ש(?:אפשר לעשות|(?:אתה|את) יכול)"
     r"|לדחות|דחיי?ה|להקפיא|לדלג|עוד (?:קצת |כמה )?(?:זמן|ימים)|(?:לשלם|אשלם)[^.!?]{0,20}(?:אחר כך|מאוחר|הבאה?)", re.I)
 # "I'd like to offer you 10% off. Would you like that?" is one offer.
 ASKS_ABOUT_THAT = re.compile(r"[.!]\s+(?=[^.!?]*\b(?:that|this|it|זה|כך|אות[והםן])\b[^.!?]*\?)")
@@ -212,6 +220,15 @@ BYE_HE = re.compile(r"להתראות|\bביי\b|יום (?:טוב|נעים)|לי�
 SAYS_BYE = re.compile(
     r"^(?!.*(?:\bbefore\b|\bwait[,.!]|\bone more\b|\banother\b|רגע|לפני ש|עוד (?:משהו|דבר|שאלה)))"
     r".*(?:\b(?:good ?)?bye\b|להתראות|\bביי\b)", re.I | re.S)
+# "No, that's all. Thank you." That is a goodbye, too. But "That's it" may be about a bill.
+NOTHING_MORE = re.compile(
+    r"^(?=.*\b(?:no|nope|nothing|thanks|thank you|לא|תודה)\b)"
+    r"(?:\W*(?:no|OK|okay|great|thanks|thank you|לא|תודה)\b[^.!?]{,30}[.!]+)?"       # "No, that explains it. ..."
+    r"\W*(?:(?:no|nope|OK|okay|great|perfect|well|thanks|thank you|I think|לא|תודה|טוב|אוקיי)\b\W*)*"
+    r"(?:that(?:['’]?s| is| was| will be) (?:all|it|everything)|(?:I have |there['’]?s )?nothing else|I['’]?m all set"
+    r"|זה הכו?ל)\b(?: (?:for (?:now|today)|I (?:need|want)(?:ed)?|to (?:ask|know|add)|להיום))*"
+    r"(?:\W*(?:thanks|thank you|תודה)\b[^.!?]*)?(?:[.!]+\s*(?:thanks|thank you|have a|you['’]ve|תודה)\b[^.!?]*)*"
+    r"[^\w?]*$", re.I | re.S)
 # "Yes, please. Goodbye." is a yes all the same. "OK. Goodbye." is not.
 YES_BYE = re.compile(r"^(\W*(?:yes|yeah|yep|please|do (?:it|that)|go ahead|כן|בבקשה|בטח)\b.*?)"
                      r"\W*(?:\b(?:good ?)?bye\b|להתראות|\bביי\b).*$", re.I | re.S)
@@ -220,7 +237,7 @@ NOT_NOW = re.compile(
     r"\banything else\b[^.!?]{,200}\?"
     r"|\b(?:why|what|reason)\b[^.!?]{,200}\b(?:call(?:ed|ing)?|contact|today)\b[^.!?]{,200}\?"
     r"|\b(?:log|record|note)\b[^.!?]{,200}\b(?:call(?:ed|ing)?|contact|reason)\b"
-    r"|\bhelps? (?:us|me)\b[^.!?]{,200} improve\b|עוד משהו[^.!?]{,200}\?|סיבת ה|(?:למה|מדוע) התקשרת", re.I)
+    r"|\bhelps? (?:us|me)\b[^.!?]{,200} (?:improve|better)\b|עוד משהו[^.!?]{,200}\?|סיבת ה|(?:למה|מדוע) התקשרת", re.I)
 # "I apologize for the confusion." The caller knows of none, if the answer before was held back.
 SORRY = re.compile(
     r"^\W*(?:I(?:['’]m| am)? (?:apologi[sz]e|sorry)|(?:my )?apologies|sorry) for (?:that|(?:the|any|my) (?:confusion"

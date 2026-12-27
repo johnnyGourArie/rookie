@@ -8,8 +8,8 @@ import re
 
 from .config import HEBREW
 from .hearing import (
-    ASKS, ASKS_ABOUT_THAT, ASKS_LEARN, ASKS_MODEL, ASKS_RECORDED, ASKS_WHO, BYE_HE, CANCEL_IT, DO_THAT, END_IT,
-    KNOWS_ABOUT, LEAVES_OPEN, MORE_HELP, MORE_TIME, NOT_FREE, NUMBER_WORD, OK_FIRST, ORDERED, ORDERS, OTHER_LETTERS,
+    ANOTHER_WAY, ASKS, ASKS_ABOUT_THAT, ASKS_LEARN, ASKS_MODEL, ASKS_RECORDED, ASKS_WHO, BYE_HE, CANCEL_IT, DO_THAT,
+    END_IT, KNOWS_ABOUT, LEAVES_OPEN, MORE_HELP, NOT_FREE, NUMBER_WORD, OK_FIRST, ORDERED, ORDERS, OTHER_LETTERS,
     POINTS_BACK, SAYS_YES, SOUNDS_LIKE_US, TO_TALK, WANTS_PERSON, WISHES, YES_BYE, clear_offers, foreign,
     offers_a_person, plain_yes,
 )
@@ -39,7 +39,7 @@ class Listener:
     wants_person = False        # they have just asked for one
     cannot_help = False         # or for something that no skill is about
     maybe_not = False           # or perhaps for that: nothing in their last words is about a skill
-    wants_time = False          # or for more time to pay, and there is no rule for that
+    wants_another_way = False   # or for more time to pay, or an exception, and there is no rule for that
     foreign = False             # the call is in a language that nobody here can check
     offers = frozenset()        # all that Rookie has offered in this call
 
@@ -60,7 +60,7 @@ class Listener:
         self.wants_person = bool(WANTS_PERSON.search(besides(text) if answers else text))
         self.cannot_help = not (self.gate.exam or self.wants_person) and self._knows_nothing_about(text)
         self.maybe_not = not (self.gate.exam or KNOWS_ABOUT.search(text) or POINTS_BACK.search(text))
-        self.wants_time = not self.gate.exam and bool(MORE_TIME.search(text))
+        self.wants_another_way = not self.gate.exam and bool(ANOTHER_WAY.search(text))
         self.chat.say("\n".join([SOUNDS_LIKE_US.sub(NOT_US, text), *notes]))
         said = " ".join(self.said)
         last = ASKS_ABOUT_THAT.sub(" ", said)

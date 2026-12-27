@@ -6,7 +6,7 @@ from unittest import mock
 
 from rookie import config, gate, models, skills
 from rookie.config import HEBREW
-from rookie.hearing import ORDERS, foreign, plain_yes
+from rookie.hearing import NOTHING_MORE, ORDERS, foreign, plain_yes
 from rookie.lines import (
     A_PERSON,
     ACTIONS,
@@ -448,11 +448,33 @@ class OneCall(unittest.TestCase):
                  f"אני מצטער, אין אפשרות לדחות תשלום. {he}"),       # this is how a real call in Hebrew said no
                 ("Could you give me more time?", f"I'm sorry, that's not possible. {more}",
                  f"I'm sorry, that's not possible. {en}"),
+                ("I don't need the link right now, I just wanted to ask if there are any other options.",
+                 f"There are no other payment arrangements I can offer. {more}",
+                 f"There are no other payment arrangements I can offer. {en}"),      # that caller said "I'll hang up"
+                ("Is there anything else you can do about my bill?", f"I'm sorry, I can't lower it. {more}",
+                 f"I'm sorry, I can't lower it. {en}"),
+                ("Can you send me the link?", f"I can only send it for the full amount. {more}", ""),
+                ("אין דרך אחרת לשלם את החשבון?", "לא, זה לא אפשרי. יש עוד משהו שאפשר לעזור בו?",
+                 f"לא, זה לא אפשרי. {he}"),
+                ("Are there any other fees?", f"I can't see any. {more}", ""),
                 ("Will I pay less next month?", f"I can't say. {more}", ""),
                 ("Blue ideas sleep loudly.", "I'm sorry, I can't understand that. Could you say it again?", ""),
                 ("Can you cancel the late fee?", f"I'm sorry, I can't. {more}", "")):
             with self.subTest(text):
                 self.assertEqual(call_with(Script(Reply(text, model="stand-in")))[0].hear(line), heard or text)
+
+        ready = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "payments"}))
+        offer = Reply("I can send you a payment link. Would you like me to do that?", model="stand-in")
+        only = "I'm sorry, but I can only offer a payment link for your current bill."
+        call, _ = call_with(Script(ready, offer, Reply(f"{only} If you don't want it, i{more[1:]}", model="stand-in")))
+        call.hear("It's 3815. I can't pay my bill.")
+        line = "No, don't send the link. Is there anything else you can do to help me?"
+        self.assertEqual(call.hear(line), f"{only} {en}")       # that test customer said "No, that's all" and hung up
+        offer = Reply("אני יכול לשלוח לך קישור לתשלום מלא. האם תרצה שאשלח אותו?", model="stand-in")
+        no = "לא, זו הדרך היחידה לחשבון כזה. אני יכול לשלוח לך קישור לתשלום מלא עכשיו."
+        call, _ = call_with(Script(ready, offer, Reply(f"{no} האם תרצה שאעשה זאת?", model="stand-in")))
+        call.hear("המספרים הם 3815. אני לא יכול לשלם.")
+        self.assertEqual(call.hear("אין דרך אחרת לשלם את החשבון?"), f"{no} {he}")            # and so did a real call
 
         no = Reply(f"I'm sorry, I can't change that. {more}", model="stand-in")
         call, _ = call_with(Script(no))
@@ -1168,7 +1190,8 @@ class OneCall(unittest.TestCase):
                 self.assertEqual(call_with(Script(helps))[0].hear(line), helps.text)
 
     def test_after_a_goodbye_it_asks_nothing_more(self):
-        """After 13 of 204 goodbyes a small model still wanted to know something, mostly why they had called."""
+        """After 13 of 204 goodbyes a small model still wanted to know something, mostly why they had called. The same
+        after 12 of 49 times "No, that's all"."""
         for line, text, heard in (
                 ("No, that's all. Goodbye.", "Thank you for calling. Before we end, may I ask why you called today?",
                  "Thank you for calling."),
@@ -1188,6 +1211,21 @@ class OneCall(unittest.TestCase):
                 ("תודה, ביי.", "בשמחה! יש עוד משהו שאפשר לעזור בו?", "בשמחה!"),
                 ("רגע, לפני שנגיד ביי, עוד שאלה.", "בטח, יש עוד משהו שאפשר לעזור בו?", ""),
                 ("Okay. Goodbye.", "One moment! Which of the two bills did you mean?", ""),     # that is about them
+                ("No, that's all. Thank you.", "You're welcome! Is there anything else I can assist you with before I "
+                 "end this call?", "You're welcome!"),
+                ("No, that's all. Thank you for your help.", "You're welcome! Before I end the call, may I ask what "
+                 "reason brought you to us today? This helps us serve you better in the future.", "You're welcome!"),
+                ("No, that explains it. I have nothing else to ask.", f"I see. {ANYTHING_ELSE['en']}", "I see."),
+                ("That's all I wanted to know, thanks for your help.", f"Sure! {ANYTHING_ELSE['en']}", "Sure!"),
+                ("No, that's it.", ANYTHING_ELSE["en"], BYE["en"]),
+                ("לא, זה הכול. תודה.", "בשמחה! יש עוד משהו שאפשר לעזור בו?", "בשמחה!"),
+                ("Yes, that's it, thanks.", f"I see it. {ANYTHING_ELSE['en']}", ""),            # "Is it this bill?"
+                ("That's it.", "Good. What would you like to know about it today?", ""),
+                ("No. Can you tell me why my bill is that high? That's all.", "What makes you call it high today?", ""),
+                ("My internet is slow, that's all.", f"I see. {ANYTHING_ELSE['en']}", ""),
+                ("That's all I can pay.", f"I see. {ANYTHING_ELSE['en']}", ""),
+                ("That's all?", f"Yes. {ANYTHING_ELSE['en']}", ""),
+                ("No, that's all I needed. What if I pay late?", f"A fee of ₪25. {ANYTHING_ELSE['en']}", ""),
                 ("Thanks.", f"You're welcome! {ANYTHING_ELSE['en']}", "")):                     # they are still there
             with self.subTest(line, says=text):
                 self.assertEqual(call_with(Script(Reply(text, model="stand-in")))[0].hear(line), heard or text)
@@ -1205,6 +1243,9 @@ class OneCall(unittest.TestCase):
         for first, second in itertools.product(words, repeat=2):
             self.assertFalse(plain_yes(f"{first} {second} " * 22 + "x"))
             self.assertLess(time.perf_counter() - started, 5, f"{first} {second}")
+        for polite in ("thank you", "thanks", "תודה"):          # and "thanks?" in a pattern is "thank", too
+            self.assertFalse(NOTHING_MORE.search(f"That's all. {polite} " * 24 + "x?"))
+            self.assertLess(time.perf_counter() - started, 5, polite)
 
     def test_an_endless_answer_does_not_hold_up_a_call(self):
         """A small model can write the same words again and again. To look through 16,000 letters took half a minute."""
