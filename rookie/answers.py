@@ -10,9 +10,8 @@ import re
 from . import promises
 from .config import HEBREW
 from .hearing import (
-    ABOUT, ASKS, ASKS_ABOUT_THAT, ASKS_FOR_ID, ASKS_WHO, CAN_NOT, END_IT, ENGLISH, GIVES_ID, ID_FIRST, INSIDE,
-    JUST_DIGITS, KNOWS_ABOUT, LIVE_OFFERS, MORE_HELP, NOT_FREE, NUMBER_WORD, OFFERING, OFFERS, ONLY, PARTS,
-    PLAIN_NO, POINTS_BACK, SAYS_YES, SORRY, WISHES, clear_offers, foreign, offers_a_person,
+    ABOUT, ASKS, ASKS_FOR_ID, CAN_NOT, ENGLISH, GIVES_ID, ID_FIRST, INSIDE, JUST_DIGITS, KNOWS_ABOUT, LIVE_OFFERS,
+    MORE_HELP, NUMBER_WORD, OFFERING, OFFERS, ONLY, PARTS, PLAIN_NO, POINTS_BACK, SORRY, clear_offers, foreign,
 )
 from .lines import (
     ACTIONS, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, FORGOTTEN, NOT_ALLOWED, NOT_DONE, NOT_GRANTED,
@@ -152,11 +151,6 @@ class CheckedAnswers:
         said += [digits for digits in repeated if self._was_said(digits)]
         return next((digits for digits in said if digits not in checked), "")
 
-    def _was_said(self, digits: str) -> bool:
-        """A model may invent digits. Number words count too, because speech can arrive as words."""
-        return (digits in re.sub(r"\D", "", self.heard)
-                or len(NUMBER_WORD.findall(self.heard)) >= len(digits))
-
     def _offers(self, text: str) -> list:
         """What the text offers, and where. Before the ID is right, only on live calls: there "Before I can help you
         with a payment plan, ..." offers nothing, and a person may always be offered."""
@@ -184,31 +178,6 @@ class CheckedAnswers:
                 return at, OLD_RULES, skill
             return at, NO_PERSON if action == "hand_over" else NO_RULES, None
         return 0, None, None
-
-    def _wishes(self) -> list:
-        """The skills for what the caller asked for, if Rookie has not read them yet."""
-        skills = {action: self.gate.policy.actions.get(action) for action in WISHES}
-        return [skill for action, skill in skills.items() if skill in self.skills and skill not in self.read
-                and re.search(WISHES[action], self.heard, re.I)]
-
-    def _knows_nothing_about(self, text: str) -> bool:
-        """The caller wants something that no skill is about. Then the handbook says: hand the call to a person."""
-        told = re.findall(r"[^\W\d]{2,}", ASKS_WHO.sub("", self.heard))        # more than "Hi" and the digits
-        ends = END_IT.search(text) and not KNOWS_ABOUT.search(text)
-        return bool(ends or len(told) > 2 and not KNOWS_ABOUT.search(self.heard))
-
-    def _yes_to(self, said: str, text: str) -> str:
-        """What the caller has just said yes to: one action, or a person who takes the call. "I can cancel this fee for
-        you" counts without a question too, but not if it costs money."""
-        last = ASKS_ABOUT_THAT.sub(" ", said)
-        if self.gate.exam or MORE_HELP.search(last) or not SAYS_YES.search(text):
-            return ""
-        asks = ASKS.search(last)
-        if asks and offers_a_person(said):
-            return "hand_over"
-        offered = self.offered if asks else clear_offers(last)
-        can = set(self.gate.policy.actions) if asks else {*self.gate.policy.actions, "hand_over"} - set(NOT_FREE)
-        return "".join(offered & can) if len(offered) == 1 else ""
 
     def _refuses(self, words: str) -> tuple:
         """The words in which Rookie says that it can't, and what the caller has just asked for by name in them."""
