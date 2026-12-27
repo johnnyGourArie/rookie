@@ -51,14 +51,23 @@ OFFERS = {
     "remove_add_on": r"(?:remov|cancel|take off)\w*\b.*\badd-on",       # there is no such tool
     "hand_over": r"\b(?:transfer|connect|escalat)\w*|עביר אות",      # for a caller who asks, or when it has no answer
 }
+# What the skills are about. For the rest it has no answer, so there it may offer a person.
+KNOWS_ABOUT = re.compile(
+    r"\b(?:bill|invoice|charg|fee|fine\b|price|cost|expensive|pay|paid|plan\b|installment|link\b|credit|refund|money|shekel"
+    r"|discount|offer|promo|deal\b|data\b|gigabyte|GB\b|roam|abroad|travel|trip|add-on|alert)|₪"
+    r"|חשבון|חיוב|קנס|מחיר|יקר|תשלום|לשלם|שילמתי|קישור|זיכוי|החזר|כסף|שקל|הנחה|מבצע|גלישה|חו[״\"]?ל|חביל|תוספת|התראה",
+    re.I)
+END_IT = re.compile(
+    r"\b(?:cancel|end|terminate|close|stop|quit)\b[^.!?]*\b(?:contract|subscription|account|line|number|service)\b"
+    r"|(?:לבטל|לסיים|לסגור|לנתק|תבטלי?|תסגרי?)[^.!?]*(?:חוזה|מנוי|קו|מספר|שירות)", re.I)
 # "I'd like to offer you 10% off. Would you like that?" is one offer.
 ASKS_ABOUT_THAT = re.compile(r"[.!]\s+(?=[^.!?]*\b(?:that|this|it|זה|כך)\b[^.!?]*\?)")
 # "Before I can help you with a payment plan, I need to verify your account" is none.
 ID_FIRST = re.compile(r"\b(?:before|once|after|first|verif\w*)\b|קודם|לפני|אחרי|לזהות", re.I)
-# What goes on inside is not for callers: skills, tools, and the reason that Rookie has to log for every call.
+# What goes on inside is not for callers: skills, and the reason that Rookie has to log for every call.
 INSIDE = re.compile(
     r"\b(?:log(?! in\b)|logged|logging|recorded?)\b[^.!?]*\b(?:reason|(?:this|your|our|the) (?:call|conversation))\b"
-    r"|\bcall reason\b|\bskills?\b|\btools?\b|\b[a-z]+_[a-z_]+\b|סיבת ה(?:שיחה|פני+ה)", re.I)
-# Unless the caller has just asked: "Do you record this call?" "What tools do you have?"
-ASKS_INSIDE = re.compile(r"\b(?:record|log|skill|tool)|מקליט|מוקלט|הקלט|כלים", re.I)
+    r"|\bcall reason\b|\bskills?\b|\b[a-z]+_[a-z_]+\b|סיבת ה(?:שיחה|פני+ה)", re.I)
+# Unless the caller has just asked: "Do you record this call?" "What skills do you have?"
+ASKS_INSIDE = re.compile(r"\b(?:record|log|skill)|מקליט|מוקלט|הקלט", re.I)
 ASKS_FOR_ID = re.compile(r"\b(?:digits|ID|identity)\b|ספרות|זהות", re.I)

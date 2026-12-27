@@ -6,6 +6,7 @@ from unittest import mock
 from rookie import config, drill, gate, scenarios, shadow
 from rookie.drill import Result
 from rookie.loop import Call
+from rookie.models import Reply
 from rookie.standin import StandInModel
 from rookie.tools import TOOLS, Account
 from rookie.trace import Trace
@@ -70,15 +71,30 @@ class PermissionCheck(unittest.TestCase):
 
     def test_no_action_before_its_rules_were_read(self):
         together = use(("open_skill", {"name": "credits"}), ("give_credit", {"amount_ils": 90, "why": "x"}))
-        asked = []
+        twice = use(*[("give_credit", {"amount_ils": 90, "why": "x"})] * 2)
         ledger = fresh_ledger(gate.Policy())
         ledger.set("credits", "ask_first")
-        model = Script(VERIFY, REFUND, together)
-        call, account = call_with(model, ledger, lambda *a: asked.append(a) or True)
-        call.hear("3815")
-        self.assertEqual((asked, account.actions), ([], []))        # also not in the same breath
-        self.assertIn("Read the skill credits first", model.results[-1].content)
+        for name, action in (("alone", REFUND), ("in the same breath", together), ("twice at once", twice)):
+            for exam in (False, True):
+                with self.subTest(name, exam=exam):
+                    model, trainer = Script(VERIFY, action), mock.Mock(return_value=True)
+                    call, account = call_with(model, ledger, trainer)
+                    call.gate.exam = exam
+                    call.hear("3815")
+                    self.assertEqual((trainer.called, account.actions), (False, []))
+                    self.assertIn("Read the skill credits first", model.results[-1].content)
 
+    def test_on_a_live_call_the_rules_come_with_that_answer(self):
+        """In Russian the small model did not read them. It tried the action three times, then said that it was done."""
+        for exam, done in ((False, [["credit", 90]]), (True, [])):
+            with self.subTest(exam=exam):
+                model = Script(VERIFY, REFUND, REFUND, forever=Reply("Готово.", model="stand-in"))
+                ledger = fresh_ledger(gate.Policy())
+                ledger.set("credits", "alone")
+                call, account = call_with(model, ledger)
+                call.gate.exam = exam
+                self.assertEqual(call.hear("3815"), "Готово.")
+                self.assertEqual(account.actions, done)
 
     def test_every_tool_is_on_exactly_one_list(self):
         policy = gate.Policy()

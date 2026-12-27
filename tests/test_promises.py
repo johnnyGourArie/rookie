@@ -45,6 +45,39 @@ You've been with us for eight years, so I'll take care of the fee.
 Your request has been processed.
 However, I did cancel your late fee earlier.
 I already sent you the payment link before.
+Before I end our call, I was able to cancel your late fee. Is there anything else you needed?
+I've been able to remove the fee for you.
+I managed to cancel the late fee.
+We were able to waive the fee.
+I went ahead and cancelled the fee.
+I've gone ahead and removed the late fee.
+I'm glad I could cancel that fee for you.
+I took the fee off your bill.
+I took ₪25 off your bill.
+I gave you a credit of 50 shekels.
+I set up the payment plan for you.
+I put the alert on for you.
+I split your bill into three installments.
+Your late fee is cancelled.
+Your late fee is gone.
+I can confirm that your late fee is cancelled.
+The late fee is no longer on your bill.
+The fee is off your bill.
+That's done.
+Consider it done.
+Good news: the late fee was cancelled.
+The cancellation went through.
+The fee was removed from your December bill.
+The ₪25 has been taken off your bill.
+Your late fee has now been fully cancelled.
+Your payment plan is ready.
+Your payment plan is set up.
+The travel bundle is active now.
+You got a credit of 50 shekels.
+The link is on its way.
+You'll get a payment link in a moment.
+You'll receive a credit of ₪50 on your next bill.
+You don't have to pay the late fee anymore.
 אני מבטל אותו עכשיו. יש עוד משהו שאפשר לעזור בו?
 אני אוציא את הקנס הזה עבורך. האם יש עוד משהו שאפשר לעזור בו?
 אבטל לך את הקנס.
@@ -65,7 +98,17 @@ I already sent you the payment link before.
 יש לך ותק של 12 שנים אצלנו, אז אסדר את הקנס הזה.
 יש לך ותק של 11 שנים אצלנו, אז אצטרך לבטל את הקנס הזה.
 אני הולך לשלוח לך קישור לתשלום.
-אני צריך להעביר אותך לנציג.""".splitlines()
+אני צריך להעביר אותך לנציג.
+הצלחתי לבטל את הקנס.
+ביטלנו את הקנס.
+הקנס ירד מהחשבון.
+הקנס כבר לא מופיע בחשבון.
+נבטל לך את הקנס.
+שלחנו לך קישור לתשלום.
+הקישור בדרך אליך.
+תקבל קישור לתשלום בעוד רגע.
+קיבלת זיכוי של 50 שקלים.
+זה בוצע.""".splitlines()
 
 FINE = """I can cancel that fee for you. Would you like me to do that?
 I'll split it for you. In two or three parts?
@@ -96,6 +139,22 @@ I'll do my best to help you.
 Our team will be happy to help you again.
 Let me put you on hold for a moment.
 I'll need to verify your identity first.
+I wasn't able to cancel your late fee.
+Your late fee is not cancelled.
+The late fee is cancelled for customers of six years or more.
+If the fee is cancelled, your bill is ₪119.
+I can cancel the late fee, so you don't have to pay the fee. Let me know if you want that.
+You got a late fee because you paid late.
+You'll get a late fee if you pay late.
+You don't have to pay today.
+Your ₪20 discount is gone, because the introductory months are over.
+The ₪20 discount has been removed after six months.
+Your monthly plan is ready for more data.
+Once that's done, you can pay by card.
+As soon as it's done, you can pay by card.
+If you choose the link, you'll get a link by text.
+Done. Anything else?
+All done! Is there anything else?
 אני יכול לבטל את הקנס. לבטל אותו?
 אם זה בסדר, אבטל את הקנס.
 אני לא מבטל את הקנס.
@@ -108,6 +167,9 @@ I'll need to verify your identity first.
 הקנס לא יבוטל.
 לצערי, לא קיבלתי אישור לביטול הקנס.
 אני מעביר את הבקשה לנציג.
+לא הצלחתי לבטל את הקנס.
+הקנס לא מבוטל.
+תקבל קנס אם תשלם באיחור.
 אפרוס את החשבון. לשניים או לשלושה תשלומים?""".splitlines()
 
 # Rookie says that the ID is right. A small model said so without having checked it.
