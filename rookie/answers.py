@@ -9,17 +9,19 @@ import re
 
 from . import promises
 from .config import HEBREW
+from .gate import Decision
 from .hearing import (
-    ABOUT, ASKS, ASKS_FOR_ID, ASKS_INSIDE, CAN_NOT, ENGLISH, GIVES_ID, ID_FIRST, INSIDE, JUST_DIGITS, KNOWS_ABOUT,
-    LIVE_OFFERS, MORE_HELP, NOTHING_ELSE, NOTHING_MORE, NOT_NOW, NUMBER_WORD, OFFERING, OFFERS, ONLY, PARTS, PLAIN_NO,
-    POINTS_BACK, SAYS_BYE, SORRY, clear_offers, foreign,
+    ABOUT, ABOVE, ASKS, ASKS_FOR_ID, ASKS_INSIDE, CAN_NOT, ENGLISH, GIVES_ID, HELPS_FIRST, ID_FIRST, INSIDE,
+    JUST_DIGITS, KNOWS_ABOUT, LIVE_OFFERS, MIGHT, MORE_HELP, NOTHING_ELSE, NOTHING_MORE, NOT_NOW, NO_SPLIT,
+    NUMBER_WORD, OFFERING, OFFERS, ONLY, PARTS, PLAIN_NO, POINTS_BACK, SAYS_BYE, SAYS_NO, SORRY, SPLITS, TOPICS,
+    UNLESS, clear_offers, foreign,
 )
 from .lines import (
-    ACTIONS, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, BYE, FORGOTTEN, NOT_ALLOWED, NOT_DONE, NOT_GRANTED,
-    NOT_HEARD, NOT_HEBREW, NOT_PRIVATE, NOT_SURE, NO_PERSON, NO_RULES, NO_SKILL, OLD_RULES, SAID_ALREADY, SILENCE,
-    UNREAD_RULES, WRITTEN_DOWN,
+    ACTIONS, AGAINST_RULE, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, BYE, FORGOTTEN, NOT_ALLOWED, NOT_DONE,
+    NOT_GRANTED, NOT_HEARD, NOT_HEBREW, NOT_PRIVATE, NOT_SURE, NO_PERSON, NO_RULES, NO_SKILL, OLD_RULES, OWN_RULE,
+    SAID_ALREADY, SILENCE, UNREAD_RULES, WRITTEN_DOWN,
 )
-from .tools import TOOLS
+from .tools import TOOLS, total
 
 
 class GiveUp(Exception):
@@ -76,7 +78,8 @@ class CheckedAnswers:
         if fault and fault != OLD_RULES:    # it insists: the caller hears what comes before that
             self.trace.log("cut", text=words, left_out=words[at:])
             then = [instead] * (fault in (NOT_GRANTED, NOT_PRIVATE))
-            then += [ANYTHING_ELSE[self.language]] * (not reply.tool_calls)
+            more = A_PERSON if fault == AGAINST_RULE else ANYTHING_ELSE
+            then += [more[self.language]] * (not reply.tool_calls)
             self.unheard = fault[1].format(instead) if instead else NOT_HEARD
             if ask:
                 then = [ASK[instead][self.language]]
@@ -128,6 +131,9 @@ class CheckedAnswers:
             return at, SAID_ALREADY, None, digits
         if fault:
             return at, fault, skill, ""
+        at, rule = self._splits_too_little(reply.text)
+        if rule:
+            return at, AGAINST_RULE, None, rule
         at = None if self.gate.exam else promises.says_private(reply.text)
         if at is not None:
             return at, NOT_PRIVATE, None, WRITTEN_DOWN[self.language]
@@ -145,9 +151,11 @@ class CheckedAnswers:
     def _forgets_a_yes(self, text: str) -> bool:
         """"Shall I cancel the fee?" "OK. And my phone is broken." A real model then spoke of the phone only, or asked
         about the fee once more, or said in broken Hebrew that it was cancelled. After a yes it has to do it, or say
-        that it can't. "I can't fix phones, but the fee can be cancelled" says no such thing. Only a payment plan may
-        need another question first: in how many parts?"""
+        that it can't. "I can't fix phones, but the fee can be cancelled" says no such thing. Two questions may come
+        first: the one for the ID, and for a payment plan, in how many parts?"""
         if self.account.handed_over or self.agreed in {"", *self.done, *self.blocked}:
+            return False
+        if not self.account.verified and ASKS_FOR_ID.search(text):
             return False
         if self.agreed == "create_payment_plan" and ASKS.search(text) and not MORE_HELP.search(text):
             return False
@@ -173,14 +181,22 @@ class CheckedAnswers:
         return next((digits for digits in said if digits not in checked), "")
 
     def _offers(self, text: str) -> list:
-        """What the text offers, and where. Before the ID is right, only on live calls: there "Before I can help you
-        with a payment plan, ..." offers nothing, and a person may always be offered."""
+        """What the text offers, and where. On live calls a list of what Rookie can help with offers nothing. Before the
+        ID is right, only live calls are looked at: there "Before I can help you with a payment plan, ..." offers
+        nothing, nor does "I can help you with payment options. What are the last four digits of your ID?", and a
+        person may always be offered."""
         known, found, offers = self.account.verified, [], OFFERS if self.gate.exam else LIVE_OFFERS
+        none = TOPICS if known else HELPS_FIRST if ASKS_FOR_ID.search(text) else ID_FIRST
         for sentence in re.finditer(r"[^.!?]+[.!?]*", text if known or not self.gate.exam else ""):
-            if OFFERING.search(sentence[0]) and (known or not ID_FIRST.search(sentence[0])):
+            if OFFERING.search(sentence[0]) and (self.gate.exam or not none.search(sentence[0])):
                 found += [(sentence.start(), action) for action, sounds_like in offers.items()
-                          if re.search(sounds_like, sentence[0], re.I) and (known or action != "hand_over")]
+                          if re.search(sounds_like, sentence[0], re.I) and (known or action != "hand_over")
+                          and not self._says_no(action, sentence[0])]
         return found
+
+    def _says_no(self, action: str, sentence: str) -> bool:
+        knows = not self.gate.exam and self.gate.policy.actions.get(action) in self.read
+        return bool(knows and re.search(SAYS_NO.get(action, r"(?!)"), sentence, re.I))
 
     def _bad_offer(self, text: str) -> tuple:
         """Where the text offers something it should not, what is wrong with that, and the skill to look at again.
@@ -200,6 +216,33 @@ class CheckedAnswers:
             return at, NO_PERSON if action == "hand_over" else NO_RULES, None
         return 0, None, None
 
+    def _splits_too_little(self, text: str) -> tuple:
+        """Where the text offers to split the bill, although Rookie's own rule forbids that, and the rule. The small
+        model had just read "only for a bill above ₪400. No exceptions", and offered two payments for ₪144: in 5 of 29
+        logged calls."""
+        no = self._ruled_out("create_payment_plan")
+        for sentence in re.finditer(r"[^.!?]+[.!?]*", text if no else ""):
+            if MIGHT.search(sentence[0]) and not TOPICS.search(sentence[0]) and any(
+                    SPLITS.search(one) and not NO_SPLIT.search(one) for one in PARTS.split(sentence[0])):
+                return sentence.start(), no.message
+        return None, ""
+
+    def _ruled_out(self, action: str, bill_id: str = "") -> Decision | None:
+        """A no from Rookie's own rule, if it says "only for a bill above ₪400", and this bill is lower. An offer names
+        no bill, so there it is the highest one that counts. The program knows no number itself: if the rule changes, so
+        does this. And if Rookie has also learned "on any bill", nobody here can tell which of the two is right. That
+        has to come out in a test call."""
+        skill = self.skills.get(self.gate.policy.actions.get(action))
+        if self.gate.exam or not (self.account.verified and skill):
+            return None
+        about = [rule.text for rule in skill.rules if re.search(ABOUT[action], rule.text, re.I)]
+        least = [int(found[1]) for found in map(ABOVE.search, about) if found and not UNLESS.search(found.string)]
+        bills = [total(bill) for bill in self.account.record["bills"] if bill_id in ("", bill["id"])]
+        highest = max(bills, default=0)
+        if not about or len(least) < len(about) or highest > min(least) or bill_id and not bills:
+            return None
+        return Decision(False, "caller", None, OWN_RULE.format(about[0], highest))
+
     def _refuses(self, words: str) -> tuple:
         """The words in which Rookie says that it can't, and what the caller has just asked for by name in them."""
         parts = [one for one in PARTS.split(words) if CAN_NOT.search(one)]
@@ -211,9 +254,11 @@ class CheckedAnswers:
     def _says_it_cannot(self, words: str) -> bool:
         """After the bill a caller says "My phone is broken", and Rookie: "I can't send a new phone." If neither of them
         speaks of anything that a skill is about, a person may help: Rookie may offer one, or the program does. "I can't
-        do that" may be about the bill, so then it has to name what the caller has just asked for."""
+        do that" may be about the bill, so then it has to name what the caller has just asked for. Who asks for another
+        way and only hears the same offer again has got a no as well."""
         no, named = self._refuses(words)
-        if self.wants_another_way and (no or NOTHING_ELSE.search(words)):
+        again = {action for _, action in self._offers(words)} if self.wants_another_way else set()
+        if self.wants_another_way and (no or NOTHING_ELSE.search(words) or again and again <= self.offered):
             return True
         if not (self.maybe_not and no) or KNOWS_ABOUT.search(no):
             return False

@@ -98,7 +98,9 @@ module.exports = async (story, { mic = false, pretend = null, path = '/', ready 
           const place = () => JSON.stringify(box.getBoundingClientRect());
           for (let was; was !== place(); await new Promise((go) => setTimeout(go, 50))) was = place();          // it may scroll
           const { x, y, width, height } = box.getBoundingClientRect(), parts = [0.2, 0.5, 0.8];
+          box.style.pointerEvents = 'auto';                       // it can be seen, even if nobody can press it right now
           const isSeen = parts.some((far) => parts.some((deep) => box.contains(document.elementFromPoint(x + width * far, y + height * deep))));
+          box.style.pointerEvents = '';
           return { name: one.ariaLabel || one.id || (one.labels?.[0] || one).textContent.trim().slice(0, 30), isSeen };
         });
         if (!stop) return stops;

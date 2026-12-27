@@ -53,6 +53,7 @@ NOT_SO = "(Phone system: the caller has not heard your last words, because they 
 YES_FIRST = "Not done yet: you have just asked the caller about this. Do it when the caller says yes."
 COSTS_MONEY = ("Not done: this costs the caller money, and nobody has talked about it yet. If the rules allow it, "
                "offer it and wait for the answer.")
+OWN_RULE = "Your own rule says: “{}” The bill is ₪{}."
 JUST_SAID = ("(Phone system: that question is answered. The caller has just heard: “{}” Say nothing more about it. "
              "Ask how you can help, or go on with what the caller wants.)")
 ASKED = ("(Phone system: the caller has not heard that you do it, because you have not done it. The caller heard: "
@@ -81,6 +82,8 @@ NOT_PRIVATE = ("say that nobody keeps or hears the call",
                "(Phone system: the caller has not heard that, because it is not true. Say: {})")
 OLD_RULES = ("offer something without a fresh look at its rules",
              "(Phone system: the caller has not heard that. Look at the rules again, then answer again.)\n{}")
+AGAINST_RULE = ("offer what its own rule forbids",
+                "(Phone system: the caller has not heard that. {} Answer again, and offer only what your rules allow.)")
 NO_PERSON = ("offer a person instead of an answer",
              "(Phone system: the caller has not heard that. Do not offer a person. If the caller asked for "
              "one, use hand_over now. Otherwise say what the rules you have read allow, or say no kindly.)")

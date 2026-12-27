@@ -1,9 +1,13 @@
 // The recorded first day, as a visitor sees it: listen, pause, jump to every chapter, watch it all, look around.
-const pretend = () => {                           // measure every voice that is played to its end
+const pretend = () => {                           // measure every voice that is played to its end, and count the tones
   window.heard = [];
-  const Real = window.Audio;
+  window.players = [];
+  window.tones = 0;
+  const Real = window.Audio, tone = AudioContext.prototype.createOscillator;
+  AudioContext.prototype.createOscillator = function () { window.tones += 1; return tone.call(this); };
   window.Audio = function () {
     const audio = new Real();
+    window.players.push(audio);
     audio.addEventListener('ended', () => { if (window.rookie?.sound.line) window.heard.push([window.rookie.sound.line.seconds, audio.duration]); });
     return audio;
   };
@@ -36,6 +40,18 @@ require('./open')(async ({ page, walk, shot }) => {
   const hint = () => page.textContent('#hint'), before = await hint();
   await page.waitForTimeout(1500);
   seen.stoodStill = await hint() === before;
+  await page.click('.parts button:nth-child(2)');
+  await page.waitForSelector('#pick-up', { state: 'visible' });
+  seen.inThePause = await page.evaluate(async () => {
+    const pause = document.querySelector('.bar-of-tour > button'), wait = (ms) => new Promise((go) => setTimeout(go, ms));
+    pause.click();                                // while the phone rings
+    const before = window.tones;
+    await wait(3000);
+    document.querySelector('.parts button:nth-child(4)').click();
+    pause.click();                                // before Rookie has said a word
+    await wait(1000);
+    return [window.tones - before, window.players.filter((one) => !one.paused).length, document.querySelector('#hint').textContent.length > 0];
+  });
   await page.click('.parts button:nth-child(3)');
   await chapter(3);
   await page.keyboard.press(' ');

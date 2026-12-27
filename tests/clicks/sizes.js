@@ -73,17 +73,43 @@ require('./open')(async ({ page, walk }) => {
   // With only a keyboard, in the paused tour: what the Tab key stops at is not behind what Rookie says. The shade reaches the bar.
   seen.stops = [];
   seen.unshaded = [];
+  // The pause also stops a scroll that is on its way. After a look around, Play goes back to what Rookie talks about.
+  seen.drifted = [];
+  seen.back = [];
+  const play = async () => {
+    await page.click('.bar-of-tour > button');
+    seen.back.push(await page.waitForFunction(() => {
+      const [lit, says, bar] = ['.light.on i', '#stage', '.bar-of-tour'].map((part) => document.querySelector(part)?.getBoundingClientRect());
+      return lit && lit.bottom > says.bottom + 20 && lit.top < bar.top - 20;
+    }, null, { timeout: 3000 }).then(() => true, () => false));
+  };
   for (const size of TINY) {
     const [width, height] = size.split('x').map(Number);
     await page.setViewportSize({ width, height });
-    await page.click('.parts button:nth-child(3)');
-    await page.click('.bar-of-tour > button');
-    await page.waitForFunction(() => document.body.dataset.tour === 'paused');
+    for (const early of [true, false]) {                        // before the chapter begins, and while the page moves
+      seen.drifted.push(await page.evaluate(async (early) => {
+        const pictures = async (n) => { for (; n > 0; n -= 1) await new Promise(requestAnimationFrame); };
+        const [chapter, pause] = ['.parts button:nth-child(3)', '.bar-of-tour > button'].map((part) => document.querySelector(part));
+        pause.click();
+        await pictures(3);
+        scrollTo(0, 0);                                         // a chapter begins at the top, and here the page is there already
+        await pictures(3);
+        chapter.click();
+        while (!early && scrollY === 0) await pictures(1);
+        pause.click();
+        await pictures(3);
+        const at = scrollY;
+        await pictures(60);
+        return Math.round(scrollY - at);
+      }, early));
+      if (early) await play();
+    }
     seen.stops.push(await walk(`${size}, paused`));
     seen.unshaded.push(await page.evaluate(() => {
       const [shade, bar] = ['.light', '.bar-of-tour'].map((part) => document.querySelector(part).getBoundingClientRect());
       return Math.round(bar.top - shade.bottom);
     }));
+    await play();
   }
   return seen;
 }, { path: '/rookie/', ready: '#begin:not([disabled])' });

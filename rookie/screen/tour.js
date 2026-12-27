@@ -170,7 +170,7 @@ export function notes(what) { asides = what; }
 /* ---------- a light on what matters, and the hand ---------- */
 
 const spot = el("i"), light = el("div", "light", spot), hand = el("div", "hand", icon("pointer"), el("b"));
-let lit = null, box = null, hides = 0;
+let lit = null, box = null, hides = 0, sight = null;
 light.ariaHidden = hand.ariaHidden = "true";
 
 function lookAt(what) {
@@ -179,6 +179,8 @@ function lookAt(what) {
 }
 function bring(node, place = "center") {
   if (node.closest("#stage")) return;                // Rookie never leaves the screen
+  sight = [node, place];
+  if (paused) return;                                // the page stands still, and Play goes there
   const phone = node.closest("[data-call=on] .phone"), [from, to] = free();
   if (phone && fits(phone) && !node.closest("#approval")) node = phone;                      // and a call is seen as a whole
   const {top, bottom, height} = node.getBoundingClientRect();
@@ -274,6 +276,8 @@ export function pause(on) {
   hold(on);
   document.body.dataset.tour = on ? "paused" : "playing";
   if (!on && document.querySelector(".view.active")?.id !== CHAPTERS[chapter].view) app.show(CHAPTERS[chapter].view);
+  if (on) scrollTo(0, scrollY);                      // stops a scroll that is on its way
+  else if (sight) bring(...sight);                   // whoever has looked around is back where they were
   showBar();
 }
 
@@ -297,6 +301,7 @@ async function jump(n) {
   for (const over of all(".overlay")) close(over.id);
   asides = {}; counts = {}; waiting = {}; talk = clock = at = 0;
   lookAt(null);
+  sight = null;
   offer(null);
   Object.assign(app, {called: false, approved: false, proved: false, callAgain: false, failed: false, repairing: false, state: {}});
   state = structuredClone(day.start);
@@ -326,7 +331,7 @@ async function jump(n) {
 async function start(n) {
   const mine = ++run;
   Object.assign(document.body.dataset, {tour: "playing"});
-  paused = false;
+  paused = sound.held = false;
   chapter = n;
   elapsed = 0;
   try {

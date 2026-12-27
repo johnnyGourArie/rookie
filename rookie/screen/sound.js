@@ -7,6 +7,7 @@ export const sound = {
   recorder: null,                                    // the microphone, while someone is speaking
   on: remembered("sound") !== "off",
   speed: 1,
+  held: false,                                       // the tour is paused
   skipping: false,                                   // the tour jumps to another chapter, without a sound
 };
 
@@ -79,6 +80,7 @@ export function play(line) {
 function next() {
   const line = sound.line = waiting.shift() || null;
   if (!line) { rest(); return; }
+  line.held = sound.held;
   const ended = () => { if (sound.line === line && !line.held) next(); };
   // The same time without the sound, so the page keeps its rhythm. A line of unknown length is over at once.
   const quietly = () => {
@@ -122,9 +124,10 @@ export const left = () => [sound.line, ...waiting].reduce((sum, line) => sum + (
   - (sound.line ? position() : 0);
 export const position = () => (sound.line?.url ? player.currentTime : (performance.now() - (sound.line?.began || 0)) / 1000 * sound.speed);
 export function setSpeed(speed) { player.playbackRate = sound.speed = speed; }
-// The pause button of the tour.
+// The pause button of the tour. It also holds what begins during the pause: a line, or the ringing of the phone.
 export function hold(on) {
-  if (!sound.line) return;
+  sound.held = on;
+  if (!sound.line || sound.line.held === on) return;
   sound.line.held = on;
   if (on) sound.line.stop(); else sound.line.go();
 }
@@ -166,13 +169,16 @@ const SIGNS = {
   tick: [[1175, 0, 0.05]],
 };
 export function sign(name) {
-  if (sound.on && !sound.skipping && window.AudioContext) for (const one of SIGNS[name]) note(one, name === "ring" ? 0.12 : name === "tick" ? 0.025 : 0.05);
+  if (sound.on && !sound.skipping && !sound.held && window.AudioContext) for (const one of SIGNS[name]) note(one, name === "ring" ? 0.12 : name === "tick" ? 0.025 : 0.05);
 }
 export function ring() {
   clearInterval(ringer);
   sign("ring");
   let times = 12;                                    // half a minute, then it gives up
-  ringer = setInterval(() => (--times ? sign("ring") : stopRinging()), 2600);
+  ringer = setInterval(() => {
+    if (sound.held) return;
+    if (--times) sign("ring"); else stopRinging();
+  }, 2600);
   open("ringing", $("pick-up"));
 }
 export function stopRinging() {

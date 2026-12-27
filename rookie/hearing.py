@@ -96,16 +96,39 @@ ABOUT = {
     "send_payment_link": "link|קישור", "add_travel_bundle": "bundle|חביל", "turn_on_usage_alert": "alert|התרא",
     "apply_stay_discount": "discount|הנח", "give_credit": "credit|refund|זיכוי|החזר",
 }
-# And this is how a caller sounds who wants one of them. "I'm flying to London" is about the bundle for that.
+# And this is how a caller sounds who wants one of them. "I'm flying to London" is about the bundle for that, and "Can I
+# pay it in two parts?" about a payment plan.
 WISHES = {**OFFERS, "add_travel_bundle": r"travel|\bfly(?:ing)?\b|\btrip\b|\babroad\b|חו[״\"]?ל\b|\bטסה?\b|נוסע|טיסה",
-          "waive_late_fee": OFFERS["waive_late_fee"] + r"|\b(?:take|remove|drop)(?: \w+){,4} fee\b"}
+          "waive_late_fee": OFFERS["waive_late_fee"] + r"|\b(?:take|remove|drop)(?: \w+){,4} fee\b",
+          "create_payment_plan": OFFERS["create_payment_plan"] + r"|\b(?:split|spread)\b"
+                                 r"|\bin (?:\w+ )?(?:parts|payments)\b"
+                                 r"|\bpay\b[^.!?]{,80}\b(?:half|part of|every month|over time)\b"
+                                 r"|לחלק|לפצל|חלקים|לשלם חצי"}
 ASKS = re.compile(r"\?\W*$")               # the last thing it says is a question
 # A question, but about nothing yet.
 MORE_HELP = re.compile(r"\b(?:any|some)thing else\b|\bhow else\b|עוד משהו|משהו (?:אחר|נוסף)|במה עוד", re.I)
 PARTS = re.compile(r"[.!?]+|,? (?:but|אבל) ")          # of an answer: "I can't do that, but I can do this."
 # "I can cancel it for you." "Yes!" But "I can only cancel it if you've been here for five years" is no offer yet.
-LIMITS = re.compile(r"\b(?:only|unless|or)\b|\bif\b(?! you(?:['’]d| would)? (?:like|want|wish|prefer))"
-                    r"|\b(?:רק|אלא|או)\b|\bאם\b(?! (?:תרצ|אתה? רוצה))", re.I)
+TIED = r"\bunless\b|\bif\b(?! you(?:['’]d| would)? (?:like|want|wish|prefer))|\bאלא\b|\bאם\b(?! (?:תרצ|אתה? רוצה))"
+LIMITS = re.compile(rf"\b(?:only|or|רק|או)\b|{TIED}", re.I)
+# "Offer a payment plan only for a bill above ₪400." A small model reads that and offers two payments for ₪144. The
+# number comes from the rule that Rookie has learned. "I can't split it" and "for bills above ₪400" offer nothing.
+ABOVE = re.compile(r"\bonly (?:\w+ ){,3}bills? (?:is )?(?:above|over|of more than|higher than) ₪?(\d+)", re.I)
+# "... unless the customer has been with us for ten years." That is for the model to weigh, and the program stays out.
+UNLESS = re.compile(r"\b(?:unless|except|but|also|even)\b|\bor (?!three\b|3\b)|[.!?]\W*(?!no exceptions\b)\w", re.I)
+SPLITS = re.compile(r"\bpayment plans?\b|\binstallments\b|\bsplit\b|\b(?:two|three|[23]) (?:payments|parts)\b"
+                    r"|פריס|פרוס|לחלו?ק|\b[בל]תשלומים|(?:שני|שתי|שלושה|שלוש|[23]) תשלומים", re.I)
+MIGHT = re.compile(r"\?|\b(?:I|we|you) (?:can|could)\b|\boptions?\b|יכול|אוכל|אפשר", re.I)
+NO_SPLIT = re.compile(rf"{TIED}|n['’]t\b|\b(?:cannot|unable|not(?! a problem))\b|\bbills (?:above|over|of)\b"
+                      r"|\b(?:לא|אין)\b(?!,)|מעל", re.I)
+# "I can only send you a link, not installments." "I can only cancel fees in cases that don't apply here." Whoever knows
+# the rules says no with that, and offers nothing. But "I can't cancel the fee, I can split the bill" does offer.
+SAYS_NO = {
+    "create_payment_plan": rf"(?:\b(?:no|not|cannot|unable|לא|אין)\b(?! (?:a )?problem)|n['’]t\b)[^,.!?]{{,60}}?"
+                           rf"(?:{SPLITS.pattern})"
+                           r"|\bif (?:it|the bill|your bill) (?:were|was)\b|אם (?:הוא|החשבון) היה\b",
+    "waive_late_fee": r"\bonly (?:cancel|waive|remove) (?:late )?fees\b",
+}
 CAN_NOT = re.compile(r"\b(?:can(?:no|['’])t|unable|not able|(?:do not|don['’]t) have)\b(?! (?:understand|hear|follow))"
                      r"|\b(?:can only|only able to) (?:help|assist)\b.*"
                      r"|\b(?:is not|isn['’]t) (?:covered|part of|something I)\b|\b(?:not|isn['’]t) possible\b"
@@ -144,11 +167,16 @@ ANOTHER_WAY = re.compile(
     r"|לדחות|דחיי?ה|להקפיא|לדלג|עוד (?:קצת |כמה )?(?:זמן|ימים)|(?:לשלם|אשלם)[^.!?]{0,20}(?:אחר כך|מאוחר|הבאה?)", re.I)
 # "I'd like to offer you 10% off. Would you like that?" is one offer.
 ASKS_ABOUT_THAT = re.compile(r"[.!]\s+(?=[^.!?]*\b(?:that|this|it|זה|כך|אות[והםן])\b[^.!?]*\?)")
-# "Before I can help you with a payment plan, I need to verify your account" is none, and neither is "I can help with
-# bills, late fees, payment plans, and more". (A limit like {,200} is for a model that goes round in circles.)
-ID_FIRST = re.compile(
-    r"\b(?:before|once|after|first|verif\w*)\b"
-    r"|\b(?:help|assist)\b[^,.!?]{,200} with\b[^,.!?]{,200},[^,.!?]{,200},|קודם|לפני|אחרי|לזהות", re.I)
+# "I can help with bills, late fees, payment plans, and more" is a list, and none. "I can help you with that, Avi, if
+# you'd like a payment plan" is one, and so is "help you with a payment plan, or would you prefer to pay it now?" (A
+# limit like {,200} is for a model that goes round in circles.)
+TOPICS = re.compile(
+    r"\b(?:help|assist)\b[^,.!?]{,200} with (?!that\b|this\b|it\b)[^,.!?]{,200}, (?!(?:and|or)\b)[^.!?]{,300}"
+    r" (?:and|or)\b|(?:לעזור|לסייע)(?: לך| לכם)? ב[^,.!?]{,200}, (?!או )[^.!?]{,300}(?:, ו| או )", re.I)
+# "Before I can help you with a payment plan, I need to verify your account" is none, either.
+ID_FIRST = re.compile(rf"\b(?:before|once|after|first|verif\w*)\b|{TOPICS.pattern}|קודם|לפני|אחרי|לזהות", re.I)
+# "I can help you with payment options. What are the last four digits of your ID?" offers nothing yet, either.
+HELPS_FIRST = re.compile(ID_FIRST.pattern + r"|\b(?:help|assist)\b[^,.!?]{,200} with\b|לעזור|לסייע", re.I)
 # "Yes, please. And my phone is broken." But not "OK, but how much is it?", "Yeah, maybe later" or "OK. Goodbye."
 FIRST = r"^\W*(?:(?:oh|ah|hm+|great|right|perfect|good idea|well|please|thanks|אה|טוב|מעולה|בבקשה)\W+)*"
 SAYS_YES = re.compile(

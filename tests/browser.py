@@ -407,6 +407,7 @@ class Tour(Story, RepoTest):
         seen = self.website("tour.js", size)
         self.assertEqual(len(seen["chapters"]), 7)
         self.assertTrue(seen["stoodStill"])
+        self.assertEqual(seen["inThePause"], [0, 0, True])                 # it does not ring, and nobody speaks
         self.assertEqual((seen["covered"], seen["cut"]), (False, []))      # Rookie hides no text, and its own fits
         for expected, measured in seen["heard"]:
             self.assertAlmostEqual(expected, measured, delta=0.15)
@@ -448,6 +449,7 @@ class Tour(Story, RepoTest):
         self.assertGreater(min(seen["followed"]), 45, seen["followed"])          # at least two lines of text
         self.assertGreater(min(seen["stops"]), 5)
         self.assertEqual(seen["unshaded"], [0, 0])
+        self.assertEqual((seen["drifted"], seen["back"]), ([0] * 4, [True] * 4))
 
 
 if __name__ == "__main__":

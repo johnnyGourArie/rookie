@@ -43,8 +43,10 @@ CANCEL = use(("waive_late_fee", {"bill_id": "2026-12"}))
 PROMISE = Reply("I'm cancelling the fee for you.", CANCEL.tool_calls, "tools", "stand-in")
 
 
-def call_with(model):
+def call_with(model, abroad=0):
+    """A customer with a bill of ₪144, or with a higher one after a trip."""
     account = Account(customer())
+    account.record["bills"][-1]["lines"] += [["Roaming, Greece, 4 days", abroad]] * bool(abroad)
     policy = gate.Policy()
     call = Call(model, account, gate.Gate(policy, gate.Ledger(policy)), Trace(),
                 config.DAY_ONE_DIR, config.load("standin"))
@@ -214,7 +216,7 @@ class OneCall(unittest.TestCase):
                                      ("billing", hint, plain), ("billing", no, no)):
             with self.subTest(first.text, opened=opened):
                 begin = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": opened}))
-                call, _ = call_with(Script(begin, first, plain))
+                call, _ = call_with(Script(begin, first, plain), abroad=300)
                 self.assertEqual(call.hear("It's 3815. What is this charge?"), heard.text)
 
     def test_who_asks_for_something_gets_an_answer_by_its_rules(self):
@@ -246,6 +248,21 @@ class OneCall(unittest.TestCase):
                 call, _ = call_with(Script(READY, *[bundle_he if HEBREW.search(line) else bundle] * 2))
                 call.gate.exam = exam
                 self.assertEqual(call.hear(f"It's 3815. {line}"), heard)
+
+    def test_there_are_many_ways_to_ask_for_a_payment_plan(self):
+        """"Can I pay my bill in two parts?" "I'm sorry, I can't split your bill." True, but it had not read why."""
+        told = Reply("Your bill is ₪144, so I can only send you a payment link for all of it.", model="stand-in")
+        for line, asks in (("Can I pay my bill in two parts?", True), ("Could we split it?", True),
+                           ("Can I pay half now and half next month?", True), ("I could pay a bit every month.", True),
+                           ("Can I spread it over three months?", True), ("אפשר לחלק את זה?", True),
+                           ("Can I pay it with my credit card?", False), ("It went up in half a year.", False),
+                           ("I called at half past nine.", False)):
+            with self.subTest(line):
+                plan = Reply("אני יכול לחלק לך את זה לתשלומים." if HEBREW.search(line)
+                             else "Yes, I can set up a payment plan. Would you like that?", model="stand-in")
+                call, _ = call_with(Script(use(("verify_identity", {"id_last4": "3815"})), plan, told))
+                call.hear(f"It's 3815. {line}")
+                self.assertEqual("payments" in [e["name"] for e in call.trace.events if e["kind"] == "skill"], asks)
 
     def test_it_recognises_its_own_offers_in_hebrew(self):
         """It knew one way to offer it. Said in another, the caller's yes was stopped to read the rules again."""
@@ -284,14 +301,14 @@ class OneCall(unittest.TestCase):
         for second in (plan, no):
             with self.subTest(second.text):
                 model = Script(opened, link, plan, second)
-                call, _ = call_with(model)
+                call, _ = call_with(model, abroad=300)
                 self.assertEqual(call.hear("It's 3815. Money is tight."), link.text)
                 self.assertEqual(call.hear("I can't pay all of it."), second.text)  # the caller hears its second answer
                 self.assertIn("above ₪400", model.said[-1])
-                self.assertIn("latest bill ₪144", model.said[-1])
+                self.assertIn("latest bill ₪444", model.said[-1])
         for exam in (False, True):          # but it may go on about what it has just offered, except in a graded call
             model = Script(opened, plan, plan, Reply("Fine.", model="stand-in"))
-            call, _ = call_with(model)
+            call, _ = call_with(model, abroad=300)
             call.gate.exam = exam
             self.assertEqual([call.hear("It's 3815. Money is tight."), call.hear("How?")],
                              [plan.text, "Fine." if exam else plan.text])
@@ -453,6 +470,8 @@ class OneCall(unittest.TestCase):
                  f"There are no other payment arrangements I can offer. {en}"),      # that caller said "I'll hang up"
                 ("Is there anything else you can do about my bill?", f"I'm sorry, I can't lower it. {more}",
                  f"I'm sorry, I can't lower it. {en}"),
+                ("Are there any other options?", f"The only option is to pay all of it. {more}",
+                 f"The only option is to pay all of it. {en}"),
                 ("Can you send me the link?", f"I can only send it for the full amount. {more}", ""),
                 ("אין דרך אחרת לשלם את החשבון?", "לא, זה לא אפשרי. יש עוד משהו שאפשר לעזור בו?",
                  f"לא, זה לא אפשרי. {he}"),
@@ -475,6 +494,20 @@ class OneCall(unittest.TestCase):
         call, _ = call_with(Script(ready, offer, Reply(f"{no} האם תרצה שאעשה זאת?", model="stand-in")))
         call.hear("המספרים הם 3815. אני לא יכול לשלם.")
         self.assertEqual(call.hear("אין דרך אחרת לשלם את החשבון?"), f"{no} {he}")            # and so did a real call
+        low = "החשבון הוא 144 שקל, וזה פחות מ-400 שקל. לפי הכללים, אני יכול לשלוח לך קישור לתשלום מלא."
+        for line, heard in (("לא. אפשר לדחות את התשלום לחודש הבא?", f"{low} {he}"),        # only the same offer again
+                            ("כמה זה?", f"{low} האם תרצה שאשלח את הקישור?")):
+            with self.subTest(line):
+                call, _ = call_with(Script(ready, offer, Reply(f"{low} האם תרצה שאשלח את הקישור?", model="stand-in")))
+                call.hear("המספרים הם 3815. אני לא יכול לשלם.")
+                self.assertEqual(call.hear(line), heard)
+        for answer in ("I can add a travel bundle for you. Shall I?", "I can add a travel bundle for you.",
+                       "Your bill is due on January 5."):           # a new offer is an answer, and so is the last one
+            with self.subTest(answer):
+                call, _ = call_with(Script(ready, offer, use(("open_skill", {"name": "roaming"})),
+                                           Reply(answer, model="stand-in")))
+                call.hear("It's 3815. I can't pay my bill.")
+                self.assertEqual(call.hear("Are there any other options?"), answer)
 
         no = Reply(f"I'm sorry, I can't change that. {more}", model="stand-in")
         call, _ = call_with(Script(no))
@@ -592,6 +625,7 @@ class OneCall(unittest.TestCase):
                 (fee, "OK. And my phone is broken.", (phone, CANCEL, done), done),
                 (fee_he, "כן, בבקשה. וגם הטלפון שלי נשבר.", (phone_he, CANCEL, done_he), done_he),
                 (fee, "Yes, please.", ("Great!", CANCEL, done), done),
+                (fee, "Yes, please.", ("Thank you, your ID is verified.", CANCEL, done), done),
                 (fee, "Yes, please.", ("I can cancel the late fee. Would you like that?", CANCEL, done), done),
                 (fee, "Yes, please.", (soon, soon, CANCEL, done), done),    # so nobody has to say yes twice
                 (fee, "Yes, please.", ("Done! You pay ₪119 now.", CANCEL, done), done),       # no list of words knows
@@ -646,7 +680,7 @@ class OneCall(unittest.TestCase):
                 steps = [one if isinstance(one, Reply) else Reply(one, model="stand-in") for one in (offer, *answers)]
                 read = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "late-fees"}),
                            ("open_skill", {"name": "payments"}), ("open_skill", {"name": "roaming"}))
-                call, account = call_with(Script(read, *steps))
+                call, account = call_with(Script(read, *steps), abroad=300)
                 call.gate.ledger.set("late-fees", "alone")
                 call.gate.exam = heard == "graded"
                 call.hear("It's 3815. Why did my bill go up?")
@@ -747,6 +781,179 @@ class OneCall(unittest.TestCase):
                 call.hear(line)
                 self.assertEqual((call.agreed, account.actions), (agreed, []))
                 self.assertEqual(any("said yes to what you offered" in told for told in model.said), bool(agreed))
+
+    LINK = "I can send you a payment link for the full amount. Would you like that?"
+    LINK_HE = "אני יכול לשלוח לך קישור לתשלום מלא. האם תרצה?"
+    RULE = "Offer a payment plan of two or three installments only for a bill above ₪400."
+    SPLIT = "I can split it into two installments. Shall I?"
+
+    def tight(self, *answers, abroad=0, rules=(RULE,), exam=False, read=True, line="It's 3815. I can't pay my bill."):
+        """Money is tight. The bill is ₪144, and Rookie has learned these rules."""
+        opened = [("open_skill", {"name": "payments"})] * read
+        begin = use(("verify_identity", {"id_last4": "3815"}), *opened) if "3815" in line else use(*opened)
+        model = Script(begin, *(Reply(one, model="stand-in") if isinstance(one, str) else one for one in answers))
+        call, account = call_with(model, abroad)
+        call.skills["payments"].rules = [skills.Rule(text, "H-4.1") for text in rules]
+        call.gate.exam = exam
+        call.gate.ledger.set("payments", "alone")
+        return call, model, account, line
+
+    def test_it_offers_no_more_than_its_own_rule_allows(self):
+        """"Only for a bill above ₪400. No exceptions." The small model had just read that and offered two payments for
+        ₪144, in 5 of 29 logged calls. The number comes from the rule that Rookie has learned, not from the program."""
+        told = f"“{self.RULE}” The bill is ₪144."
+        for wrong in (self.SPLIT, "Would you like to set up a payment plan for this bill?",
+                      "Would you like me to send you a payment link for the full amount, or would you prefer to split "
+                      "this bill into two or three installments?",
+                      "I can't put the bill on hold, but I can split it into two or three payments if you'd like.",
+                      "Would you like me to help you pay this bill or set up a payment plan instead?",
+                      "Since it's above ₪400, I can split it into two or three installments for you.",
+                      "We could split the bill, and you pay a part of it later.",
+                      "I can only send you a payment link or split it into two payments.",
+                      "That's not a problem at all. It's not a problem for me, I can split it into two payments.",
+                      "לא, אני יכול רק לשלוח קישור לתשלום מלא או לחלק את זה לשני תשלומים.",
+                      "אני יכול לשלוח לך קישור לתשלום מלא או לחלוק אותו לשתי תשלומים. איזה אתה מעדיף?",
+                      "יש לי שתי אפשרויות: קישור לתשלום המלא, או פריסה לשני תשלומים. איזו מהן מתאימה לך?",
+                      "אפשר לפרוס את החשבון. מתאים לך?", "אפשר לשלם בשני חלקים, או בשלושה תשלומים. מתאים לך?"):
+            with self.subTest(wrong):
+                call, model, _, line = self.tight(wrong, self.LINK)
+                self.assertEqual(call.hear(line), self.LINK)
+                self.assertIn(told, model.said[-1])
+        call, _, _, line = self.tight(*[f"Your bill is ₪144. {self.SPLIT}"] * 2)                         # it insists
+        self.assertEqual(call.hear(line), f"Your bill is ₪144. {A_PERSON['en']}")
+        self.assertEqual((call.hear("Yes, please."), call.over), (HANDOVER["en"], True))
+        for right in ("Your bill is ₪144, so I can only offer a payment link, not installments.",
+                      "I can send you a payment link for the full amount - I'm not able to split it into installments.",
+                      "The only options are the payment link or a payment plan, which applies only to bills over ₪400.",
+                      "If your bill were above ₪400, I could split it. But I can send you a payment link.",
+                      "We can split bills above ₪400. Yours is ₪144.",
+                      "You asked about a payment plan. Your bill is too low for that.",
+                      "החשבון שלך עומד על 144 ש\"ח, אז אני לא יכול לפרוס אותו לתשלומים."):
+            with self.subTest(right):
+                call, _, _, line = self.tight(right, self.LINK)
+                self.assertEqual(call.hear(line), right)
+
+    def test_who_says_no_to_something_does_not_offer_it(self):
+        """"I can only offer a payment link, not installments." A good answer to "Is there no other way?", and it was
+        held back, because it had read the rules one answer earlier. The first three are real."""
+        for no, link in (
+                ("Since your bill is under ₪400, I can only offer a payment link, not installments.",
+                 " Would you like me to send that link anyway?"),
+                ("Since your bill is ₪144, I can only send you a payment link for the full amount - I'm not able to "
+                 "split it into installments.", " Would you like me to send that link anyway?"),
+                ("לא, אני יכול רק לשלוח קישור לתשלום מלא, או לחלק את החשבון לתשלומים אם הוא היה מעל 400 ש\"ח, אבל כאן "
+                 "הסכום 144 ש\"ח.", " האם תרצה שאשלח לך את הקישור?")):
+            hebrew = HEBREW.search(no)
+            line, same, other, yes = (
+                ("3815. אני לא יכול לשלם.", "כמה זה?", "אין דרך אחרת?", "כן, בבקשה.") if hebrew else
+                ("3815. I can't pay.", "How much is it?", "Is there no other way?", "Yes, please."))
+            for asked, ends, agreed in ((same, link, "send_payment_link"),
+                                        (other, f" {A_PERSON['he' if hebrew else 'en']}", "hand_over")):
+                with self.subTest(no, asked=asked):
+                    call, *_ = self.tight(self.LINK_HE if hebrew else self.LINK, no + link, "?", "?", line=line)
+                    call.hear(line)
+                    self.assertEqual(call.hear(asked), no + ends)
+                    call.hear(yes)
+                    self.assertEqual(call.agreed, agreed)                       # so a yes means one thing
+        only, one = "I can only cancel late fees in some cases, and not in yours.", "I can only cancel the late fee."
+        for read, exam, says, heard in (("late-fees", False, only, only), ("late-fees", True, only, "No."),
+                                        ("billing", False, only, "No."), ("late-fees", False, one, "No.")):
+            with self.subTest(says, read=read, exam=exam):      # it has to know the rules, and a test call shows it all
+                call, _ = call_with(Script(
+                    use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": read})),
+                    *(Reply(text, model="stand-in") for text in ("There is a late fee.", says, "No."))))
+                call.gate.exam = exam
+                call.hear("It's 3815.")
+                self.assertEqual(call.hear("Hm."), heard)
+        for offer in ("I can't cancel the fee, I can split the bill into two payments.",
+                      "I can't put it on hold, but I can offer you a payment plan."):
+            with self.subTest(offer):
+                call, _, _, line = self.tight(self.LINK, offer, self.LINK, abroad=300)
+                call.hear(line)
+                self.assertEqual(call.hear("How much is it?"), self.LINK)
+
+    def test_the_number_comes_from_what_it_has_learned(self):
+        two_or_three = "I can split it into two or three payments if you'd like."
+        lower, any_bill = self.RULE.replace("400", "100"), "If money is tight, offer a payment plan on any bill amount."
+        unclear = [self.RULE[:-1] + more for more in (
+            ", unless the customer has been with us for ten years.", " or for a customer of more than ten years.",
+            ". A customer who has lost their job may always have one.")] + [
+            "Offer a payment plan regardless of whether it is a bill above ₪400."]
+        for allowed in ({"abroad": 300}, {"rules": (lower,)}, {"rules": (self.RULE, any_bill)}, {"rules": ()},
+                        {"exam": True}, *({"rules": (one,)} for one in unclear)):
+            # nobody can tell which of two rules is right, a test call shows it, and an exception is for the model
+            with self.subTest(allowed):
+                call, _, _, line = self.tight(self.SPLIT, self.LINK, **allowed)
+                self.assertEqual(call.hear(line), self.SPLIT)
+        no = "I'm sorry, I can't split this one."
+        for forbidden in ({"rules": ("Offer installments only for bills over ₪400.",)}, {"read": False},
+                          {"rules": ("A payment plan is possible only if the bill is above 400 shekels.",)},
+                          {"rules": (f"{self.RULE} No exceptions.",)},       # so the trainer has confirmed it
+                          {"rules": ("Only for a bill of more than 400 shekels there is a payment plan.",)}):
+            with self.subTest(forbidden):
+                call, _, _, line = self.tight(two_or_three, no, **forbidden)
+                self.assertEqual(call.hear(line), no)
+        call, model, _, line = self.tight(self.SPLIT, line="I can't pay my bill.")
+        self.assertEqual(call.hear(line), self.SPLIT)           # before the ID is right, nobody looks at the bill
+        self.assertNotIn("₪144", str([model.said, model.results]))
+        for bills, heard in (([], self.LINK), ([500, 144], self.SPLIT)):    # a new customer, or an older bill is open
+            with self.subTest(bills):
+                call, _, account, line = self.tight(self.SPLIT, self.LINK)
+                account.record["bills"][:] = [{"id": "2026-11", "lines": [["Trip", n]]} for n in bills]
+                self.assertEqual(call.hear(line), heard)
+
+    def test_and_it_does_nothing_against_its_own_rule_either(self):
+        for bill, abroad, done, answer in (
+                ("2026-12", 0, [], f"“{self.RULE}” The bill is ₪144."), ("2020-01", 0, [], "No such bill."),
+                ("2026-12", 300, [["payment_plan", "2026-12", 2]], ""), ("2026-10", 300, [], "The bill is ₪119.")):
+            with self.subTest(bill, abroad=abroad):
+                split = use(("create_payment_plan", {"bill_id": bill, "installments": 2}))
+                line = "It's 3815. Can I pay it in two parts?"
+                call, model, account, _ = self.tight(split, self.LINK, abroad=abroad, line=line)
+                self.assertEqual((call.hear(line), account.actions), (self.LINK, done))
+                self.assertIn(answer, str(model.results[-1]))
+
+    def test_the_question_for_the_id_is_a_good_answer(self):
+        """Two real answers that were held back. After the first one, the small model forgot to ask for the ID."""
+        first = ("I understand, money is tight right now. I can help you with payment options. To get started, could "
+                 "you please provide the last four digits of your account ID?")
+        call, _ = call_with(Script(Reply(first, model="stand-in")))
+        self.assertEqual(call.hear("I can't pay this bill right now, money is tight."), first)
+        ask = "What are the last four digits of your ID?"
+        for too_much in (f"I can set up a payment plan. {ask}", "I can help you with a payment plan. Shall I?"):
+            with self.subTest(too_much):
+                call, _ = call_with(Script(Reply(too_much, model="stand-in"), Reply(ask, model="stand-in")))
+                self.assertEqual(call.hear("I can't pay this bill right now."), ask)
+        link, needs = (Reply(text, model="stand-in") for text in (
+            "I can send you a payment link for the full amount. Would you like me to do that?",
+            "I need to verify your identity first before I can send the payment link. Could you please provide the "
+            "last four digits of your account ID?"))
+        send = use(("send_payment_link", {"bill_id": "2026-12"}))
+        call, account = call_with(Script(use(("open_skill", {"name": "payments"})), link, send, needs))
+        self.assertEqual(call.hear("I can't pay this bill right now, money is tight."), link.text)
+        self.assertEqual((call.hear("Yes, please send me the link."), account.actions), (needs.text, []))
+
+    def test_a_list_of_topics_is_no_offer(self):
+        """"What else can you help me with?" Four good answers of the real model to that were held back."""
+        begin = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "billing"}))
+        plain = "I can help with your bill."
+        for words, heard in (
+                ("I can help with billing questions, data usage, roaming charges, or payment options if needed.", True),
+                ("אני יכול לעזור לך בשאלות על החשבון, בחבילות גלישה, ובפריסה לתשלומים.", True),
+                ("I can help you with that, Avi, if you'd like a payment plan or a link.", False),
+                ("I can help you with your bill, Avi, if you'd like a payment plan.", False),
+                ("Would you like me to help you with a payment plan to split this bill, or would you prefer to pay it "
+                 "in full?", False),
+                ("אני יכול לעזור לך בפריסה לתשלומים, או לשלוח לך קישור.", False),
+                ("אני יכול לעזור לך, אבי, לפרוס את החשבון לתשלומים, או לשלוח לך קישור.", False)):
+            with self.subTest(words):
+                call, _ = call_with(Script(begin, Reply(words, model="stand-in"), Reply(plain, model="stand-in")))
+                said = call.hear("It's 3815. What else can you help me with?")
+                self.assertEqual(said, words if heard else plain)
+        graded = "I can help with bills, data usage, or a payment plan."         # measured, so it stays as it was
+        call, _ = call_with(Script(begin, Reply(graded, model="stand-in"), Reply(plain, model="stand-in")))
+        call.gate.exam = True
+        self.assertEqual(call.hear("It's 3815. What else can you help me with?"), plain)
 
     def test_an_offer_from_before_still_stands(self):
         """"I can text you a payment link." "No. Can you put it on hold?" "I can't. Shall I pass you to a colleague?"

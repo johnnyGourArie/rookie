@@ -201,18 +201,18 @@ class Call(Listener, CheckedAnswers):
         known = self.read if self.gate.exam or self.foreign or call.name in self.offered else self.fresh
         if not self.account.verified and call.name in NEEDS_ID or skill in self.skills and skill not in known:
             return None
-        return self._caller_first(call.name, words) or self.gate.check(call.name, call.args)
+        return self._caller_first(call, words) or self.gate.check(call.name, call.args)
 
-    def _caller_first(self, action: str, words: str) -> Decision | None:
+    def _caller_first(self, call, words: str) -> Decision | None:
         """The caller has a say before the trainer. "Shall I cancel it?", and the action in the same moment: then the
         answer comes first. And nobody pays for something that they have not heard of."""
         if self.gate.exam or self.foreign:
             return None
-        if ASKS.search(words) and not MORE_HELP.search(words) and action in {name for _, name in self._offers(words)}:
+        if ASKS.search(words) and not MORE_HELP.search(words) and call.name in {name for _, name in self._offers(words)}:
             return Decision(False, "caller", None, YES_FIRST)
-        if action in NOT_FREE and not NOT_FREE[action].search(self.told + self.heard):
+        if call.name in NOT_FREE and not NOT_FREE[call.name].search(self.told + self.heard):
             return Decision(False, "caller", None, COSTS_MONEY)
-        return None
+        return self._ruled_out(call.name, call.args.get("bill_id") or "")
 
     def _run(self, call, may: Decision | None = None) -> ToolResult:
         """`may` is the permission, if it was asked for already."""
