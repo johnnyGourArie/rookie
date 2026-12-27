@@ -28,7 +28,7 @@ from rookie.loop import Call
 from rookie.screen import pages, server
 from rookie.standin import StandInModel
 
-from .helpers import PASSED, RUNNING, GitHubTest, RepoTest, git, newcomers
+from .helpers import PASSED, RUNNING, GitHubTest, RepoTest, git, newcomers, use
 from .test_fix import LIVE_CALL
 
 RECORDED = {"audio/webm": b"\x1a\x45\xdf\xa3", "audio/ogg": b"OggS"}        # how such a file starts
@@ -153,6 +153,35 @@ class Newcomers(Story, RepoTest):
         self.assertEqual((seen["why"], seen["done"]), (
             "The caller can't hear this. The call is neither in English nor in Hebrew, so nobody can check what Rookie "
             "says. It needs your yes.", "Payment link sent"))
+
+
+class Hasty(StandInModel):
+    """It acts before it has read the rules, as small models do."""
+
+    def chat(self, system, tools):
+        chat = super().chat(system, tools)
+        step, tried = chat.step, []
+
+        def too_early():
+            if tried or not any(result.get("verified") for result in chat.results.get("verify_identity", [])):
+                return step()
+            tried.append(True)
+            chat.pending = []
+            return use(("waive_late_fee", {"bill_id": "2026-12"}))
+        chat.step = too_early
+        return chat
+
+
+class Refused(Story, RepoTest):
+    def test_an_action_before_its_rules_is_shown_as_refused(self):
+        skills.copy_folder(config.SKILLS_DIR, self.root / "skills")
+        self.allow_everything("alone")
+        with mock.patch.object(models, "load", lambda *a, **k: Hasty()):
+            steps = self.play("refused.js")["steps"]
+        first, rules, *_ = [step for step in steps if "late fee" in step.lower()]
+        self.assertEqual(first, "no: Cancels the late fee Read the skill late-fees first, then decide again.")
+        self.assertTrue(rules.startswith("book: Reads the rules: Late fees A late fee of ₪25"), rules)
+        self.assertTrue(any(step.startswith("yes: Cancels the late fee Allowed") for step in steps), steps)
 
 
 class Reload(Story, RepoTest):

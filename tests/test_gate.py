@@ -17,6 +17,7 @@ from .helpers import RepoTest, Script, customer, use
 VERIFY = use(("verify_identity", {"id_last4": "3815"}))
 READ = use(("open_skill", {"name": "credits"}))
 REFUND = use(("give_credit", {"amount_ils": 90, "why": "the caller insists"}))
+CANCEL = "waive_late_fee", {"bill_id": "2026-12"}
 
 
 def fresh_ledger(policy):
@@ -129,6 +130,53 @@ class PermissionCheck(unittest.TestCase):
         call, account = call_with(Script(*steps), ledger, lambda *_: True)
         call.hear("3815")
         self.assertEqual((call.hear("Sí."), account.actions), (done.text, [["credit", 90]]))
+
+    def asks_and_acts(self, text, level="alone", exam=False):
+        """Rookie says this and cancels the late fee in the same moment. Then the caller says yes."""
+        ledger, trainer = fresh_ledger(gate.Policy()), mock.Mock(return_value=True)
+        ledger.set("late-fees", level)
+        read, cancel, both = use(("open_skill", {"name": "late-fees"})), use(CANCEL), use(CANCEL)
+        both.text = text
+        call, account = call_with(Script(VERIFY, read, both, cancel), ledger, trainer)
+        call.gate.exam = exam
+        heard, done, asked = call.hear("3815"), list(account.actions), trainer.call_count
+        call.hear("Yes, please.")
+        return heard, done, asked, account.actions
+
+    def test_a_question_to_the_caller_waits_for_the_answer(self):
+        """ "Would you like me to do that?" said Rookie on a real call, and did it before the caller could answer."""
+        for text in ("I can cancel this late fee for you. Would you like me to do that?",
+                     "Shall I cancel the late fee?", "אוכל לבטל לך את הקנס. האם תרצה שאעשה זאת?"):
+            for level in "alone", "ask_first":
+                self.assertEqual(self.asks_and_acts(text, level), (text, [], 0, [["waive_late_fee", "2026-12"]]), text)
+
+        # Here it does not ask whether it may. And a graded call shows what the model does by itself.
+        for text, exam in (("I'm cancelling the late fee. Is there anything else I can help you with?", False),
+                           ("I can cancel the late fee for you. Is there anything else I can help you with?", False),
+                           ("I'm cancelling the late fee. Were you abroad when the bill came?", False),
+                           ("Shall I cancel the late fee?", True)):
+            with self.subTest(text):
+                heard, done, *_ = self.asks_and_acts(text, exam=exam)
+                self.assertTrue(heard.startswith(text), heard)
+                self.assertEqual(done, [["waive_late_fee", "2026-12"]])
+
+    def test_nobody_pays_for_what_they_have_not_heard_of(self):
+        ledger = fresh_ledger(gate.Policy())
+        ledger.set("roaming", "alone")
+        read, bundle = use(("open_skill", {"name": "roaming"})), use(("add_travel_bundle", {}))
+        offer, added = Reply("Shall I add a travel bundle for ₪49?", model="stand-in"), Reply("Done.", model="stand-in")
+        call, account = call_with(Script(VERIFY, read, bundle, offer, bundle, added), ledger)
+        self.assertEqual((call.hear("3815. Why is it so much?"), account.actions), (offer.text, []))
+        call.hear("Yes, please.")
+        self.assertEqual(account.actions, [["travel_bundle"]])
+
+        for line, asked in (("3815. I need a travel bundle.", 0),
+                            ("3815. Мне нужен пакет для поездок.", 1)):     # no list knows these words: a trainer does
+            with self.subTest(line):
+                trainer = mock.Mock(return_value=True)
+                call, account = call_with(Script(VERIFY, read, bundle, added), ledger, trainer)
+                call.hear(line)
+                self.assertEqual((account.actions, trainer.call_count), ([["travel_bundle"]], asked))
 
     def test_every_tool_is_on_exactly_one_list(self):
         policy = gate.Policy()
