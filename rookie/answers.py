@@ -9,7 +9,7 @@ import re
 
 from . import promises
 from .hearing import (
-    ASKS_FOR_ID, ASKS_WHO, CAN_NOT, END_IT, GIVES_ID, ID_FIRST, INSIDE, JUST_DIGITS, KNOWS_ABOUT, MORE_HELP,
+    ASKS, ASKS_FOR_ID, ASKS_WHO, CAN_NOT, END_IT, GIVES_ID, ID_FIRST, INSIDE, JUST_DIGITS, KNOWS_ABOUT, MORE_HELP,
     NUMBER_WORD, OFFERING, OFFERS, PLAIN_NO, POINTS_BACK, foreign,
 )
 from .lines import (
@@ -68,7 +68,7 @@ class CheckedAnswers:
                 self.unheard = ASKED.format(then[0], instead)
                 self.asked.add(instead)
             words = f"{words[:at]} {' '.join(then)}".strip()
-        elif self.cannot_help and not reply.tool_calls:
+        elif self.cannot_help and not (reply.tool_calls or self.account.handed_over):
             words = self._with_a_way_out(words)
         return words, instead
 
@@ -176,9 +176,13 @@ class CheckedAnswers:
         question = A_PERSON[self.language]
         if not CAN_NOT.search(words) or re.search(OFFERS["hand_over"], words, re.I) or question in self.told:
             return words
-        self.unheard = ALSO_ASKED.format(question)
         *before, last = re.findall(r"[^.!?]+[.!?]*", words)
-        return f"{''.join(before) if MORE_HELP.search(last) else words} {question}".strip()
+        if MORE_HELP.search(last):
+            words = "".join(before)
+        elif ASKS.search(words):                # it asks something already
+            return words
+        self.unheard = ALSO_ASKED.format(question)
+        return f"{words} {question}".strip()
 
     def _empty_promise(self, reply) -> tuple:
         """Where the words say that something is being done, or was done, that was not, what is wrong with that, the

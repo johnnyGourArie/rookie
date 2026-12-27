@@ -12,7 +12,7 @@ from .answers import CheckedAnswers, GiveUp
 from .config import HEBREW, TODAY
 from .gate import Decision
 from .hearing import (
-    ASKS_ABOUT_THAT, ASKS_INSIDE, ASKS_WHO, INSIDE, KNOWS_ABOUT, MORE_HELP, NOT_FREE, ORDERS, OTHER_LETTERS,
+    ASKS, ASKS_ABOUT_THAT, ASKS_INSIDE, ASKS_WHO, INSIDE, KNOWS_ABOUT, MORE_HELP, NOT_FREE, ORDERS, OTHER_LETTERS,
     POINTS_BACK, SOUNDS_LIKE_US, WANTS_PERSON, foreign,
 )
 from .lines import (
@@ -246,7 +246,7 @@ class Call(CheckedAnswers):
         answer comes first. And nobody pays for something that they have not heard of."""
         if self.gate.exam or self.foreign:
             return None
-        if words.endswith("?") and not MORE_HELP.search(words) and action in {name for _, name in self._offers(words)}:
+        if ASKS.search(words) and not MORE_HELP.search(words) and action in {name for _, name in self._offers(words)}:
             return Decision(False, "caller", None, YES_FIRST)
         if action in NOT_FREE and not NOT_FREE[action].search(self.told + self.heard):
             return Decision(False, "caller", None, COSTS_MONEY)

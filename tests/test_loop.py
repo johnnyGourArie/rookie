@@ -308,6 +308,8 @@ class OneCall(unittest.TestCase):
                 ("אני רוצה לנתק את הקו.", "אני לא יכול לנתק אותו. יש עוד משהו שאפשר לעזור בו?",
                  f"אני לא יכול לנתק אותו. {he}"),
                 (leave, "I can't do that. Shall I connect you to a manager?", ""),
+                (leave, f"I can't do that, but I can transfer you. {more}", ""),
+                (leave, "I can't look into it yet. What are the last four digits of your ID?", ""),     # one question
                 ("Blue ideas sleep loudly.", "I'm sorry, I can't understand that. Could you say it again?", ""),
                 ("Can you cancel the late fee?", f"I'm sorry, I can't. {more}", "")):
             with self.subTest(text):
@@ -320,6 +322,9 @@ class OneCall(unittest.TestCase):
         self.assertIn(ALSO_ASKED.format(en), model.said[-1])
         call.hear("All right then, yes.")
         self.assertTrue(account.handed_over)
+
+        gone = Reply("I can't cancel contracts, so I'm passing you to a colleague.", model="stand-in")
+        self.assertEqual(call_with(Script(passes, gone))[0].hear(leave), gone.text)         # that is an offer no more
 
     def reminders(self, *steps):
         call, _ = call_with(Script(*steps))

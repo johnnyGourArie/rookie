@@ -146,7 +146,7 @@ class PermissionCheck(unittest.TestCase):
     def test_a_question_to_the_caller_waits_for_the_answer(self):
         """ "Would you like me to do that?" said Rookie on a real call, and did it before the caller could answer."""
         for text in ("I can cancel this late fee for you. Would you like me to do that?",
-                     "Shall I cancel the late fee?", "אוכל לבטל לך את הקנס. האם תרצה שאעשה זאת?"):
+                     "Shall I cancel the late fee? 😊", "אוכל לבטל לך את הקנס. האם תרצה שאעשה זאת?"):
             for level in "alone", "ask_first":
                 self.assertEqual(self.asks_and_acts(text, level), (text, [], 0, [["waive_late_fee", "2026-12"]]), text)
 

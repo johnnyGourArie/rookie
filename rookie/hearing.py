@@ -58,6 +58,7 @@ OFFERS = {
     "remove_add_on": r"(?:remov|cancel|take off)\w*\b.*\badd-on",       # there is no such tool
     "hand_over": r"\b(?:transfer|connect|escalat)\w*|(?:עביר|חבר|קשר) אות",     # if one is asked for, or it can't help
 }
+ASKS = re.compile(r"\?\W*$")               # the last thing it says is a question
 MORE_HELP = re.compile(r"\b(?:any|some)thing else\b|\bhow else\b|עוד משהו", re.I)    # a question, but about nothing yet
 CAN_NOT = re.compile(r"\b(?:can(?:no|['’])t|unable|not able|(?:do not|don['’]t) have)\b(?! (?:understand|hear|follow))"
                      "|לא יכול|לא ניתן|אין לי|באפשרותי", re.I)
