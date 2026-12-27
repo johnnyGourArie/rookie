@@ -15,11 +15,12 @@ from .hearing import (
     HELPS_FIRST, HOW_MANY, ID_FIRST, INSIDE, JUST_DIGITS, KNOWS_ABOUT, LIVE_OFFERS, MIGHT, MORE_HELP, MY_BILL,
     NOTHING_COMES, NOTHING_ELSE, NOTHING_MORE, NOT_NOW, NO_SPLIT, NUMBER_WORD, OFFERING, OFFERS, ONLY, PAPERWORK,
     PARTS, PLAIN_NO, POINTS_BACK, SAYS_BYE, SAYS_NO, SORRY, SPLITS, TOPICS, UNLESS, WISHES, clear_offers, foreign,
+    needs_only_a_yes,
 )
 from .lines import (
     ACTIONS, AGAINST_RULE, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, BYE, DO_IT, FORGOTTEN, LOOK_AGAIN,
     NOT_ALLOWED, NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_HEBREW, NOT_PRIVATE, NOT_SURE, NO_DISCOUNT, NO_PERSON,
-    NO_REQUEST, NO_RULES, NO_SKILL, OLD_RULES, OWN_RULE, SAID_ALREADY, SAY_NO, SILENCE, TWO_OR_THREE,
+    NO_REQUEST, NO_RULES, NO_SKILL, NO_TOOL, OLD_RULES, OWN_RULE, SAID_ALREADY, SAY_NO, SILENCE, TWO_OR_THREE,
     UNREAD_RULES, WRITTEN_DOWN,
 )
 from .tools import TOOLS, total
@@ -80,7 +81,7 @@ class CheckedAnswers:
             self.trace.log("cut", text=words, left_out=words[at:])
             then = [instead] * (fault in (NOT_GRANTED, NOT_PRIVATE))
             alone = self.cannot_help and not then and A_PERSON[self.language] not in self.told
-            more = A_PERSON if alone or fault in (AGAINST_RULE, NO_DISCOUNT, NO_REQUEST) else ANYTHING_ELSE
+            more = A_PERSON if alone or fault in (AGAINST_RULE, NO_DISCOUNT, NO_REQUEST, NO_TOOL) else ANYTHING_ELSE
             then += [more[self.language]] * (not reply.tool_calls)
             self.unheard = fault[1].format(instead) if instead else NOT_HEARD
             if ask:
@@ -156,8 +157,9 @@ class CheckedAnswers:
         return 0, NOT_SURE, None, failed
 
     def _untrue(self, reply) -> tuple:
-        """What a model likes to say and is not so: that nobody hears the call, that it logs a request, or that a
-        discount has ended which no bill shows. Where that begins, the fault, and what is true. Only on live calls."""
+        """What a model likes to say and is not so: that nobody hears the call, that it logs a request, that it only
+        needs a yes for something it has no tool for, or that a discount has ended which no bill shows. Where that
+        begins, the fault, and what is true. Only on live calls."""
         if self.gate.exam:
             return None, None, ""
         at = promises.says_private(reply.text)
@@ -174,6 +176,10 @@ class CheckedAnswers:
             wants = any(re.search(WISHES[action], self.heard, re.I) for action in self.gate.policy.actions
                         if action in WISHES and action not in {*self.done, *self.blocked})
             return at, NO_REQUEST, (DO_IT if wants else SAY_NO).format(A_PERSON[self.language])
+        at, wants = needs_only_a_yes(reply.text)
+        if wants and not wants & {"hand_over", *self.gate.policy.actions}:
+            self.cannot_help = True
+            return at, NO_TOOL, SAY_NO.format(A_PERSON[self.language])
         known = self.account.verified and not self.account.lost_a_discount()
         at = promises.says_ended(reply.text) if known else None
         return at, NO_DISCOUNT if at is not None else None, self.account.what_changed() if at is not None else ""

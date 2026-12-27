@@ -69,7 +69,7 @@ NOT_YET_KNOWN = re.compile(
 WAIT = re.compile(
     r"\b(?:hold on|(?:one|just a) (?:moment|second|minute)|please wait|bear with me)\b"
     r"|\b(?:let me|while I|I['’]ll|I['’]m going to) (?:check|look(?! forward)|verify|pull up|find|see)\b"
-    r"|רק רגע|רגע אחד|\bתמתיני?\b|אני בודקת?|אבדוק", re.I)
+    r"|רק רגע|רגע אחד|\bתמתי(?:ן|ני|נו)\b|אני בודקת?|אבדוק", re.I)
 THANKS = re.compile(r"\b(?:thanks?|patience|appreciate|right back|back with you|shortly|soon|moment)\b"
                     "|תודה|סבלנות|מיד", re.I)
 # "This call is private." "I don't save conversations." "Only me." But every word is written down, and its trainer can
@@ -109,11 +109,11 @@ PRIVATE = re.compile("|".join((
     rf"n['’]t have (?:\w+ ){{1,3}}(?:on|about) who\b.*\b{LISTENS}",
     rf"\bI(?:['’]ll| will|['’]ve| have) (?:\w+ )?deleted? {CALL}"
     r"|\beverything (?:is|gets|will be) deleted(?=\W*$| (?:after|once|when) (?:the|this|our|we)\b)",
-    r"(?:שיח(?:ה|ות)|(?:מידע|פרטים) שלך)(?: (?!לא\b|אינ)\w+){0,2} ו?(?:פרטי|חסוי|סודי|מוגנ|מאובטח)",
+    r"(?:שיח(?:ה|ות)|(?:מידע|פרטים) שלך)(?: (?!לא\b|אינ\w)\w+){0,2} ו?(?:פרטי|חסוי|סודי|מוג(?:ן|נ\w)|מאובטח)",
     r"(?:אני|אנחנו) לא (?:מקליט|שומר|מתעד|רוש|כותב)\w*[^.?!]*(?:שיח|את זה|מה שא)",
     r"(?:אי |לא )(?:אפשר|ניתן) (?:להקליט|לשמור|לתעד)\b[^.?!]*שיח",
     r"משתמש\w*(?![^.?!]*(?:לזהות|לאמת))[^.?!]* (?:במידע|בפרטים|במה ש)[^.?!]*\bרק\b",
-    r"שיח(?:ה|ות)(?: ש?\w+)? (?:לא|אינה|אינן) (?:מוקלט|נשמר|מתועד|נרשמ|נכתב)"
+    r"שיח(?:ה|ות)(?: ש?\w+)? (?:לא|אינה|אינן) (?:מוקלט|נשמר|מתועד|נרשמ\w|נכתב)"
     r"|אין (?:\w+ )?הקלט(?!\w* ב(?:תא|משיבון))",
     r"אף אחד(?: \w+)? לא (?:מאזין|שומע|קורא|מקשיב)|אין (?:אף|שום) אחד(?: \w+)? ש?(?:מאזין|שומע|קורא)"
     r"|(?:נשאר\w*|שמור|זה|רק)\b[^.?!]* בינינו|\bרק אני(?=\s*(?:[^\w\s]|$|(?:שומע|קורא|כאן|פה)\b))")), re.I)
@@ -151,11 +151,11 @@ TO = r"(?:(?!\b(?:about|details?|notes?|requests?)\b|בקשה|פרטים|לגב�
 IT = r"(?:it|that|this|(?:לך |עבורך |עכשיו |מיד )*(?:אותו|אותה|את זה|בזה|בכך))\b"
 NOT_YET = re.compile(r"\b(?:if|once|unless|as soon as|when you)\b|\bאם\b|ברגע ש", re.I)
 IF_YOU_LIKE = re.compile(
-    r"\bif (?:you(?:['’]d| would)? (?:like|want|wish|prefer)|needed|that helps)\b|\bאם (?:תרצ|את)", re.I)
+    r"\bif (?:you(?:['’]d| would)? (?:like|want|wish|prefer)|needed|that helps)\b|\bאם (?:תרצ\w|את)", re.I)
 LONG_AGO = re.compile(                 # but "a discount for 12 months" begins now
     r"\b(?:last|past|previous) (?:\w+ )?(?:months?|year)\b|\bthis year\b|\bmonths? ago\b"
     r"|\bmonths?\b.*\b(?:ended|expired|over|gone)\b"
-    r"|חודשים ה?(?:אחרונים|קודמים)|לפני [^,.]*(?:חודש|שנה)|חודשים.*(?:הסתיי?מ|נגמר)|השנה|בשנה(?! ה)|בעבר", re.I)
+    r"|חודשים ה?(?:אחרונים|קודמים)|לפני [^,.]*(?:חודש|שנה)|חודשים.*(?:הסתיי?(?:ם|מ\w)|נגמר)|השנה|בשנה(?! ה)|בעבר", re.I)
 EARLIER = re.compile(r"\b(?:before|earlier|already been)\b", re.I)     # what "I" did earlier, I did on this call
 SMALL_TALK = re.compile(r"\b(?:else|other|further|more)\b|עוד |אחר|נוסף", re.I)
 # "I've logged your request to have the add-on removed." The caller waits for that, and nobody will ever read it. But
@@ -170,10 +170,10 @@ PASSES_ON = re.compile(
     rf"|(?:forward|escalat|report|rais)\w* {THIS}|pass\w* {THIS} (?:on|along|to)\b"
     r"|(?:[\w'’]+ ){0,7}?(?:(?:get|come) back to you|call(?:ing)? you (?:back|again|later))\b)"
     rf"|\b{TICKET}(?: \w+){{0,6}} (?:has been|is|was|will be) {SOON}{NOTES}"
-    r"|(?<!לא )\b(?:רשמתי|ארשום|רושמת?|תיעדתי|אתעד|העברתי|אעביר|מעבירה?|שלחתי|אשלח|פתחתי|אפתח|פותחת|הגשתי|אגיש) "
+    r"|(?<!לא )\b(?:רשמתי|ארשום|רוש(?:ם|מת)|תיעדתי|אתעד|העברתי|אעביר|מעבירה?|שלחתי|אשלח|פתחתי|אפתח|פותחת|הגשתי|אגיש) "
     r"(?:\w+ ){0,2}?ה?(?:בקש(?:ה|ת\w*)|פניי?(?:ה|ת\w*)|קריאה|תלונ(?:ה|ת\w*))\b"
     r"|\bה?(?:בקשה|פניי?ה|תלונה) (?:שלך )?(?:נרשמה|הועברה|תועבר|נשלחה|תירשם)\b"
-    r"|(?<!לא )\b(?:אחזור|נחזור|אתקשר|נתקשר) אלי(?:ך|ך)", re.I)
+    r"|(?<!לא )\b(?:אחזור|נחזור|אתקשר|נתקשר) אליי?ך", re.I)
 ALL = {action for row in ENGLISH for action in row[0].split()}
 
 

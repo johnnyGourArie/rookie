@@ -90,6 +90,9 @@ NO_REQUEST = ("promise to log a request or to pass it on",
               "be lost. {})")
 SAY_NO = "Say only that you can't do it, and ask: {}"
 DO_IT = "If one of your rules allows what the caller has asked for, do it now. If not: " + SAY_NO
+NO_TOOL = ("say that it only needs a yes from the caller, and it has no tool for that",
+           "(Phone system: the caller has not heard that, because it is not true. You have no tool for it, so a yes "
+           "would change nothing. {})")
 NO_DISCOUNT = ("say that a discount ended, and no bill shows one",
                "(Phone system: the caller has not heard that, because it is not true. No bill of theirs shows a "
                "discount that ended. What the bills show: {}. Answer again.)")

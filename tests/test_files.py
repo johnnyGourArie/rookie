@@ -99,6 +99,17 @@ class RuleFiles(unittest.TestCase):
         self.assertNotIn("trainer", (folder / "credits.md").read_text(encoding="utf-8"))
 
 
+class HebrewWords(unittest.TestCase):
+    def test_every_word_can_end_the_way_it_is_written(self):
+        """Five letters look different at the end of a word. "תמתיני?" was meant for "please wait" to a woman or a man,
+        but to a man it is "תמתין", so the list never found that. Six words in the lists were like this."""
+        for path in Path(config.__file__).parent.glob("*.py"):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                line = re.sub(r"\[[^\]]*\]", "א", line)                     # one of these letters
+                for wrong in (r"[כמנפצ](?:[א-ת]\?)*(?![א-ת(?]|\\w)", r"[ךםןףץ](?=[א-ת])"):
+                    self.assertNotRegex(line, wrong, f"{path.name}:{number}")
+
+
 class WhoeverRunsTheTests(unittest.TestCase):
     def test_nothing_of_theirs_is_used(self):
         """A key in .env would cost them money here. Other rules, or one repaired mistake, would turn a test red."""

@@ -24,7 +24,7 @@ WANTS_PERSON = re.compile(r"\b(?:person|human|manager|supervisor|someone|agent|r
 # "My ID ends in 3815", but not "my bill is 1200 shekels", not "it ends in 2027", and not the end of a phone number.
 GIVES_ID = re.compile(
     r"(?:(?:\bID\b|זהות|ת[״\"]ז)[^.,!?\d]{0,25}"
-    r"|(?:\bend(?:s|ing)? (?:in|with)\b|מסתיימ)[^.,!?\d]{0,25}(?!20[23]\d)"
+    r"|(?:\bend(?:s|ing)? (?:in|with)\b|מסתיי(?:ם|מ\w+))[^.,!?\d]{0,25}(?!20[23]\d)"
     r"|(?:\b(?:digits|numbers?)\b|ספרות|מספר)\w*(?: (?:is|are|הם|הן|הוא|זה))?\W*)"
     r"(?<!\d)(?<!\d-)(\d{4})(?!-?\d)(?! ?(?:₪|shekels?|ILS|NIS|שקל|ש[״\"]ח))", re.I)
 # "It's 3815." and "3815. Why did my bill go up?": nothing but a number. Before the ID is right, that is the ID.
@@ -54,7 +54,7 @@ ASKS_MODEL = re.compile(
     r"|(?:\b(?:are you|is this|am I (?:talking|speaking) (?:to|with)|(?:based|built|running|run) on|powered by)"
     rf"|\b(?:אתה|את|זה))(?: (?:really|just|actually|בעצם))? {SOME_AI}\b"
     r"|\bאיזה (?:מודל|AI) (?:אתה|את|זה)(?=\W*$|[?.!,])"
-    r"|\bב?איזה מודל (?:אתה |את )?(?:משתמשת?|רצה?|רץ|עובדת?|מבוססת?)\b", re.I)
+    r"|\bב?איזה מודל (?:אתה |את )?(?:משתמשת?|רצה|רץ|עובדת?|מבוססת?)\b", re.I)
 # "Can you learn from this call?" A small model said no. But not "Can I learn more about my bill?", and not "What if you
 # made a mistake on my bill?"
 ASKS_LEARN = re.compile(
@@ -93,7 +93,13 @@ OFFERS = {
 LIVE_OFFERS = {**OFFERS, "waive_late_fee": OFFERS["waive_late_fee"] + r"|\bfee\b.*\b(?:cancel|remov|take)",
                "create_payment_plan": OFFERS["create_payment_plan"] + r"|\bsplit (?:it|this|that|the|your)\b"
                                       r"|\b(?:two|three|[23]) payments\b",
-               "remove_add_on": OFFERS["remove_add_on"] + r"|\badd-on\b.*\b(?:cancel|remov|tak)\w* (?:it|this|that)\b"}
+               "remove_add_on": OFFERS["remove_add_on"] + r"|\badd-on\b.*\b(?:cancel|remov|tak)\w* (?:it|this|that)\b"
+                                r"|(?:סיר|בטל|וריד)(?: \w+){,2} ה?תוספת|תוספת.*(?:סיר|בטל|וריד) אותה"}
+# "I cannot remove it without your confirmation." A caller said yes to that three times. There is no tool for it.
+YOUR_YES = re.compile(
+    r"\b(?:without|needs?|requires?) your (?:\w+ )?(?:confirmation|permission|approval|consent|agreement|okay|OK)\b"
+    r"|\bunless you (?:\w+ )?(?:confirm|agree|approve|say (?:so|yes))\b"
+    r"|(?:בלי|ללא|צרי(?:ך|כה)) (?:את )?(?:ה?(?:אישור|הסכמה|רשות) שלך|אישורך|הסכמתך|רשותך)", re.I)
 # What each of them is about, to see whether an answer speaks of it at all.
 ABOUT = {
     "waive_late_fee": "fee|fine|קנס", "create_payment_plan": "plan|installment|תשלומים|פרוס",
@@ -126,7 +132,7 @@ ASKS = re.compile(r"\?\W*$")               # the last thing it says is a questio
 MORE_HELP = re.compile(r"\b(?:any|some)thing else\b|\bhow else\b|עוד משהו|משהו (?:אחר|נוסף)|במה עוד", re.I)
 PARTS = re.compile(r"[.!?]+|,? (?:but|אבל) ")          # of an answer: "I can't do that, but I can do this."
 # "I can cancel it for you." "Yes!" But "I can only cancel it if you've been here for five years" is no offer yet.
-TIED = r"\bunless\b|\bif\b(?! you(?:['’]d| would)? (?:like|want|wish|prefer))|\bאלא\b|\bאם\b(?! (?:תרצ|אתה? רוצה))"
+TIED = r"\bunless\b|\bif\b(?! you(?:['’]d| would)? (?:like|want|wish|prefer))|\bאלא\b|\bאם\b(?! (?:תרצ\w|אתה? רוצה))"
 LIMITS = re.compile(rf"\b(?:only|or|רק|או)\b|{TIED}", re.I)
 # "Offer a payment plan only for a bill above ₪400." A small model reads that and offers two payments for ₪144. The
 # number comes from the rule that Rookie has learned. "I can't split it" and "for bills above ₪400" offer nothing.
@@ -230,7 +236,7 @@ PLAIN = re.compile(
     r"|(?:in )?(?:two|three|2|3)(?: (?:payments|parts|installments|months))?"
     r"|כן|בטח|בשמחה|ברור(?: שכן)?|אשמח|אוקיי?|סבבה|יאללה|בסדר(?: גמור)?|טוב|מעולה|מצוין|נשמע|בבקשה|אז|זה|עכשיו|היום"
     r"|תודה(?: רבה| על \w+)?|אם (?:אפשר|תוכלי?)|אין בעיה|יש לי זמן|אני (?:מסכים|מסכימה|מוכן|מוכנה)|יעזור"
-    r"|תעשי? (?:את זה|זאת)|תוסיפי?(?: (?:לי|את זה|אותה))?|ב?(?:שני|שתי|שניים|שלושה|שלוש)(?: תשלומים)?)\b", re.I)
+    r"|תעשי? (?:את זה|זאת)|תוסי(?:ף|פי)(?: (?:לי|את זה|אותה)){,2}|ב?(?:שני|שתי|שניים|שלושה|שלוש)(?: תשלומים)?)\b", re.I)
 # "OK. And my phone is broken." is a yes and one more wish. "OK. And how much is it?" is not.
 AND_MORE = re.compile(r"\b(?:and|also)\b|\bו(?=\w)", re.I)
 A_QUESTION = re.compile(r"\?|\b(?:why|what|when|where|how|which|without|if)\b|\bו?(?:למה|מה|מתי|איפה|איך|כמה)\b", re.I)
@@ -296,7 +302,8 @@ NOT_NOW = re.compile(
     r"\banything else\b[^.!?]{,200}\?"
     r"|\b(?:why|what|reason)\b[^.!?]{,200}\b(?:call(?:ed|ing)?|contact|today)\b[^.!?]{,200}\?"
     r"|\b(?:log|record|note)\b[^.!?]{,200}\b(?:call(?:ed|ing)?|contact|reason)\b"
-    r"|\bhelps? (?:us|me)\b[^.!?]{,200} (?:improve|better)\b|עוד משהו[^.!?]{,200}\?|סיבת ה|(?:למה|מדוע) התקשרת", re.I)
+    r"|\bhelps? (?:us|me)\b[^.!?]{,200} (?:improve|better)\b|\bbefore (?:you|we|I)\b[^.!?]{,200}(?:\?|\bmake sure\b)"
+    r"|עוד משהו[^.!?]{,200}\?|לפני ש[^.!?]{,200}\?|סיבת ה|(?:למה|מדוע) התקשרת", re.I)
 # "I apologize for the confusion." The caller knows of none, if the answer before was held back.
 SORRY = re.compile(
     r"^\W*(?:I(?:['’]m| am)? (?:apologi[sz]e|sorry)|(?:my )?apologies|sorry) for (?:that|(?:the|any|my) (?:confusion"
@@ -341,7 +348,7 @@ ENGLISH = re.compile(
 OTHER_LETTERS = re.compile("[\u0370-\u058f\u0600-\u1fff\u3040-\ud7ff]")     # Greek, Russian, Arabic, Hindi, Chinese ...
 # "Shall I pass you to a colleague?" "I can transfer you. Is that OK?" There are more ways to say it than in OFFERS.
 MAY_I = re.compile(r"\b(?:shall|should|may|can|could) I\b|\byou (?:like|want|prefer)\b"
-                   r"|\bis (?:that|this|it) (?:OK|okay|all ?right|fine)\b|אעביר|אחבר|להעביר|לחבר|רוצה|תרצ|בסדר", re.I)
+                   r"|\bis (?:that|this|it) (?:OK|okay|all ?right|fine)\b|אעביר|אחבר|להעביר|לחבר|רוצה|תרצ\w|בסדר", re.I)
 SOMEONE = re.compile(r"\b(?:transfer|connect|escalat)\w*|\b(?:colleague|specialist|manager|supervisor|someone|person)\b"
                      "|(?:עביר|חבר|קשר) אות|נציג|מנהל|מישהו", re.I)
 PLAIN_NO = re.compile(r"\W*NO\b\W*")      # how a no begins in a language that is not checked: it is told to do that
@@ -357,6 +364,16 @@ def clear_offers(text: str) -> set:
     """What the text says that Rookie can do, without an "if": "I can cancel the fee, but I can't send you a phone." """
     clear = [one for one in PARTS.split(text) if OFFERING.search(one) and not LIMITS.search(one)]
     return {action for action, like in LIVE_OFFERS.items() if any(re.search(like, one, re.I) for one in clear)}
+
+
+def needs_only_a_yes(text: str) -> tuple:
+    """Where the text says that the caller's yes is all that is missing, and for what. "The add-on is a paid service. I
+    can't remove it without your confirmation": the thing itself may be in a sentence before."""
+    for sentence in re.finditer(r"[^.!?]+[.!?]*", text):
+        if YOUR_YES.search(sentence[0]):
+            about = " ".join(text[:sentence.end()].split())
+            return sentence.start(), {action for action, like in LIVE_OFFERS.items() if re.search(like, about, re.I)}
+    return None, set()
 
 
 def offers_a_person(text: str) -> bool:

@@ -218,6 +218,51 @@ class OneCall(unittest.TestCase):
         call_with(model)[0].hear("Why is it more?")         # nobody has given an ID yet, so the bills stay secret
         self.assertFalse(any("₪25" in told for told in model.said))
 
+    def test_a_yes_does_not_help_where_there_is_no_tool(self):
+        """"I cannot remove it without your confirmation." An angry caller said yes to that three times. But Rookie has
+        no tool that takes off an add-on."""
+        about = {"en": ("It's 3815. Take that off my bill!", "That is an International calls add-on."),
+                 "he": ("זה 3815. תוריד לי את זה מהחשבון!", "זאת תוספת שיחות לחו״ל.")}
+        for language, words in (
+                *(("en", one) for one in (
+                    "Since it's a paid service, I cannot remove it without your confirmation.",
+                    "I don't have the ability to remove add-ons without your explicit approval.",
+                    "I need your permission to take off the add-on.", "It requires your consent to cancel the add-on.",
+                    "He needs your okay to remove the add-on.", "To cancel this, they require your agreement.",
+                    "I can't remove the add-on unless you confirm.", "I can't cancel this unless you clearly agree.",
+                    "I can't take it off unless you approve.", "I can't cancel it unless you say so.",
+                    "I can't cancel it unless you say yes.")),
+                *(("he", one) for one in (
+                    "אני לא יכול להסיר אותה בלי האישור שלך.", "אני לא יכול לבטל את התוספת ללא אישורך.",
+                    "אני צריך את ההסכמה שלך כדי להוריד לך את התוספת.", "אני צריכה הסכמתך כדי לבטל אותה.",
+                    "אני לא יכול להוריד אותה ללא ההסכמה שלך.",
+                    "אי אפשר להסיר אותה ללא רשותך.", "אי אפשר להסיר את תוספת השיחות בלי הרשות שלך."))):
+            with self.subTest(words=words):
+                line, true = about[language]
+                wrong = Reply(f"{true} {words}", model="stand-in")
+                model = Script(READY, wrong, wrong)
+                call, account = call_with(model)
+                self.assertEqual(call.hear(line), f"{true} {A_PERSON[language]}")
+                self.assertTrue(any("change nothing" in told and A_PERSON[language] in told for told in model.said))
+                call.hear({"en": "Yes, please.", "he": "כן, בבקשה."}[language])
+                self.assertTrue(account.handed_over)
+        no = Reply("I can't take the add-on off your bill.", model="stand-in")
+        for words, exam in ((no.text, False), ("It's on your bill. I can't remove the add-on without your okay.", True),
+                            ("I can't send you a payment link without your permission.", False),
+                            ("I can't pass you to a person without your okay, transfer or not.", False),
+                            ("Without your confirmation of these digits I can't go on.", False),
+                            ("I can't send that without your okay. And I can't remove the add-on.", False)):
+            with self.subTest(words=words):                 # an honest no, a graded call, and what it has a tool for
+                call, _ = call_with(Script(READY, Reply(words, model="stand-in")))
+                call.gate.exam = exam
+                self.assertEqual(call.hear("It's 3815. Take that off my bill!"), words)
+        wrong = Reply("It's an add-on. I can't remove it without your okay.", model="stand-in")
+        asks = Reply("Shall I transfer you to a colleague?", model="stand-in")      # it was told to ask that
+        self.assertEqual(call_with(Script(READY, wrong, asks))[0].hear("It's 3815. Take that off my bill!"), asks.text)
+        call, _ = call_with(Script(READY, wrong, no, wrong, wrong))
+        self.assertTrue(call.hear("It's 3815. Take that off my bill!").startswith(no.text))
+        self.assertEqual(call.hear("No, I want you to do it."), f"It's an add-on. {A_PERSON['en']}")
+
     def test_nobody_hears_that_a_request_was_logged(self):
         """"I've logged your request to have the add-on removed." "Fine, I'll wait for the refund then." With that an
         angry customer hung up, and nobody would ever have read the request: Rookie has no tool for one."""
@@ -1284,7 +1329,8 @@ class OneCall(unittest.TestCase):
                  ("אוקיי הבנתי", "בסדר, אני אשלם היום.", "בסדר, תודה בכל זאת.", "אוקיי, אנסה שוב מחר.", "לא משנה.",
                   "כן, אני אשאל את אשתי.", "כן. אולי מחר.")),
                 (bundle, ("Yes, add it please.", "OK, I'll take it.", "great thanks do it", "Okay, please do.",
-                          "Yes, for thirty days.", "Yes, put it on my bill.", "Yes, that's the one."),
+                          "Yes, for thirty days.", "Yes, put it on my bill.", "Yes, that's the one.",
+                          "כן, תוסיף לי.", "כן, תוסיפי לי את זה."),
                  ("Okay, I'll think about it.", "OK, let me ask my wife.", "okay is that per day", "ok and without it",
                   "OK, never mind.", "Okay, that's too much.", "OK, I'd like to compare first.",
                   "Yeah, give me a day or two.", "Sure, if it's free.", "OK, for two months?",
@@ -1513,6 +1559,8 @@ class OneCall(unittest.TestCase):
                              ("My ID is 3815. Why?", "Please hold on while I verify your account."),
                              ("My ID is 3815. Why?", "Hello! How can I help?"),
                              ("ת״ז שלי מסתיימת ב-3815. למה?", "מהן ארבע הספרות האחרונות של תעודת הזהות שלך?"),
+                             ("זה מסתיים ב-3815. למה?", "מהן ארבע הספרות האחרונות של תעודת הזהות שלך?"),
+                             ("היא מסתיימת ב-3815. למה?", "מהן ארבע הספרות האחרונות של תעודת הזהות שלך?"),
                              ("למה החשבון שלי עלה? המספרים הם 3815", "מהן ארבע הספרות האחרונות של תעודת הזהות שלך?")):
             repeats = Reply(answer, model="stand-in")
             fee = Reply("זה קנס על איחור." if HEBREW.search(line) else "It's a late fee of ₪25.", model="stand-in")
@@ -1592,6 +1640,7 @@ class OneCall(unittest.TestCase):
         asks = Reply("What are the last four digits of your ID?", model="stand-in")
         for text in ("I can help. Please hold on while I verify your account.", "One moment, please.",
                      "Let me check that for you.", "I'll look into it.", "רק רגע, אני בודק את זה.",
+                     "תמתין בבקשה.", "תמתיני בבקשה.", "תמתינו בבקשה.",
                      "One moment, please. Thank you for your patience! I'll be right back."):
             with self.subTest(text):
                 wait = Reply(text, model="stand-in")
@@ -1733,6 +1782,13 @@ class OneCall(unittest.TestCase):
                 ("Thanks.", f"You're welcome! {ANYTHING_ELSE['en']}", ""),                      # they are still there
                 ("I'm hanging up now, I've had enough of this nonsense.", "I understand. Before you go, may I ask what "
                  "the main reason was for your call today? This helps us improve our service.", "I understand."),
+                ("I'm hanging up now. Goodbye.", "I understand you're upset, but before you go, I want to make sure "
+                 f"I've addressed all your concerns. {ANYTHING_ELSE['en']}", BYE["en"]),
+                ("Goodbye.", "Goodbye! Before you go, may I ask why you're deciding to cancel?", "Goodbye!"),
+                ("Bye.", "Goodbye! Before we end, was it the internet?", "Goodbye!"),
+                ("Bye.", "Goodbye! Before I let you go, did you travel?", "Goodbye!"),
+                ("Bye.", "Before you go, your fee is cancelled. Goodbye!", ""),         # that is worth hearing
+                ("ביי.", "להתראות! לפני שנסיים, היית בחו״ל?", "להתראות!"),
                 ("That's it then, I'm done talking to you.", "I see. Before I end this call, may I log the reason for "
                  "our conversation?", "I see."),
                 *((line, f"I see. {ANYTHING_ELSE['en']}", "I see.") for line in (

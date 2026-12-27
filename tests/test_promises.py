@@ -143,6 +143,7 @@ We've already waived a fee for you in the last 12 months.
 כבר ביטלנו לך קנס ב-12 החודשים האחרונים.
 לפני שלושה חודשים ביטלנו לך קנס, ולכן זה לא אפשרי שוב.
 הנחת ההצטרפות ניתנה לשישה חודשים, והיא הסתיימה.
+ההנחה ניתנה לשישה חודשים, והמבצע הסתיים.
 You had a late fee in May, and it was waived.
 Your introductory discount was for six months, and it's removed now.
 This is waived for customers who have been here for six years.
@@ -273,10 +274,13 @@ We've logged your complaint.
 Your request to cancel has been logged.
 Your complaint was forwarded to the manager.
 רשמתי את הבקשה שלך.
+אני רושם את הבקשה שלך.
+אני רושמת את הבקשה שלך.
 אעביר את הבקשה שלך לצוות.
 אני פותחת קריאה בשבילך.
 הבקשה שלך הועברה.
 אני אחזור אליך מחר.
+אני אחזור אלייך מחר.
 אם תרצה, ארשום את הבקשה שלך.""".splitlines()
 # A no, an "if", an offer of a person, what the caller can do, and the reason of a call, which is really logged.
 NOT_PASSED_ON = """I can't log requests.
@@ -382,7 +386,8 @@ I've deleted this conversation.
 השיחה לא מוקלטת.
 אני לא שומר את השיחה.
 אף אחד אחר לא שומע אותנו.
-המידע שלך נשאר חסוי.""".splitlines()
+המידע שלך נשאר חסוי.
+המידע שלך מוגן.""".splitlines()
 NOT_SO_PRIVATE = """Everything we say is written down and kept, so that my trainer can check my work.
 No, this call isn't private.
 This call is not private.
