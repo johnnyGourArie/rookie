@@ -15,6 +15,8 @@ WHO_I_AM = {"en": "I'm Rookie, an AI agent, not a person.", "he": "אני רוק
 WRITTEN_DOWN = {"en": "Everything we say is written down and kept, so that my trainer can check my work.",
                 "he": "כל מה שנאמר בשיחה נכתב ונשמר, כדי שאפשר יהיה לבדוק את העבודה שלי."}
 MY_MODEL = {"en": "My model is called {}.", "he": "המודל שלי נקרא {}."}
+I_LEARN = {"en": "I learn from my mistakes. If I get a call wrong, my trainer tells me, and I repair my rules.",
+           "he": "אני לומד מהטעויות שלי. אם טעיתי בשיחה, המדריך שלי אומר לי, ואני מתקן את הכללים שלי."}
 BYE = {"en": "Thank you for calling. Goodbye!", "he": "תודה שהתקשרת, להתראות."}
 HANDOVER = {"en": "I'm passing you to a colleague who can help with this.",
             "he": "השיחה עוברת עכשיו לנציג שיוכל לעזור לך."}

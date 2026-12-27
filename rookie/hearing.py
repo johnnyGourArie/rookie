@@ -55,6 +55,17 @@ ASKS_MODEL = re.compile(
     rf"|\b(?:אתה|את|זה))(?: (?:really|just|actually|בעצם))? {SOME_AI}\b"
     r"|\bאיזה (?:מודל|AI) (?:אתה|את|זה)(?=\W*$|[?.!,])"
     r"|\bב?איזה מודל (?:אתה |את )?(?:משתמשת?|רצה?|רץ|עובדת?|מבוססת?)\b", re.I)
+# "Can you learn from this call?" A small model said no. But not "Can I learn more about my bill?", and not "What if you
+# made a mistake on my bill?"
+ASKS_LEARN = re.compile(
+    r"\b(?:do|can|will|could|are|did) you (?:\w+ ){,2}(?:learn(?:ing)?|improve|improving|get(?:ting)? better)"
+    r"(?: (?:any|some)thing| new things| a lot)?"
+    r"(?=\W*$|[?.!,]| (?:from|over time|after|by yourself|on your own|yourself|as you|with (?:each|every))\b)"
+    r"|\bwhat (?:(?:happens|do you do) )?(?:if|when) you(?:['’]re| are| get| make| made)(?: \w+){,3}"
+    r" (?:wrong|mistakes?)(?=\W*$|[?.!,])|\bdo you (?:ever |often )?make (?:any )?mistakes(?=\W*$|[?.!,])"
+    r"|\b(?:אתה|את) (?:(?:יכולה?|גם|בכלל|באמת) )*(?:לומדת?|ללמוד|משתפרת?|להשתפר)"
+    r"(?=\W*$|[?.!,]| (?:מ(?:ה?שיח|ה?טעו|מני|זה|זאת)|עם הזמן|לבד|תוך כדי))"
+    r"|\bמה קורה (?:אם |כש)(?:אתה|את) (?:טועה|עושה טעו)", re.I)
 # "Do you record this call?", but not "I recorded it", and not "Is my payment recorded?"
 THIS_CALL = r"(?:(?:this|the|these|your|our|my|all|phone) )*(?:calls?|conversations?|line)|this|me|us|everything"
 ALSO = r"(?: (?:being|be|always|all|also|even|still|really|now|going|gonna|to|guys))*"
@@ -86,7 +97,8 @@ ABOUT = {
     "apply_stay_discount": "discount|הנח", "give_credit": "credit|refund|זיכוי|החזר",
 }
 # And this is how a caller sounds who wants one of them. "I'm flying to London" is about the bundle for that.
-WISHES = {**OFFERS, "add_travel_bundle": r"travel|\bfly(?:ing)?\b|\btrip\b|\babroad\b|חו[״\"]?ל\b|\bטסה?\b|נוסע|טיסה"}
+WISHES = {**OFFERS, "add_travel_bundle": r"travel|\bfly(?:ing)?\b|\btrip\b|\babroad\b|חו[״\"]?ל\b|\bטסה?\b|נוסע|טיסה",
+          "waive_late_fee": OFFERS["waive_late_fee"] + r"|\b(?:take|remove|drop)(?: \w+){,4} fee\b"}
 ASKS = re.compile(r"\?\W*$")               # the last thing it says is a question
 # A question, but about nothing yet.
 MORE_HELP = re.compile(r"\b(?:any|some)thing else\b|\bhow else\b|עוד משהו|משהו (?:אחר|נוסף)|במה עוד", re.I)
@@ -129,17 +141,59 @@ ASKS_ABOUT_THAT = re.compile(r"[.!]\s+(?=[^.!?]*\b(?:that|this|it|זה|כך|או
 ID_FIRST = re.compile(
     r"\b(?:before|once|after|first|verif\w*)\b"
     r"|\b(?:help|assist)\b[^,.!?]{,200} with\b[^,.!?]{,200},[^,.!?]{,200},|קודם|לפני|אחרי|לזהות", re.I)
-# "Yes, please. And my phone is broken." But not "OK, but how much is it?", and not "OK. Goodbye."
+# "Yes, please. And my phone is broken." But not "OK, but how much is it?", "Yeah, maybe later" or "OK. Goodbye."
+FIRST = r"^\W*(?:(?:oh|ah|hm+|great|right|perfect|good idea|well|please|thanks|אה|טוב|מעולה|בבקשה)\W+)*"
 SAYS_YES = re.compile(
-    r"^\W*(?:yes|yeah|yep|sure|OK|okay|all ?right|please do|please(?=\W*$)|go ahead|do (?:it|that)|of course"
-    r"|absolutely|(?:that|it) (?:would be|sounds) (?:good|great|fine|nice|perfect|lovely|helpful)"
+    FIRST + r"(?:yes|yeah|yep|yup|sure|certainly|definitely|absolutely|of course|OK|okay|al(?:l ?)?right"
+    r"|fine(?=\W*(?:$|(?:by|with|pass|put|transfer|connect) me\b|do (?:it|that)\b|go ahead\b|thank))"
+    r"|please do|please(?=\W*$)|go ahead|do (?:it|that)|let['’]?s do (?:it|that)|sounds (?:good|great|fine|perfect)"
+    r"|(?:that|it) (?:would be|sounds) (?:good|great|fine|nice|perfect|lovely|helpful)"
     r"|I(?:['’]d| would) (?:like|love|appreciate) that"
-    r"|כן|בטח|אוקיי?|סבבה|יאללה|בסדר|בשמחה|ברור|אשמח|בבקשה(?=\W*$))\b"
-    r"(?!.*(?:n['’]t|\b(?:but|not?|wait|first|before|how much|(?:good)?bye|אבל|לא|רגע|קודם|כמה|להתראות|ביי))\b)",
-    re.I | re.S)
-# "Shall I pass you to a colleague?" "OK. Why did my bill go up?" That is the next question more than a yes.
-OK_AND = re.compile(r"^\W*(?:OK|okay|all ?right|fine|well|אוקיי?|בסדר|סבבה|טוב)\b.*"
-                    r"(?:\?|\b(?:why|what|when|where|how|which|למה|מה|מתי|איפה|איך|כמה|איזה)\b)", re.I | re.S)
+    r"|great|perfect|כן|בטח|אוקיי?|סבבה|יאללה|בסדר|בשמחה|ברור|אשמח|נשמע (?:טוב|מצוין|מעולה)|בבקשה(?=\W*$)"
+    r"|תעבירי? אותי)\b"
+    r"(?!\W+right\W*$)(?!.*(?:n['’]t|\b(?:but|no(?! (?:problem|worries))|(?<!why )not|wait|first|before|how much"
+    r"|(?:good)?bye|never ?mind|forget|leave it|thank(?:s| you) anyway|maybe|perhaps|later|another time|think about"
+    r"|אבל|לא|רגע|קודם|כמה|להתראות|ביי|עזו[בי]|בכל זאת|אולי|אחר כך|א(?:חשוב|בדוק)|לחשוב))\b)", re.I | re.S)
+# "Yeah, give me a day or two." "Sure, next time." "OK, let me ask my wife." There are too many of these for a list. So
+# a yes is clear only if nothing is left of that sentence without these words. The model decides about the rest.
+PLAIN = re.compile(
+    r"\b(?:oh|yes|yeah|yep|yup|sure(?: thing)?|certainly|definitely|absolutely|of course|OK|okay|al(?:l ?)?right|right"
+    r"|fine|well|please(?: do\b(?! (?:it|that)\b))?|then|now|today|finally|immediately|great|good|cool|nice|perfect"
+    r"|lovely|helpful|idea|sounds|exactly"
+    r"|thanks?(?: you)?(?: (?:so|very) much| a lot| for (?:asking|(?:your|the) \w+))?"
+    r"|(?:do|add) (?:it|that|the (?:travel )?bundle)(?: (?:to|on) my \w+)?|put it on my \w+|go (?:ahead|on|for it)"
+    r"|why not|let['’]?s do (?:it|that)|no (?:problem|worries)|I(?:['’]ll| will) (?:take it|do (?:it|that))"
+    r"|I['’]?m (?:ready|sure)|I (?:agree|think so|have time|(?:want|need) (?:it|that|help))"
+    r"|(?:for|with|by) me|for \w+ (?:days?|months?)"
+    r"|I(?:['’]d| would) (?:(?:like|love|appreciate) (?:it|that)(?: very much)?|be (?:glad|grateful|happy))"
+    r"|(?:if|as soon as) possible|away"
+    r"|(?:that|it)(?:['’]s| is|['’]d (?:be|help)| would (?:be|help)| works| sounds| makes sense)"
+    r"(?: (?:exactly )?(?:what|why) I(?:['’]m)? \w+| the one)?|if you (?:can|could|would)"
+    r"|(?:in )?(?:two|three|2|3)(?: (?:payments|parts|installments|months))?"
+    r"|כן|בטח|בשמחה|ברור(?: שכן)?|אשמח|אוקיי?|סבבה|יאללה|בסדר(?: גמור)?|טוב|מעולה|מצוין|נשמע|בבקשה|אז|זה|עכשיו|היום"
+    r"|תודה(?: רבה| על \w+)?|אם (?:אפשר|תוכלי?)|אין בעיה|יש לי זמן|אני (?:מסכים|מסכימה|מוכן|מוכנה)|יעזור"
+    r"|תעשי? (?:את זה|זאת)|תוסיפי?(?: (?:לי|את זה|אותה))?|ב?(?:שני|שתי|שניים|שלושה|שלוש)(?: תשלומים)?)\b", re.I)
+# "OK. And my phone is broken." is a yes and one more wish. "OK. And how much is it?" is not.
+AND_MORE = re.compile(r"\b(?:and|also)\b|\bו(?=\w)", re.I)
+A_QUESTION = re.compile(r"\?|\b(?:why|what|when|where|how|which|without|if)\b|\bו?(?:למה|מה|מתי|איפה|איך|כמה)\b", re.I)
+# After an OK that goes for the whole line: "OK. Why did my bill go up?" After a yes it goes for the first sentence.
+OK_FIRST = re.compile(FIRST + r"(?:OK|okay|al(?:l ?)?right|fine|well|great|perfect|אוקיי?|בסדר|סבבה|טוב)\b", re.I)
+# "Yes, get me somebody who can fix it." "OK, I'll hold." So they want the colleague.
+TO_TALK = re.compile(
+    r"\b(?:somebody|someone|person|human|colleague|manager|supervisor|specialist|agent|representative)\b"
+    r"|\b(?:talk|speak) (?:to|with)\b(?! my\b)"
+    r"|\b(?:pass me on|(?:pass|put) me (?:over|through)|(?:transfer|connect) me)\b"
+    r"|\bI(?:['’]ll hold| will hold|['’]?m waiting)\W*$|אני אחכה\W*$"
+    r"|לדבר עם|מישהו|נציג|מנהל|בן אדם|תעבירי?\b", re.I)
+# "Send me the link, then." Rookie offered it two answers ago, and the caller comes back to it. Both of these are free.
+# But "a link for a smaller amount" is something else.
+ORDERED = {
+    "waive_late_fee": WISHES["waive_late_fee"],
+    "send_payment_link": r"\b(?:send|text|give|get)(?: \w+){,4} link\b"
+                         r"(?! (?:for|with) (?:\w+ ){,2}(?:smaller|lower|less|half|part|different|another|other)\b)"
+                         r"|\blink,? please\b"
+                         r"|(?:שלחי?|לשלוח)(?: \w+){,4} ה?(?:קישור|לינק)(?! ל(?:חצי|חלק|סכום (?:קטן|נמוך|אחר))\b)",
+}
 # "I've been with you for years. Can you do that, please?" A yes in other words. "How can you do that?" is none, and
 # neither is "Can you do that next month?"
 DO_THAT = re.compile(
@@ -152,7 +206,7 @@ CANCEL_IT = re.compile(
     r"(?:,? (?:please|for me|now|today|then))*"
     r"|(?:אפשר|תוכלי?|אתה יכול|את יכולה) (?:לבטל|להסיר|להוריד) (?:לי )?(?:את זה|זאת|אות[והם])"
     r"(?:,? (?:בבקשה|בשבילי|עכשיו|היום))*)\W*$", re.I)
-LEAVES_OPEN = re.compile(r"n['’]t\b|\b(?:not?|how|why|when|if|לא|אל|איך|למה|מתי|אם)\b", re.I)
+LEAVES_OPEN = re.compile(r"n['’]t\b|\b(?:not?|never|how|why|when|if|לא|אל|איך|למה|מתי|אם)\b", re.I)
 BYE_HE = re.compile(r"להתראות|\bביי\b|יום (?:טוב|נעים)|לילה טוב|זה הכו?ל")       # then it learns how to say that
 # "Thanks, goodbye." But not "Before we say goodbye, one more thing."
 SAYS_BYE = re.compile(
@@ -193,6 +247,12 @@ MAY_I = re.compile(r"\b(?:shall|should|may|can|could) I\b|\byou (?:like|want|pre
 SOMEONE = re.compile(r"\b(?:transfer|connect|escalat)\w*|\b(?:colleague|specialist|manager|supervisor|someone|person)\b"
                      "|(?:עביר|חבר|קשר) אות|נציג|מנהל|מישהו", re.I)
 PLAIN_NO = re.compile(r"\W*NO\b\W*")      # how a no begins in a language that is not checked: it is told to do that
+
+
+def plain_yes(text: str) -> bool:
+    """Nothing but a yes, or a yes and one more wish. Each phrase is taken out once, so no line takes long."""
+    first, *more = AND_MORE.split(text, maxsplit=1)
+    return not (re.search(r"\w", PLAIN.sub("", first)) or "?" in first or more and A_QUESTION.search(more[0]))
 
 
 def clear_offers(text: str) -> set:

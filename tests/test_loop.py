@@ -1,3 +1,4 @@
+import itertools
 import json
 import time
 import unittest
@@ -5,7 +6,7 @@ from unittest import mock
 
 from rookie import config, gate, models, skills
 from rookie.config import HEBREW
-from rookie.hearing import ORDERS, foreign
+from rookie.hearing import ORDERS, foreign, plain_yes
 from rookie.lines import (
     A_PERSON,
     ACTIONS,
@@ -16,6 +17,7 @@ from rookie.lines import (
     HANDOVER,
     HEBREW_NAMES,
     HOW,
+    I_LEARN,
     MY_MODEL,
     NO_SKILL,
     NOT_ALLOWED,
@@ -663,6 +665,13 @@ class OneCall(unittest.TestCase):
                 (offers, "OK. Can you do that now?", True),
                 (offers, "OK. Why did my bill go up?", False),              # that is the next question
                 (cannot_he, "אוקיי. למה החשבון שלי עלה?", False),
+                (offers, "Okay, just send me the payment link, I'll try to find the money.", False),      # a real one
+                (offers, "Yes, just send me the payment link.", False),
+                (offers, "OK, then take the late fee off.", False),
+                (offers, "Sure, I want a refund.", False),                  # perhaps: the model may think about it
+                (offers, "Yes, get me somebody who can fix it.", True),
+                (offers, "Yes, give me a supervisor, I want my money back!", True),                 # a real one, too
+                (cannot_he, "בסדר, אז פשוט תשלח לי קישור לתשלום.", False),
                 (offers, "Can you cancel it?", False),
                 ("If you want to talk about it or need a manager, I can transfer you. Shall I do that?", "Yes", True),
                 ("I can explain the bill or transfer you. Would you like that?", "Yes", False),       # which of them?
@@ -692,14 +701,21 @@ class OneCall(unittest.TestCase):
         """"Shall I add the bundle for ₪49?" "OK. How long does it last?" The program took that for a yes. It told the
         model to add the bundle now, and the question was gone."""
         bundle, fee = "Shall I add the travel bundle for ₪49?", "Shall I cancel the late fee?"
+        link, cancel = "I can send you a payment link. Or shall I pass you to a colleague instead?", "waive_late_fee"
         for offer, line, agreed in (
                 (bundle, "OK. How long does it last?", ""), (bundle, "OK, what does it include?", ""),
+                (bundle, "OK, just send me the payment link.", ""),
                 (bundle, "OK.", "add_travel_bundle"), (bundle, "Yes. How long does it last?", "add_travel_bundle"),
                 (bundle, "OK. Can you do that now?", "add_travel_bundle"),
                 ("I can add the travel bundle for ₪49.", "OK.", ""),
-                (fee, "OK. When do I pay the rest?", "waive_late_fee")):            # nobody pays for this one
+                (link, "OK, send me the link to pay.", "send_payment_link"),
+                (link.replace("Or shall", "Shall"), "OK, just send me the link.", "send_payment_link"),
+                (fee, "Please take that fee off.", cancel),
+                (fee, "Yes, but never take the fee off again without asking.", ""),
+                (fee, "OK. When do I pay the rest?", cancel)):                      # nobody pays for this one
             with self.subTest(offer, line=line):
-                skill = use(("open_skill", {"name": "roaming" if offer != fee else "late-fees"}))
+                name = "late-fees" if offer == fee else "payments" if "link" in offer else "roaming"
+                skill = use(("open_skill", {"name": name}))
                 answer = Reply("It is ₪49.", model="stand-in")
                 model = Script(use(("verify_identity", {"id_last4": "3815"})), skill, Reply(offer, model="stand-in"),
                                answer, answer)
@@ -708,6 +724,70 @@ class OneCall(unittest.TestCase):
                 call.hear(line)
                 self.assertEqual((call.agreed, account.actions), (agreed, []))
                 self.assertEqual(any("said yes to what you offered" in told for told in model.said), bool(agreed))
+
+    def test_an_offer_from_before_still_stands(self):
+        """"I can text you a payment link." "No. Can you put it on hold?" "I can't. Shall I pass you to a colleague?"
+        "Okay, just send me the payment link." The small model wanted to send it, and the program told it to look at the
+        rules first, because the offer was two answers old. Then it only asked again, and the caller left without it."""
+        colleague = Reply("I can't do that. Shall I pass you to a colleague?", model="stand-in")
+        link = Reply("I can text you a payment link. Would you like me to do that?", model="stand-in")
+        fee = Reply("I can cancel the late fee. Would you like me to do that?", model="stand-in")
+        send = use(("send_payment_link", {"bill_id": "2026-12"}))
+        done = Reply("Done.", model="stand-in")
+        for offer, skill, act, line, sent in (
+                (link, "payments", send, "Okay, just send me the payment link, I'll try to find the money.", True),
+                (link, "payments", send, "אז תשלחי לי את הקישור.", True),
+                (fee, "late-fees", CANCEL, "OK, then take the fee off.", True),
+                (link, "payments", send, "Can I get someone who can explain that payment link?", False),
+                (link, "payments", send, "Can you send me a link for a smaller amount instead?", False),
+                (link, "payments", send, "תשלח לי קישור לחצי מהסכום.", False),
+                (Reply("Your bill is ₪144.", model="stand-in"), "payments", send, "Send me a payment link.", False)):
+            with self.subTest(line):
+                ready = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": skill}))
+                model = Script(ready, offer, colleague, act, done)
+                call, account = call_with(model)
+                call.gate.ledger.set(skill, "alone")
+                call.hear("It's 3815. I can't pay my bill right now.")
+                call.hear("No. Can you put it on hold for a few weeks?")
+                call.hear(line)
+                self.assertEqual((bool(account.actions), account.handed_over), (sent, False))
+        self.assertEqual((call.agreed, call.offered), ("", set()))      # nobody had offered that one
+
+    def test_a_yes_with_something_behind_it_is_not_always_one(self):
+        """"OK, never mind." "Yeah, I'll think about it." Both counted as a yes: the caller was passed on, or the model
+        was told to add the bundle. The first word doesn't settle it, so the rest of the line is read, too."""
+        person, person_he = "I can't do that. Shall I pass you to a colleague?", "אי אפשר. שאעביר אותך לנציג?"
+        bundle = "Shall I add the travel bundle for ₪49?"
+        for offer, clear, unclear in (
+                (person, ("Oh yes please!", "Good idea, yes.", "Sounds good.", "Fine, pass me on.", "ok yes please",
+                          "Sure, why not.", "Okay, thank you so much.", "OK, I'll hold.", "ok i'm waiting", "Alright.",
+                          "Yes, that's exactly what I need.", "Yes. I've been waiting for an hour.",
+                          "Sure, no problem.", "Yes please, if you could.", "Yes, I want to talk to someone.",
+                          "Yes, and make it quick.", "Okay, please do that.", "Great, thank you."),
+                 ("OK, never mind.", "OK, I'll call back later.", "Okay, that's a pity.", "OK, I got it, thanks.",
+                  "OK, thanks anyway.", "okay so it's not possible", "okay then cancel it", "it's okay thanks",
+                  "All right, thanks for trying.", "OK, leave it.", "Fine, whatever.", "Yes. Oh, never mind.",
+                  "OK, send it to my email.", "Yeah, right.", "Sure, next time.", "Yes. Maybe another time.")),
+                (person_he, ("כן כן", "בסדר גמור, תודה.", "טוב יאללה", "אוקיי, תעביר.", "נשמע טוב.",
+                             "כן, אני מסכים.", "טוב, תעביר אותי."),
+                 ("אוקיי הבנתי", "בסדר, אני אשלם היום.", "בסדר, תודה בכל זאת.", "אוקיי, אנסה שוב מחר.", "לא משנה.",
+                  "כן, אני אשאל את אשתי.", "כן. אולי מחר.")),
+                (bundle, ("Yes, add it please.", "OK, I'll take it.", "great thanks do it", "Okay, please do.",
+                          "Yes, for thirty days.", "Yes, put it on my bill.", "Yes, that's the one."),
+                 ("Okay, I'll think about it.", "OK, let me ask my wife.", "okay is that per day", "ok and without it",
+                  "OK, never mind.", "Okay, that's too much.", "OK, I'd like to compare first.",
+                  "Yeah, give me a day or two.", "Sure, if it's free.", "OK, for two months?",
+                  "Yes, I'd need to see the terms."))):
+            for line in clear + unclear:
+                with self.subTest(offer, line=line):
+                    model = Script(use(("verify_identity", {"id_last4": "3815"})),
+                                   use(("open_skill", {"name": "roaming"})), Reply(offer, model="stand-in"),
+                                   Reply("Hm.", model="stand-in"), Reply("Hm.", model="stand-in"))
+                    call, account = call_with(model)
+                    call.hear("המספר הוא 3815. אני טס לרומא." if offer == person_he else "It's 3815. I'm off to Rome.")
+                    call.hear(line)
+                    yes = account.handed_over if offer != bundle else call.agreed == "add_travel_bundle"
+                    self.assertEqual((yes, account.actions), (line in clear, []))
 
     def test_nobody_hears_it_apologise_for_something_they_never_heard(self):
         """The program holds an answer back, and the model apologises to the caller: "I apologize for the confusion."
@@ -1068,6 +1148,25 @@ class OneCall(unittest.TestCase):
                 helps = Reply(HOW["he" if HEBREW.search(line) else "en"], model="stand-in")
                 self.assertEqual(call_with(Script(helps))[0].hear(line), helps.text)
 
+    def test_who_asks_whether_it_learns_hears_that_it_does(self):
+        """"I don't learn from individual calls", said a small model. That is what this whole project is about."""
+        for line in ("Can you learn from this call?", "Do you learn from your mistakes?", "How do you learn?",
+                     "Are you learning from me right now?", "Will you get better over time?", "Do you improve?",
+                     "What happens when you make a mistake?", "What if you get something wrong?",
+                     "Do you ever make mistakes?", "Can you learn anything from this?",
+                     "אתה לומד מהשיחה הזאת?", "את יכולה ללמוד מטעויות?", "איך אתה לומד?", "מה קורה כשאתה טועה?"):
+            with self.subTest(line):
+                language = "he" if HEBREW.search(line) else "en"
+                helps = Reply(HOW[language], model="stand-in")
+                self.assertEqual(call_with(Script(helps))[0].hear(line), f"{I_LEARN[language]} {helps.text}")
+        for line in ("Can I learn more about my bill?", "Can you improve my plan?", "Can you get better prices?",
+                     "What if you made a mistake on my bill?", "Did you make a mistake with my bill?",
+                     "Where can I learn about roaming?", "Can you do better?", "Are you wrong about the fee?",
+                     "אני רוצה ללמוד על החבילה", "אתה יכול לשפר לי את המחיר?"):
+            with self.subTest(line):
+                helps = Reply(HOW["he" if HEBREW.search(line) else "en"], model="stand-in")
+                self.assertEqual(call_with(Script(helps))[0].hear(line), helps.text)
+
     def test_after_a_goodbye_it_asks_nothing_more(self):
         """After 13 of 204 goodbyes a small model still wanted to know something, mostly why they had called."""
         for line, text, heard in (
@@ -1095,6 +1194,17 @@ class OneCall(unittest.TestCase):
         call, _ = call_with(Script(Reply(f"Thank you! {ANYTHING_ELSE['en']}", model="stand-in")))
         call.gate.exam = True           # a graded call shows what the model says by itself
         self.assertEqual(call.hear("Bye."), f"Thank you! {ANYTHING_ELSE['en']}")
+
+    def test_an_endless_line_does_not_hold_up_a_call(self):
+        """The words of a yes are taken out of the line one by one. In one long pattern, "please do that" could be read
+        in two ways, so every repetition doubled the time, and twenty-two of them never ended."""
+        words = ("please", "do that", "please do", "that sounds good", "it's", "thanks very much", "thanks for asking",
+                 "I'd like that", "all right", "right away", "no problem", "two payments", "why not", "for two months",
+                 "pass me on", "for me", "תודה רבה", "תודה על העזרה", "בסדר גמור", "תעביר אותי", "ברור שכן")
+        started = time.perf_counter()
+        for first, second in itertools.product(words, repeat=2):
+            self.assertFalse(plain_yes(f"{first} {second} " * 22 + "x"))
+            self.assertLess(time.perf_counter() - started, 5, f"{first} {second}")
 
     def test_an_endless_answer_does_not_hold_up_a_call(self):
         """A small model can write the same words again and again. To look through 16,000 letters took half a minute."""

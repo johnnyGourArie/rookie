@@ -22,7 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from .. import ask, config, drill, fix, gate, models, pulls, shadow, skills, voice, words
-from ..lines import ANYTHING_ELSE, ASK, BYE, GREETING, HANDOVER, HOW, WHO_I_AM, WRITTEN_DOWN
+from ..lines import ANYTHING_ELSE, ASK, BYE, GREETING, HANDOVER, HOW, I_LEARN, WHO_I_AM, WRITTEN_DOWN
 from ..loop import Call
 from ..tools import REASONS, Account, customers
 from ..trace import Trace
@@ -30,8 +30,8 @@ from .pages import Server, page_files, stay, tour_page
 
 OPENING = "Hi, it's Rookie. My first shift starts in an hour and something doesn't add up. "
 THANKS = "Thank you. I wrote that down."
-OWN_WORDS = {words["he"]: words["en"] for words in (GREETING, HOW, WHO_I_AM, WRITTEN_DOWN, HANDOVER, ANYTHING_ELSE, BYE,
-                                                    *ASK.values())}
+OWN_WORDS = {words["he"]: words["en"] for words in (GREETING, HOW, WHO_I_AM, I_LEARN, WRITTEN_DOWN, HANDOVER,
+                                                    ANYTHING_ELSE, BYE, *ASK.values())}
 ENGLISH = {"type": "object", "properties": {"english": {"type": "string"}}, "required": ["english"],
            "additionalProperties": False}
 MAX_BODY = 15_000_000
