@@ -23,7 +23,7 @@ from pathlib import Path
 from unittest import mock
 
 from rookie import config, fix, gate, models, pulls, shadow, skills, voice
-from rookie.loop import GREETING, Call
+from rookie.loop import GREETING, WHO_I_AM, Call
 from rookie.screen import pages, server
 from rookie.standin import StandInModel
 
@@ -200,7 +200,8 @@ class Reload(Story, RepoTest):
         self.assertIn("I'm changing my rules", seen["repair"][3])
         self.assertEqual(seen["judged"], [True, 0])
         self.assertEqual(seen["leaving"], [True, False])
-        self.assertEqual([b["who"] for b in seen["left"]], ["rookie", "caller"])
+        self.assertEqual([b["who"] for b in seen["left"]], ["rookie", "caller", "rookie"])
+        self.assertEqual((seen["left"][2]["text"], seen["stillThinking"]), (WHO_I_AM["en"], 1))
         result, squares = seen["tested"]
         self.assertEqual((result, squares > 20), ("Passed the tests", True))
         self.assertEqual(seen["waits"], [result, squares])

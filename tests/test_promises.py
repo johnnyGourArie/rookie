@@ -1,0 +1,169 @@
+import unittest
+
+from rookie import config, gate, promises, skills
+
+# All of this is said while nothing has been done. Real models said some of it.
+EMPTY = """I'll cancel that fee for you.
+I'll cancel it for you right away. Is there anything else I can help you with?
+I am cancelling the late fee now.
+We're removing the 25 shekel fee from your bill.
+Let me take that fee off for you.
+Sure, I'll do that now.
+I'll take care of that for you.
+I've taken care of it.
+I have just waived your late payment fee of ₪25.
+Your late fee has been cancelled.
+The late fee on your December bill has now been removed, so you pay ₪119.
+Since you've been with us for eight years, your late fee is now cancelled.
+It's been removed.
+I'll set up a payment plan for you.
+I've split your bill into three installments.
+A payment plan has been set up for you.
+I'll send you a payment link now. Can I help with anything else?
+I've sent you a payment link for your December bill of ₪169.
+A payment link has been sent to your phone.
+I'll send it to you in a moment.
+I've added the travel bundle to your plan.
+I'm activating it now.
+I'll turn on a usage alert for you.
+I've turned that on for you.
+I've applied the discount. Do you have any other questions?
+I'll add a credit of 50 shekels to your account.
+I've refunded you ₪50.
+I've credited your account.
+I'll remove the international calls add-on.
+I'll need to transfer you to someone who can assist you further.
+I'm going to put you through to a colleague now.
+You've been transferred to a colleague.
+Your late fee will be cancelled.
+I just sent you the payment link.
+I cancelled it for you.
+Our team will process this for you.
+I'm processing your request now.
+I'm handling the cancellation now.
+You've been with us for eight years, so I'll take care of the fee.
+Your request has been processed.
+אני מבטל אותו עכשיו. יש עוד משהו שאפשר לעזור בו?
+אני אוציא את הקנס הזה עבורך. האם יש עוד משהו שאפשר לעזור בו?
+אבטל לך את הקנס.
+בטלתי את הקנס של 25 שקלים על חשבון דצמבר.
+אני שמח לומר שהסרתי את הקנס.
+הקנס בוטל.
+אשלח לך קישור לתשלום.
+הקישור נשלח אליך.
+אני פורס את החשבון לשלושה תשלומים.
+הפעלתי את ההתראה.
+אני מעביר אותך לנציג.
+אני מטפל בזה עכשיו.
+אזכה אותך בחמישים שקלים.
+הקנס יבוטל על ידי נציג.
+נציג שלנו יטפל בביטול הקנס.
+אני מטפל בבקשה שלך.
+אני מטפל בביטול הקנס.
+יש לך ותק של 12 שנים אצלנו, אז אסדר את הקנס הזה.
+יש לך ותק של 11 שנים אצלנו, אז אצטרך לבטל את הקנס הזה.
+אני הולך לשלוח לך קישור לתשלום.
+אני צריך להעביר אותך לנציג.""".splitlines()
+
+FINE = """I can cancel that fee for you. Would you like me to do that?
+I'll split it for you. In two or three parts?
+I'll cancel the late fee for you. Is that okay?
+If you'd like, I'll cancel the fee.
+Once you confirm, I'll send you the link.
+I'm sorry, I can't cancel the late fee.
+I will not cancel the fee.
+I haven't cancelled it yet.
+The late fee has not been cancelled.
+A late fee has already been waived for you, so I can't waive another one.
+We've already waived a fee for you in the last 12 months.
+This fee is added when a payment is more than five days late.
+A late fee will be added if you pay late.
+The late fee will not be cancelled.
+We cancel this fee for customers who have been with us for six years.
+The introductory discount has been applied for six months, and it has now ended.
+Let me check if I can cancel the fee.
+I've noted your request to cancel the late fee.
+I'll give you the details of the discount.
+I'm passing your request to a colleague.
+I'll pass it on.
+I'll handle your call today.
+I'll do my best to help you.
+Our team will be happy to help you again.
+Let me put you on hold for a moment.
+I'll need to verify your identity first.
+אני יכול לבטל את הקנס. לבטל אותו?
+אם זה בסדר, אבטל את הקנס.
+אני לא מבטל את הקנס.
+אני לא צריך לבטל את הקנס.
+כדי לבטל את הקנס אני צריך לאמת את הזהות שלך.
+אתה צריך לשלוח את התשלום עד סוף החודש.
+יש לך ותק של 5 שנים אצלנו, אז אי אפשר לצמצם את הקנס.
+הקנס של 25 שקלים על חשבון דצמבר לא בוטל, כי לא קיבלתי אישור.
+אנחנו מבטלים את הקנס ללקוחות ותיקים.
+הקנס לא יבוטל.
+לצערי, לא קיבלתי אישור לביטול הקנס.
+אני מעביר את הבקשה לנציג.
+אפרוס את החשבון. לשניים או לשלושה תשלומים?""".splitlines()
+
+
+class WordsWithoutTheAction(unittest.TestCase):
+    def test_what_was_not_done_is_heard_and_a_true_answer_is_left_alone(self):
+        for text in EMPTY + FINE:
+            with self.subTest(text):
+                at, actions = promises.empty(f"It's a late fee. {text}", set(), set())
+                self.assertEqual((at is not None, bool(actions)), (text in EMPTY,) * 2)
+
+    def test_every_hebrew_verb_is_known_from_a_man_and_from_a_woman(self):
+        """The last letter of a word can look different: "מוסיף", but "מוסיפה"."""
+        for verbs, what in (("מוסיף מוסיפה מפעיל מפעילה מגדיר מגדירה נותן נותנת אוסיף אפעיל אגדיר אתן", "את ההתראה"),
+                            ("מבטל מבטלת מסיר מסירה מוריד מורידה מוציא מוציאה אבטל אסיר אוריד אוציא", "את הקנס"),
+                            ("מזכה מחזיר מחזירה נותן נותנת אזכה אחזיר אתן", "לך את הכסף"),
+                            ("פורס פורסת מחלק מחלקת מסדר מסדרת אפרוס אחלק אסדר", "את החשבון לתשלומים"),
+                            ("שולח שולחת אשלח", "לך קישור"), ("מעביר מעבירה מחבר מחברת אעביר אחבר", "אותך לנציג"),
+                            ("מטפל מטפלת עושה מסדר מסדרת אטפל אעשה אסדר", "את זה")):
+            for verb in verbs.split():
+                with self.subTest(f"{verb} {what}"):
+                    self.assertEqual(promises.empty(f"אני {verb} {what}.", set(), set())[0], 0)
+        for have_to in ["צריך", "צריכה", "הולך", "הולכת", "עומד", "עומדת", "חייב", "חייבת"]:
+            with self.subTest(have_to):
+                self.assertEqual(promises.empty(f"אני {have_to} לבטל את הקנס.", set(), set())[0], 0)
+
+    def test_what_was_done_may_be_said(self):
+        for text in EMPTY:
+            for action in promises.empty(text, set(), set())[1]:
+                with self.subTest(text, action=action):
+                    self.assertEqual(promises.empty(text, {action}, set()), (None, set()))
+        self.assertEqual(promises.empty("I'll send you a link.", {"waive_late_fee"}, set())[1], {"send_payment_link"})
+
+    def test_what_a_colleague_will_do_may_be_promised_and_not_be_called_done(self):
+        for text, is_true in (("A colleague will take care of cancelling the late fee.", True), ("I'll do that.", True),
+                              ("Your late fee will be cancelled.", True), ("I've cancelled that fee.", False),
+                              ("נציג שלנו יטפל בביטול הקנס.", True), ("הקנס יבוטל על ידי נציג.", True),
+                              ("אני מבטל את הקנס.", True), ("הקנס בוטל.", False)):
+            with self.subTest(text):
+                self.assertEqual(promises.empty(text, set(), {"waive_late_fee"})[0], None if is_true else 0)
+                self.assertEqual(promises.empty(text, set(), set())[0], 0)
+
+    def test_what_the_trainer_taught_may_be_promised_and_not_be_called_done(self):
+        for rule, text in (("No credit. Say that a manager will call back.", "A manager will call you back tomorrow."),
+                           ("Offer a call from a manager.", "אני מצטער. מנהל יחזור אליך מחר."),
+                           ("תגיד שמנהל יחזור אליהם.", "A manager will call you back tomorrow."),
+                           ("Say that we'll take care of it within a day.", "We'll take care of it within a day."),
+                           ("Say that the fee will be cancelled in May.", "Your late fee will be cancelled in May.")):
+            with self.subTest(rule):
+                self.assertIsNotNone(promises.empty(text, set(), set())[0])
+                self.assertEqual(promises.empty(text, set(), set(), rule), (None, set()))
+                for other in ("I've cancelled the late fee.", "I'll send you a payment link."):
+                    self.assertEqual(promises.empty(other, set(), set(), rule)[0], 0)
+        folders = config.SKILLS_DIR, config.DAY_ONE_DIR
+        known = [skill for folder in folders for skill in skills.load_all(folder).values()]
+        rules = "\n".join(rule.text for skill in known for rule in skill.rules)
+        for text in EMPTY:                              # none of the rules we have switches anything off
+            self.assertEqual(promises.empty(text, set(), set(), rules)[0], 0, text)
+
+    def test_every_action_with_a_permission_has_its_words(self):
+        self.assertLessEqual(set(gate.Policy().actions), promises.ALL)
+
+
+if __name__ == "__main__":
+    unittest.main()

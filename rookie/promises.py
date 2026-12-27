@@ -1,0 +1,109 @@
+"""Hears when Rookie says that it does something for the caller, or that it has done it.
+
+A model can say "I've sent you the link" and forget to send it. The caller believes that, hangs up, and nothing
+comes. So on a live call, loop.py compares such words with what was really done.
+
+These are lists of words, so there are ways to say it that they miss. They are made to leave a true answer alone."""
+from __future__ import annotations
+
+import re
+
+# How each action sounds: the verb, and what it is done to. The last row is for words like "I'll take care of that".
+ON = "activ|add(?!r)|appl|arrang|creat|enabl|giv|put|set|switch|turn"
+OFF = r"cancel|remov|revers|waiv|tak(?=.*\boff\b)"
+ENGLISH = [
+    ("waive_late_fee", OFF, "fees?|fine"),
+    ("waive_late_fee remove_add_on give_credit", OFF, "charges?"),
+    ("waive_late_fee give_credit", "credit|refund", r"you|account|fee|charge|\d+"),
+    ("give_credit", ON, "credit|refund"),
+    ("create_payment_plan", f"{ON}|split", "plan|installments?"),
+    ("send_payment_link", "send|sent|text", "links?"),
+    ("add_travel_bundle", ON, "bundle"),
+    ("turn_on_usage_alert", ON, "alerts?"),
+    ("apply_stay_discount", ON, "discount"),
+    ("remove_add_on", OFF, "add-on"),
+    ("hand_over", r"transfer|connect|pass|hand(?!l)|put(?=.*\bthrough\b)", "you|call"),
+    ("", "do|handl|process|tak(?:e|en|ing) care of", "request|cancellation|change"),
+    ("", "handl|tak(?:e|en|ing) care of", "fees?|fine|charges?"),
+]
+# In Hebrew one word says who does it, and when: "I will", "(I have) to", "I have", "it will be", "it was". A man and a
+# woman say it differently, and the last letter of a word can look different: מוסיף, מוסיפה.
+ON_HE = ("אוסיף|מוסיף|מוסיפה|אפעיל|מפעילה?|אגדיר|מגדירה?|אתן|נותן|נותנת", "להוסיף|להפעיל|להגדיר|לתת",
+         "הוספתי|הפעלתי|הגדרתי|נתתי", "תתווסף|תופעל|תוגדר|תינתן", "נוספה|הופעלה?|הוגדרה?|ניתנה")
+OFF_HE = ("אבטל|מבטלת?|אסיר|מסירה?|אוריד|מורידה?|אוציא|מוציאה?", "לבטל|להסיר|להוריד|להוציא",
+          "בי?טלתי|הסרתי|הורדתי|הוצאתי", "יבוטל|יתבטל|יוסר|יורד", "בוטל|מבוטל|הוסר|הורד")
+HEBREW = [
+    ("waive_late_fee", *OFF_HE, "קנס"),
+    ("waive_late_fee remove_add_on give_credit", *OFF_HE, "חיוב"),
+    ("give_credit", "אזכה|מזכה|אחזיר|מחזירה?|אתן|נותן|נותנת", "לזכות|להחזיר|לתת", "זיכיתי|החזרתי|נתתי", "יזוכה|יוחזר",
+     "זוכה|הוחזר", "אותך|חשבון|זיכוי|כסף"),
+    ("create_payment_plan", "אפרוס|פורסת?|אחלק|מחלקת?|אסדר|מסדרת?", "לפרוס|לחלק|לסדר", "פרסתי|חילקתי|סידרתי",
+     "ייפרס|יחולק", "נפרס|חולק", "חשבון|תשלומים"),
+    ("send_payment_link", "אשלח|שולחת?", "לשלוח", "שלחתי", "יי?שלח", "נשלח", "קישור|לינק"),
+    ("add_travel_bundle", *ON_HE, "חביל[הת]"),
+    ("turn_on_usage_alert", *ON_HE, "התרא[הת]"),
+    ("apply_stay_discount", *ON_HE, "הנח[הת]"),
+    ("remove_add_on", *OFF_HE, "תוספת|שירות"),
+    ("hand_over", "אעביר|מעבירה?|אחבר|מחברת?", "להעביר|לחבר", "העברתי|חיברתי", "תועבר", "הועברה", "אותך|שיחה"),
+    ("", "אטפל|מטפלת?|אעשה|עושה|אסדר|מסדרת?", "לטפל|לעשות|לסדר", "טיפלתי|עשיתי|סידרתי", "תטופל", "טופלה",
+     "בקשה|ביטול|שינוי|קנס|חיוב"),
+]
+HAVE_TO = "(?:אצטרך|אני (?:צריך|צריכה|הולך|הולכת|עומדת?|חייבת?))"
+SOON = "(?:(?:now|just|also|already|gladly|immediately|successfully|go ahead and|be|going to|need to|have to) )*"
+WILL = rf"\b(?:(?:I|we)(?:['’](?:ll|m|re)| will| am| are| need to| have to)|let me) {SOON}"        # "I can" is an offer
+DID = rf"\b(?:(?:I|we)(?:['’]ve| have) {SOON}|I {SOON}(?=\w+ed\b|sent\b))"
+WILL_BE = rf" (?:will be|is being|are being) {SOON}"
+WAS = rf"(?:(?: has| have|['’]s|['’]ve) {SOON}been| is now| are now) {SOON}"
+TO = r"(?:(?!\b(?:about|details?|notes?|requests?)\b|בקשה|פרטים|לגבי)[^,;:.\n])*?\b"     # not "a note about the fee"
+IT = r"(?:it|that|this|(?:לך |עבורך |עכשיו |מיד )*(?:אותו|אותה|את זה|בזה|בכך))\b"
+NOT_YET = re.compile(r"\b(?:if|once|unless|as soon as|when you)\b|\bאם\b|ברגע ש", re.I)
+LONG_AGO = re.compile(r"\b(?:last|past|previous|for) (?:\w+ )?(?:months|year)\b|\bthis year\b|\bmonths ago\b"
+                      r"|\b(?:before|earlier|already been)\b|חודשים|השנה|בשנה|בעבר", re.I)
+SMALL_TALK = re.compile(r"\b(?:else|other|further|more)\b|עוד |אחר|נוסף", re.I)
+ALL = {action for row in ENGLISH for action in row[0].split()}
+
+
+def _object(which: str, what: str) -> str:
+    """What comes after the verb: "it", or the thing itself a few words later. "I'll pass it on" is not the call."""
+    return rf"(?:{IT + '|' if which != 'hand_over' else ''}{TO}[הבל]?(?:{what})\b)"
+
+
+def _row(which: str, *ways: str, taught: tuple = ()) -> tuple:
+    """The actions, how they sound, and how a rule sounds that lets Rookie say so: mostly the same."""
+    return set(which.split()) or ALL, re.compile("|".join(ways), re.I), re.compile("|".join([*ways, *taught]), re.I)
+
+
+# Somebody else can only do it if they know: then it is left to do, or a rule says "Offer a call from a manager".
+PEOPLE, PEOPLE_HE = "colleague|specialist|representative|supervisor|manager|team|someone", "נציג|מנהל|מישהו|חבר"
+WILL_DO = [_row("", rf"\b(?:{PEOPLE}) will\b(?! (?:need|always|be (?:happy|glad|here|there|able))\b)",
+                rf"\b(?:{PEOPLE_HE})\b(?: \w+)? (?:יטפל|יבטל|יחזור|יתקשר|יסדר)\b",
+                taught=(rf"\b(?:say|tell|offer|promise)\b[^.\n]*\b(?:{PEOPLE})\b",
+                        rf"(?:תגיד|תאמר|להגיד|לומר|תציע|להציע)[^.\n]*(?:{PEOPLE_HE})"))]
+HAS_DONE = []
+for which, verbs, what in ENGLISH:
+    does = rf"(?:{verbs})\w* {_object(which, what)}"
+    thing = rf"\b(?:it|that|you|(?:an?|the|your|that|this) {TO}(?:{what})\b{TO})"
+    WILL_DO.append(_row(which, WILL + does, rf"{thing}{WILL_BE}(?:{verbs})"))
+    HAS_DONE.append(_row(which, DID + does, rf"{thing}{WAS}(?:{verbs})"))
+for which, will, to_do, did, will_be, was, what in HEBREW:
+    it, thing = _object(which, what), rf"\bה?(?:{what})\b{TO}(?<!לא )"
+    WILL_DO.append(_row(which, rf"(?<!לא )\bו?(?:{will}|{HAVE_TO} (?:{to_do})) {it}", rf"{thing}(?:{will_be})\b"))
+    HAS_DONE.append(_row(which, rf"(?<!לא )\b[וש]?(?:{did}) {it}", rf"{thing}(?:{was})\b"))
+
+
+def empty(text: str, done: set, left: set, rules: str = "") -> tuple:
+    """Where the text says that something is being done, or was done, that was not, and which actions that can be.
+    `done` was done on this call. A colleague will do what is `left`, so there "I'll cancel it" is true. And so is what
+    the `rules` promise themselves: "Say that a manager will call back" is the trainer's word.
+
+    A promise may wait if a real question comes with it: "I'll split it for you. In two or three parts?" """
+    asks = any(not SMALL_TALK.search(question) for question in re.findall(r"[^.!?]*\?", text))
+    untaught = [row for row in WILL_DO if not row[2].search(rules)]
+    for sentence in re.finditer(r"[^.!?]+[.!?]*", text):
+        claims = [] if LONG_AGO.search(sentence[0]) else HAS_DONE
+        promises = [] if asks or NOT_YET.search(sentence[0]) else untaught
+        for sounds, true in (claims, done), (promises, done | left):
+            actions = set().union(*(which for which, sounds_like, _ in sounds if sounds_like.search(sentence[0])))
+            if actions and not actions & true:
+                return sentence.start(), actions
+    return None, set()
