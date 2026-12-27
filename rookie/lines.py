@@ -54,10 +54,13 @@ ASKED = ("(Phone system: the caller has not heard that you do it, because you ha
 ALSO_ASKED = "(Phone system: the caller has also heard: “{}” If the answer is yes, use hand_over now.)"
 CHECK = ("Before you offer or do anything, check each condition in these rules against this customer: {}. "
          "Offer nothing else. If the answer is no, say so kindly and ask if there is anything else.")
-IN_HEBREW = ("(Phone system: this caller speaks Hebrew. {}To offer more help, say יש עוד משהו שאפשר לעזור בו? "
-             "When the caller says goodbye, say תודה שהתקשרת, להתראות.)")
+# What a small model says wrong in Hebrew when nobody helps it. Each one comes when it is needed: when it knew the
+# goodbye from the start, it said it to a caller who wanted to leave the company.
+IN_HEBREW = "(Phone system: this caller speaks Hebrew. Answer in Hebrew. {})"
 ID_IN_HEBREW = ("To ask for the ID, say מהן ארבע הספרות האחרונות של תעודת הזהות שלך? Once it is verified, say "
-                "תודה, הזיהוי הצליח. ")
+                "תודה, הזיהוי הצליח.")
+MORE_IN_HEBREW = f"To offer more help, say {ANYTHING_ELSE['he']}"
+BYE_IN_HEBREW = "(Phone system: when you say goodbye, say תודה שהתקשרת, להתראות.)"
 # Answers the caller does not hear: what is wrong with them, and what the model is told.
 NO_SKILL = ("answer without having read a skill for this",
             "(Phone system: the caller has not heard that. First open each skill that fits this call, "
@@ -76,6 +79,11 @@ NO_PERSON = ("offer a person instead of an answer",
 SAID_ALREADY = ("leave the digits unchecked that the caller has said",
                 "(Phone system: the caller has not heard that, because the caller has said the digits already: {}. "
                 "Use verify_identity with them now.)")
+FORGOTTEN = ("forget what the caller has just said yes to",
+             "(Phone system: the caller has not heard that. The caller said yes to what you offered. If the rules "
+             "allow it, use {} now, or ask what you still need to know. Then answer the rest of what the caller said.)")
+NOT_HEBREW = ("answer in English, though the caller speaks Hebrew",
+              "(Phone system: the caller has not heard that, because it is in English. Say it again in Hebrew.)")
 SILENCE = ("say nothing at all", "(Phone system: the caller has heard nothing from you. Answer now.)")
 NOT_DONE = ("say that it does something, without doing it",
             "(Phone system: the caller has not heard that, because you have not done it. If the rules allow it, "

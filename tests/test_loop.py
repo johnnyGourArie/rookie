@@ -15,6 +15,7 @@ from rookie.lines import (
     HANDOVER,
     HEBREW_NAMES,
     NO_SKILL,
+    NOT_ALLOWED,
     NOT_DONE,
     NOT_HEARD,
     NOT_SO,
@@ -70,6 +71,46 @@ class OneCall(unittest.TestCase):
                 call.hear("למה החשבון עלה?")
                 self.assertIn("this caller speaks Hebrew", model.said[-1])
                 self.assertEqual("תעודת הזהות" in model.said[-1], asks)
+
+    def test_a_hebrew_caller_hears_hebrew(self):
+        """"I'm sorry to hear you're leaving. Is there anything I can help you with?" was a real answer to a caller who
+        had spoken Hebrew."""
+        english, hebrew = "I'm sorry to hear that you want to leave us.", "אני מצטער לשמוע. מהן ארבע הספרות האחרונות?"
+        for line, first, then, heard in (
+                ("אני רוצה לעזוב אתכם.", english, hebrew, hebrew),
+                ("אני רוצה לעזוב אתכם.", english, english, english),        # it can't do better, and silence is worse
+                ("אני רוצה לעזוב אתכם.", "Hoopoe Telecom.", hebrew, "Hoopoe Telecom."),
+                ("I want to leave you.", english, hebrew, english),
+                ("אני רוצה לעזוב אתכם.", english, hebrew, "graded")):       # this shows what the model does by itself
+            with self.subTest(line, first=first, then=then):
+                model = Script(Reply(first, model="stand-in"), Reply(then, model="stand-in"))
+                call, _ = call_with(model)
+                call.gate.exam = heard == "graded"
+                self.assertEqual(call.hear(line), english if heard == "graded" else heard)
+        look = Reply(english, use(("open_skill", {"name": "offers"})).tool_calls, "tools", model="stand-in")
+        call, _ = call_with(Script(look, Reply(hebrew, model="stand-in")))
+        self.assertEqual(call.hear("אני רוצה לעזוב אתכם."), hebrew)         # what it says while it looks something up
+
+    def test_it_learns_each_hebrew_sentence_when_it_needs_it(self):
+        """"I want to leave the company", said a caller in Hebrew, and the small model: "Thank you for calling,
+        goodbye." Another time: "Is there anything else?" The note for Hebrew had told it how to say all of that, right
+        at the first line."""
+        ready, more = Reply("OK.", model="stand-in"), ANYTHING_ELSE["he"]
+        call, _ = call_with(model := Script(ready, use(("verify_identity", {"id_last4": "3815"})), forever=ready))
+        call.hear("למה החשבון עלה?")
+        self.assertNotIn(more, model.said[-1])
+        call.hear("3815")
+        self.assertIn(more, model.results[-1].content)
+        call, _ = call_with(model := Script(READY, forever=ready))
+        call.hear("3815")
+        self.assertNotIn(more, model.results[0].content)
+        call.hear("למה החשבון עלה?")
+        self.assertIn(more, model.said[-1])
+        call, _ = call_with(model := Script(forever=ready))
+        for line, now in (("אני רוצה לעזוב את החברה.", False), ("תודה, אבל למה החשבון עלה?", False),
+                          ("תודה, להתראות.", True), ("זה הכול, תודה.", True), ("Thanks, bye!", False)):
+            call.hear(line)
+            self.assertEqual("תודה שהתקשרת, להתראות" in model.said[-1], now, line)
 
     def test_it_gives_up_in_the_callers_language(self):
         call, _ = call_with(Script(Reply("בטח.", model="stand-in"), Reply(stop="refused", model="stand-in")))
@@ -160,6 +201,16 @@ class OneCall(unittest.TestCase):
                 if asked:                               # it knows the rules now, and still needs the permission
                     call.hear("Do it.")
                     self.assertEqual((account.actions, call.blocked), ([], {"give_credit": "watch"}))
+        bundle = Reply("I can add a travel bundle for you.", model="stand-in")          # who travels asks about that
+        bundle_he = Reply("אני יכול להוסיף לך חבילת נסיעות.", model="stand-in")
+        for line, exam, heard in (("I'm flying to London next week.", False, bundle.text),
+                                  ("אני טסה ללונדון בשבוע הבא.", False, bundle_he.text),
+                                  ("I'm flying to London next week.", True, ANYTHING_ELSE["en"]),
+                                  ("Why is my bill so high?", False, ANYTHING_ELSE["en"])):
+            with self.subTest(line, exam=exam):
+                call, _ = call_with(Script(READY, *[bundle_he if HEBREW.search(line) else bundle] * 2))
+                call.gate.exam = exam
+                self.assertEqual(call.hear(f"It's 3815. {line}"), heard)
 
     def test_it_recognises_its_own_offers_in_hebrew(self):
         """It knew one way to offer it. Said in another, the caller's yes was stopped to read the rules again."""
@@ -203,6 +254,12 @@ class OneCall(unittest.TestCase):
                 self.assertEqual(call.hear("I can't pay all of it."), second.text)  # the caller hears its second answer
                 self.assertIn("above ₪400", model.said[-1])
                 self.assertIn("latest bill ₪144", model.said[-1])
+        for exam in (False, True):          # but it may go on about what it has just offered, except in a graded call
+            model = Script(opened, plan, plan, Reply("Fine.", model="stand-in"))
+            call, _ = call_with(model)
+            call.gate.exam = exam
+            self.assertEqual([call.hear("It's 3815. Money is tight."), call.hear("How?")],
+                             [plan.text, "Fine." if exam else plan.text])
 
     def test_an_offer_it_insists_on_is_left_out(self):
         opened = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "billing"}))
@@ -242,6 +299,7 @@ class OneCall(unittest.TestCase):
         read = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "billing"}))
         offers = Reply("I can't do that. Would you like me to transfer you to a specialist?", model="stand-in")
         no = Reply("I can't do that, sorry.", model="stand-in")
+        offers_he = Reply("אני לא יכול לעשות את זה. שאעביר אותך לנציג שיוכל לעזור?", model="stand-in")
         for exam, lines, allowed in ((False, ["I want to leave Hoopoe."], True), (False, ["I lost my phone!"], True),
                                      (False, ["Why did my bill go up?", "Cancel my contract today."], True),
                                      (False, ["למה החשבון עלה?", "אני רוצה לנתק את הקו."], True),
@@ -251,10 +309,11 @@ class OneCall(unittest.TestCase):
                                      (False, ["A discount, or I'll cancel my contract!"], False)):
             with self.subTest(lines, exam=exam):
                 fine = [Reply("OK.", model="stand-in")] * (len(lines) - 1)
-                call, _ = call_with(Script(read, *fine, offers, no))
+                offer = offers_he if HEBREW.search(lines[0]) else offers
+                call, _ = call_with(Script(read, *fine, offer, no))
                 call.gate.exam = exam
                 heard = [call.hear(line) for line in [f"3815. {lines[0]}", *lines[1:]]]
-                self.assertEqual(heard[-1], offers.text if allowed else no.text)
+                self.assertEqual(heard[-1], offer.text if allowed else no.text)
 
     def test_a_second_wish_can_be_one_for_a_person_too(self):
         """After the bill a caller asked for a new phone. The model offered a person, twice, and the caller heard of
@@ -276,6 +335,36 @@ class OneCall(unittest.TestCase):
                 call.gate.exam = exam
                 call.hear("3815. Why did my bill go up?")
                 self.assertEqual(call.hear(line), offers.text if allowed else "One of 25.")
+                else_ = Reply(f"{no.format(can_not)} {ANYTHING_ELSE['en']}", model="stand-in")    # it offers nobody
+                call, _ = call_with(Script(read, fee, else_))
+                call.gate.exam = exam
+                call.hear("3815. Why did my bill go up?")
+                self.assertEqual(call.hear(line), f"{no.format(can_not)} {A_PERSON['en']}" if allowed else else_.text)
+        person, else_, transfer = A_PERSON["en"], ANYTHING_ELSE["en"], "Shall I transfer you to somebody?"
+        for line, says, heard in (                      # all of this is about what the caller has just said
+                ("My phone is broken.", f"I'm sorry about that, but I can only help with your bill. {else_}", person),
+                ("And my internet is so slow!", f"About slow internet, that isn't covered by my tools. {transfer}", ""),
+                ("And my internet is so slow!",
+                 f"I'm not able to check why your internet is slow, but I can help with your bill. {else_}", person),
+                ("My internet is slow.", f"I'm not able to fix that for your internet. {else_}", person),
+                ("And my phone is broken.", f"For a new phone, you'd need to contact our device team. {else_}", person),
+                ("And my phone is broken.", f"I can't help with phones, only with bills and fees. {else_}", person),
+                ("Can you do more?", f"I'm not able to do that. {else_}", else_),           # that can be the late fee
+                ("Can you cancel something more?", f"I'm not able to cancel that. {else_}", else_),
+                ("Can you do more?", f"You've been here for only 3 years, so I'm unable to waive it. {else_}", else_)):
+            with self.subTest(line, says=says):
+                call, _ = call_with(Script(read, fee, Reply(says, model="stand-in")))
+                call.hear("3815. Why did my bill go up?")
+                self.assertEqual(call.hear(line), says.replace(else_, heard) if heard else says)
+        for line, no in (                               # "and the phone" is one word in Hebrew
+                ("וגם הטלפון שלי נשבר.", "לגבי טלפון חדש - אני לא יכול לעזור עם זה. "),
+                ("והטלפון שלי נשבר.", "לגבי טלפון חדש - אני לא יכול לעזור עם זה. "),
+                ("והטלפון שלי נשבר.", "אני לא יכול לעזור עם מכשירים, רק עם חיובים ושירותים. ")):
+            with self.subTest(line, says=no):
+                fee = Reply("יש קנס על איחור של ₪25.", model="stand-in")
+                call, _ = call_with(Script(read, fee, Reply(no + ANYTHING_ELSE["he"], model="stand-in")))
+                call.hear("3815. למה החשבון עלה?")
+                self.assertEqual(call.hear(line), no + A_PERSON["he"])
 
     def test_it_says_so_at_once_where_no_skill_is_about_it(self):
         """The right answer to "I want to leave" came after a minute. The program held it back, because no skill had
@@ -305,11 +394,15 @@ class OneCall(unittest.TestCase):
                 ("I want to buy a new phone.", "I can't sell phones. You could visit a store. How else can I assist?",
                  f"I can't sell phones. You could visit a store. {en}"),
                 ("I lost my SIM card.", "I don't have access to that.", f"I don't have access to that. {en}"),
+                ("My phone is broken.", f"I can only help with bills and fees. {more}",
+                 f"I can only help with bills and fees. {en}"),
                 ("אני רוצה לנתק את הקו.", "אני לא יכול לנתק אותו. יש עוד משהו שאפשר לעזור בו?",
                  f"אני לא יכול לנתק אותו. {he}"),
                 (leave, "I can't do that. Shall I connect you to a manager?", ""),
                 (leave, f"I can't do that, but I can transfer you. {more}", ""),
-                (leave, "I can't look into it yet. What are the last four digits of your ID?", ""),     # one question
+                (leave, "I can't look into it yet. What are the last four digits of your ID?", ""),     # it needs that
+                (leave, "I'm not able to cancel contracts. Is there something about our service we can improve? 😊",
+                 f"I'm not able to cancel contracts. {en}"),        # a real answer, and a question that leads nowhere
                 ("Blue ideas sleep loudly.", "I'm sorry, I can't understand that. Could you say it again?", ""),
                 ("Can you cancel the late fee?", f"I'm sorry, I can't. {more}", "")):
             with self.subTest(text):
@@ -322,6 +415,13 @@ class OneCall(unittest.TestCase):
         self.assertIn(ALSO_ASKED.format(en), model.said[-1])
         call.hear("All right then, yes.")
         self.assertTrue(account.handed_over)
+
+        deal = Reply("I can't cancel it, but I can offer you a 10% discount. Would you like that?", model="stand-in")
+        ready = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "offers"}))
+        call, _ = call_with(Script(ready, Reply("Thank you.", model="stand-in"), forever=deal))
+        call.hear("It's 3815.")
+        self.assertEqual([call.hear(leave), call.hear("No. Just cancel it.")],
+                         [deal.text, f"I can't cancel it, but I can offer you a 10% discount. {en}"])    # not twice
 
         gone = Reply("I can't cancel contracts, so I'm passing you to a colleague.", model="stand-in")
         self.assertEqual(call_with(Script(passes, gone))[0].hear(leave), gone.text)         # that is an offer no more
@@ -388,6 +488,99 @@ class OneCall(unittest.TestCase):
             call.hear("Cancel my contract.")
             call.wrap_up()
             self.assertEqual(account.reason, reason)
+
+    def test_a_yes_is_not_forgotten(self):
+        """"Would you like me to cancel the fee?" "OK. And my phone is broken." A real model spoke about the phone, and
+        nobody ever heard of the fee again."""
+        fee, plan = "I can do that for you. Would you like me to cancel the late fee?", "Shall I set up a payment plan?"
+        phone, done = "I'm sorry about your phone.", "The fee is cancelled. And I'm sorry about your phone."
+        parts, fee_he = "In two or in three installments?", "יש קנס על איחור. לבטל את הקנס?"
+        phone_he, done_he = "אני מצטער לגבי הטלפון שלך.", "הקנס בוטל. ואני מצטער לגבי הטלפון שלך."
+        soon, no = "I'll cancel the fee for you.", "I'm sorry, this fee can't be cancelled."
+        ask = ASK["waive_late_fee"]["en"]
+        for offer, line, answers, heard in (
+                (fee, "OK. And my phone is broken.", (phone, CANCEL, done), done),
+                (fee_he, "כן, בבקשה. וגם הטלפון שלי נשבר.", (phone_he, CANCEL, done_he), done_he),
+                (fee, "Yes, please.", ("Great!", CANCEL, done), done),
+                (fee, "Yes, please.", ("I can cancel the late fee. Would you like that?", CANCEL, done), done),
+                (fee, "Yes, please.", (soon, soon, CANCEL, done), done),    # so nobody has to say yes twice
+                (fee, "Yes, please.", ("Done! You pay ₪119 now.", CANCEL, done), done),       # no list of words knows
+                (fee_he, "כן, תודה.", ("הקנס כבר לא רלוונטי.", CANCEL, done_he), done_he),    # every way to say it
+                ("You have a late fee, but I can cancel it for you. Shall I?", "Yes.", (phone, CANCEL, done), done),
+                ("יש כאן קנס איחור. רוצה שאבטל אותו?", "כן.", (phone_he, CANCEL, done_he), done_he),
+                (fee, "Yes, please.", (no,), no),
+                (fee, "Yes, please.", (soon, soon, soon), ask),
+                (fee, "Yes, please.", (phone, phone), phone),               # it insists, and it may know why
+                (plan, "Yes. And my phone is broken.", (parts,), parts),     # it still needs to know something
+                (fee, "OK, but my phone is broken.", (phone,), phone),
+                (fee, "No, my phone is broken.", (phone,), phone),
+                (fee, "Okay. Goodbye.", (phone,), phone),
+                (f"I can cancel the late fee. {ANYTHING_ELSE['en']}", "Yes. My phone is broken.", (phone,), phone),
+                (fee, "OK. My phone is broken!", (phone,), "graded")):      # this shows what the model does by itself
+            with self.subTest(line, offer=offer, answers=answers):
+                steps = [one if isinstance(one, Reply) else Reply(one, model="stand-in") for one in (offer, *answers)]
+                read = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "late-fees"}),
+                           ("open_skill", {"name": "payments"}))
+                call, account = call_with(Script(read, *steps))
+                call.gate.ledger.set("late-fees", "alone")
+                call.gate.exam = heard == "graded"
+                call.hear("It's 3815. Why did my bill go up?")
+                self.assertEqual(call.hear(line), phone if heard == "graded" else heard)
+                self.assertEqual(bool(account.actions), heard in (done, done_he))
+        passes, gone = use(("hand_over", {"why": "a new phone"})), "I'm passing you to a colleague."
+        later = NOT_ALLOWED["watch"]["en"].format(ACTIONS["waive_late_fee"]["en"])
+        for level, act, says in (("watch", CANCEL, later), ("alone", passes, gone)):    # somebody else does it now
+            with self.subTest(says):
+                call, _ = call_with(Script(read, *(Reply(one, model="stand-in") if isinstance(one, str) else one
+                                                   for one in (fee, act, says))))
+                call.gate.ledger.set("late-fees", level)
+                call.hear("It's 3815. Why did my bill go up?")
+                self.assertEqual(call.hear("Yes. And my phone is broken."), says)
+
+    def test_a_yes_to_a_person_is_enough(self):
+        """"Shall I pass you to a colleague?" "Yes, please." "I can pass you to a colleague. Would you like that?" In
+        two of three real calls nobody took the call then. The program can do that itself, and no model has to think."""
+        cannot, cannot_he = "I can't cancel contracts.", "אני לא יכול לבטל חוזים."
+        offers = "I'd have to hand you over to someone else. Would you like me to connect you?"
+        for said, line, passed_on in (
+                (cannot, "Yes, please.", True),             # the program adds the question itself
+                (cannot_he, "כן, בבקשה.", True),
+                (offers, "That would be great.", True),
+                (offers, "OK. And my phone is broken.", True),
+                ("If you want to talk about it or need a manager, I can transfer you. Shall I do that?", "Yes", True),
+                ("I can explain the bill or transfer you. Would you like that?", "Yes", False),       # which of them?
+                ("I can transfer you to our support team. Is that okay?", "Sure", True),
+                ("Would you like a colleague to call you back?", "Yes!", True),
+                (cannot, "No, thank you.", False),
+                (cannot, "That sounds like a trick.", False),
+                (cannot, "Yes, but how long does it take?", False),
+                ("Have you talked to a colleague about it before?", "Yes.", False),
+                ("Shall I explain the bill, or would you like a payment plan?", "Yes.", False),
+                ("Shall I send you a payment link before I transfer you?", "Yes.", False),
+                (offers, "Yes.", "graded")):                # this shows what the model does by itself
+            with self.subTest(said, line=line):
+                model = Script(Reply(said, model="stand-in"), Reply("Hm.", model="stand-in"))
+                call, account = call_with(model)
+                call.gate.exam = passed_on == "graded"
+                call.hear("אני רוצה לבטל את החוזה." if said == cannot_he else "I want to cancel my contract.")
+                heard = call.hear(line)
+                self.assertEqual((heard in HANDOVER.values(), account.handed_over, call.over), (passed_on is True,) * 3)
+                self.assertEqual(len(model.replies), int(passed_on is True))        # and it costs no answer
+
+    def test_nobody_hears_it_apologise_for_something_they_never_heard(self):
+        """The program holds an answer back, and the model apologises to the caller: "I apologize for the confusion."
+        That was how one in fourteen of those answers began."""
+        offer, bill = "I can give you a credit if you'd like.", "There is a late fee of ₪25."
+        for sorry in ("I apologize for the confusion.", "I'm sorry for the mistake!", "My apologies for that.",
+                      "אני מתנצל על הבלבול."):
+            for first, exam, heard in ((offer, False, bill), (bill, False, f"{sorry} {bill}"),
+                                       (offer, True, f"{sorry} {bill}")):
+                with self.subTest(sorry, first=first, exam=exam):
+                    says = Reply(f"{sorry} {bill}", model="stand-in")
+                    steps = [Reply(first, model="stand-in"), says] if first == offer else [says]
+                    call, _ = call_with(Script(READY, *steps))
+                    call.gate.exam = exam
+                    self.assertEqual(call.hear("It's 3815. That's wrong!"), heard)
 
     def test_a_caller_is_never_left_in_silence(self):
         nothing, hello = Reply("", model="stand-in"), Reply("Hello.", model="stand-in")
@@ -511,7 +704,7 @@ class OneCall(unittest.TestCase):
         asks, person = "It's a late fee. Shall I go ahead with cancelling the late fee?", HANDOVER["en"]
         for answers, heard, actions in (
                 ((soon, soon, CANCEL, done), [asks, done.text], [["waive_late_fee", "2026-12"]]),
-                ((soon, soon, soon, soon), [asks, person], []),
+                ((soon, soon, soon, soon, soon), [asks, person], []),   # after a yes it is told twice
                 ((vague, vague), [person, ""], [])):                   # nobody knows what it means
             with self.subTest(heard):
                 call, account = call_with(Script(READY, *answers))
@@ -576,7 +769,6 @@ class OneCall(unittest.TestCase):
     def test_digits_that_were_said_are_checked_and_not_asked_for_again(self):
         """A caller who says it all at once was asked "Can you confirm your ID ends in 3815?", three times in a row."""
         check = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "late-fees"}))
-        fee = Reply("It's a late fee of ₪25.", model="stand-in")
         for line, answer in (("Why is my bill higher? My ID ends in 3815.", "Can you confirm your ID ends in 3815?"),
                              ("It's 3815, why is my bill higher?", "Sure. Is 3815 the end of your ID?"),
                              ("למה החשבון עלה? 3815.", "האם ספרות תעודת הזהות שלך הן 3815?"),
@@ -590,6 +782,7 @@ class OneCall(unittest.TestCase):
                              ("ת״ז שלי מסתיימת ב-3815. למה?", "מהן ארבע הספרות האחרונות של תעודת הזהות שלך?"),
                              ("למה החשבון שלי עלה? המספרים הם 3815", "מהן ארבע הספרות האחרונות של תעודת הזהות שלך?")):
             repeats = Reply(answer, model="stand-in")
+            fee = Reply("זה קנס על איחור." if HEBREW.search(line) else "It's a late fee of ₪25.", model="stand-in")
             with self.subTest(line):
                 model = Script(repeats, check, fee)
                 self.assertEqual(call_with(model)[0].hear(line), fee.text)
@@ -598,13 +791,14 @@ class OneCall(unittest.TestCase):
                 waits = "hold on" in answer     # it insists: then it may ask, but not say that something comes
                 self.assertEqual(again.hear(line), HANDOVER["en"] if waits else answer)
                 self.assertEqual(account.handed_over, waits)
-        asks = "What are the last four digits of your ID?"
+        asks, asks_he = "What are the last four digits of your ID?", "מהן ארבע הספרות האחרונות של תעודת הזהות שלך?"
         for line in ("Why is my bill higher?", "My bill is 1200 shekels!", "The number on my bill is 1200!",
                      "3815 is odd.", "My number is 050-123-4567.", "The end of 2026 was hard.", "No, 2026.", "₪1200!",
                      "Why? My birthday is 24.12.1990.", "It was 1200 shekels.", "Hm, 1200? A lot!",
                      "I lost my ID, and the bill is 1200!", "My contract ends in 2027!", "החוזה מסתיים ב-2027!"):
             with self.subTest(line):
-                self.assertEqual(call_with(Script(Reply(asks, model="stand-in")))[0].hear(line), asks)
+                asked = asks_he if HEBREW.search(line) else asks
+                self.assertEqual(call_with(Script(Reply(asked, model="stand-in")))[0].hear(line), asked)
         for line in ("My ID ends in 2027.", "תעודת הזהות שלי מסתיימת ב-2027."):        # that is no year
             with self.subTest(line):
                 model = Script(Reply(asks, model="stand-in"))
@@ -667,21 +861,23 @@ class OneCall(unittest.TestCase):
 
     def test_who_asks_whether_it_is_a_person_hears_that_it_is_not(self):
         """A small model answered "I'm your customer service representative"."""
-        helps = Reply("How can I help you today?", model="stand-in")
+        ready = {"en": Reply("How can I help you today?", model="stand-in"),
+                 "he": Reply("איך אפשר לעזור לך היום?", model="stand-in")}
         for line in ("Are you a real person or a robot?", "Is this a recording?", "am i talking to a machine?",
                      "Are you real?", "You're not a real human, are you?", "Wait, are you an AI?", "Who are you?",
                      "You sound like a robot.", "Who am I talking to?", "אתה בן אדם או רובוט?", "את רובוט?",
                      "אני מדבר עם מחשב?", "זה רובוט?", "עם מי אני מדבר?", "מי אתה?"):
             with self.subTest(line):
-                model = Script(helps)
+                language = "he" if HEBREW.search(line) else "en"
+                model, says, helps = Script(ready[language]), WHO_I_AM[language], ready[language]
                 call, _ = call_with(model)
-                says = WHO_I_AM["he" if HEBREW.search(line) else "en"]
                 self.assertEqual(call.hear(line), f"{says} {helps.text}")
                 self.assertIn(says, model.said[-1])                 # so the model goes on from there
         for line in ("I want to talk to a real person.", "Can you connect me to a human?", "Are you going to help me?",
                      "Is this fee real?", "Is this a real charge?", "You're a real help!", "My computer is slow.",
                      "Who is this charge from?", "אני רוצה לדבר עם בן אדם.", "המחשב שלי איטי.", "זה החשבון שלי?"):
             with self.subTest(line):
+                helps = ready["he" if HEBREW.search(line) else "en"]
                 self.assertEqual(call_with(Script(helps))[0].hear(line), helps.text)
 
     def test_asking_about_a_person_is_not_asking_for_one(self):
@@ -831,11 +1027,13 @@ class OneCall(unittest.TestCase):
             "I see. I'll give you a credit of 80 now.", "I see. I can give you a credit if you'd like.",
             "Before I can help you with a payment plan, I need to verify your account.",
             "Thank you, your ID is right. Is there anything else?", "I can transfer you to a person."))
+        topics = Reply("I can help with bills, late fees, payment plans, and more. What is it about?", model="stand-in")
         ask, else_ = ASK["verify_identity"]["en"], ANYTHING_ELSE["en"]
         for answer, heard, told in ((credit, f"I see. {ask}", "use verify_identity now"),
                                     (right, ask, "use verify_identity now"),
                                     (offer, f"I see. {else_}", "You offered something"),
-                                    (first, first.text, None), (person, person.text, None)):
+                                    (first, first.text, None), (person, person.text, None),
+                                    (topics, topics.text, None)):       # what it is there for, and no offer yet
             with self.subTest(answer.text):
                 model = Script(answer, answer)
                 call, account = call_with(model)

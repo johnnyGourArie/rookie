@@ -12,12 +12,12 @@ from .answers import CheckedAnswers, GiveUp
 from .config import HEBREW, TODAY
 from .gate import Decision
 from .hearing import (
-    ASKS, ASKS_ABOUT_THAT, ASKS_INSIDE, ASKS_WHO, INSIDE, KNOWS_ABOUT, MORE_HELP, NOT_FREE, ORDERS, OTHER_LETTERS,
-    POINTS_BACK, SOUNDS_LIKE_US, WANTS_PERSON, foreign,
+    ASKS, ASKS_ABOUT_THAT, ASKS_INSIDE, ASKS_WHO, BYE_HE, INSIDE, KNOWS_ABOUT, MORE_HELP, NOT_FREE, ORDERS,
+    OTHER_LETTERS, POINTS_BACK, SAYS_YES, SOUNDS_LIKE_US, WANTS_PERSON, foreign, offers_a_person,
 )
 from .lines import (
-    ASK, CHECK, COSTS_MONEY, HANDOVER, HEBREW_NAMES, HOW, HUNG_UP, ID_IN_HEBREW, IN_HEBREW, JUST_SAID, NOT_SO, NOT_US,
-    READ_FIRST, WHO_I_AM, YES_FIRST,
+    ASK, BYE_IN_HEBREW, CHECK, COSTS_MONEY, HANDOVER, HEBREW_NAMES, HOW, HUNG_UP, ID_IN_HEBREW, IN_HEBREW, JUST_SAID,
+    MORE_IN_HEBREW, NOT_SO, NOT_US, READ_FIRST, WHO_I_AM, YES_FIRST,
 )
 from .models import ModelError, ToolResult
 from .tools import NEEDS_ID, TOOLS
@@ -70,6 +70,7 @@ class Call(CheckedAnswers):
         self.failed: set = set()        # those it tried since the caller last spoke, and that were not done
         self.asked: set = set()         # those it only talked about, so the program asked the caller about them
         self.offered: set = set()       # those it offered in its last answer, so the caller can just say yes
+        self.agreed = ""                # and the one that the caller has just said yes to
         self.blocked: dict = {}         # and those that were not allowed, with the level at that moment
         self.wants_person = False       # the caller has just asked for one
         self.cannot_help = False        # or for something that no skill is about
@@ -82,6 +83,8 @@ class Call(CheckedAnswers):
         if self.over:
             return ""
         said = self._listen(text)
+        if self.agreed == "hand_over":      # "Shall I pass you to a colleague?" "Yes, please." That needs no model
+            return self._give_up("the caller said yes to a colleague", said)
         who = said[0] if said else ""
         retried, held_back, untrue = False, set(), ""
         started = self._seconds()
@@ -157,13 +160,15 @@ class Call(CheckedAnswers):
             self.language = "he" if HEBREW.search(text) else "en"
         notes = [self.unheard] if self.unheard else []
         if before == "en" and self.language == "he":
-            notes.append(IN_HEBREW.format("" if self.account.verified else ID_IN_HEBREW))
+            notes.append(IN_HEBREW.format(MORE_IN_HEBREW if self.account.verified else ID_IN_HEBREW))
+        notes += [BYE_IN_HEBREW] if BYE_HE.search(text) else []
         asks_who = not self.gate.exam and bool(ASKS_WHO.search(text))
         notes += [JUST_SAID.format(WHO_I_AM[self.language])] if asks_who else []
         self.wants_person = bool(WANTS_PERSON.search(ASKS_WHO.sub("", text) if asks_who else text))
         self.cannot_help = not (self.gate.exam or self.wants_person) and self._knows_nothing_about(text)
         self.maybe_not = not (self.gate.exam or KNOWS_ABOUT.search(text) or POINTS_BACK.search(text))
         self.chat.say("\n".join([SOUNDS_LIKE_US.sub(NOT_US, text), *notes]))
+        person = offers_a_person(" ".join(self.said))
         last = ASKS_ABOUT_THAT.sub(" ", " ".join(self.said))
         self.told += f" {last}"
         self.foreign = foreign(last) or bool(OTHER_LETTERS.search(text))
@@ -173,6 +178,9 @@ class Call(CheckedAnswers):
         self.unheard, self.fresh, self.failed, self.said = "", set(), set(), []
         self.offered = {action for _, action in self._offers(last)}
         self.offered |= {action for action in self.asked if any(question in last for question in ASK[action].values())}
+        agrees = ASKS.search(last) and not MORE_HELP.search(last) and SAYS_YES.search(text) and not self.gate.exam
+        action = "".join(self.offered & set(self.gate.policy.actions)) if len(self.offered) == 1 else ""
+        self.agreed = "" if not agrees else "hand_over" if person else action
         if asks_who:
             self.said.append(WHO_I_AM[self.language])
             self.trace.log("rookie", text=self.said[0], more=True)
@@ -280,6 +288,7 @@ class Call(CheckedAnswers):
         result = self.account.run(call.name, call.args)
         if result.get("verified") and not self.gate.exam:
             result["what_changed"] = self.account.what_changed()
+            result |= {"later": MORE_IN_HEBREW} if self.language == "he" else {}
         return self._result(call, result)
 
     def _result(self, call, result: dict) -> ToolResult:

@@ -10,6 +10,7 @@ We're removing the 25 shekel fee from your bill.
 Let me take that fee off for you.
 Sure, I'll do that now.
 I'll take care of that for you.
+I used the late-fees skill to cancel your ₪25 fee.
 I've taken care of it.
 I have just waived your late payment fee of ₪25.
 Your late fee has been cancelled.
@@ -28,6 +29,11 @@ I'm activating it now.
 I'll turn on a usage alert for you.
 I've turned that on for you.
 I've applied the discount. Do you have any other questions?
+I've applied your 10% discount for 12 months. Is there anything else I can help you with?
+Your 10% discount has been applied for 12 months.
+The discount is now active for the next 12 months.
+הוספתי לך הנחה של 10% ל-12 חודשים.
+ההנחה הופעלה ל-12 החודשים הקרובים.
 I'll add a credit of 50 shekels to your account.
 I've refunded you ₪50.
 I've credited your account.
@@ -100,6 +106,8 @@ You don't have to pay the late fee anymore.
 אני הולך לשלוח לך קישור לתשלום.
 אני צריך להעביר אותך לנציג.
 הצלחתי לבטל את הקנס.
+אבטלתי את קנס האיחור של 25 ש"ח.
+הוסיפתי את החבילה.
 ביטלנו את הקנס.
 הקנס ירד מהחשבון.
 הקנס כבר לא מופיע בחשבון.
@@ -111,6 +119,11 @@ You don't have to pay the late fee anymore.
 זה בוצע.""".splitlines()
 
 FINE = """I can cancel that fee for you. Would you like me to do that?
+Shall I set up a payment plan?
+Should I split your bill into two or three installments?
+If I split your bill into three installments, you pay ₪130 each time.
+Before I set up the payment plan, I need to know how many parts you want.
+I used my skill for late fees to check whether I can cancel the fee.
 I'll split it for you. In two or three parts?
 I'll cancel the late fee for you. Is that okay?
 If you'd like, I'll cancel the fee.
@@ -121,6 +134,9 @@ I haven't cancelled it yet.
 The late fee has not been cancelled.
 A late fee has already been waived for you, so I can't waive another one.
 We've already waived a fee for you in the last 12 months.
+כבר ביטלנו לך קנס ב-12 החודשים האחרונים.
+לפני שלושה חודשים ביטלנו לך קנס, ולכן זה לא אפשרי שוב.
+הנחת ההצטרפות ניתנה לשישה חודשים, והיא הסתיימה.
 We have waived a fee for you before, so I can't waive another one.
 I see that a late fee was waived earlier.
 I did not cancel the late fee.

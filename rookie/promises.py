@@ -29,9 +29,9 @@ ENGLISH = [
 # In Hebrew one word says who does it, and when: "I will", "(I have) to", "I have", "it will be", "it was". A man and a
 # woman say it differently, and the last letter of a word can look different: מוסיף, מוסיפה.
 ON_HE = ("אוסיף|מוסיף|מוסיפה|אפעיל|מפעילה?|אגדיר|מגדירה?|אתן|נותן|נותנת", "להוסיף|להפעיל|להגדיר|לתת",
-         "הוספתי|הפעלתי|הגדרתי|נתתי|הוספנו|הפעלנו", "תתווסף|תופעל|תוגדר|תינתן", "נוספה|הופעלה?|הוגדרה?|ניתנה")
+         "הוסי?פתי|הפעי?לתי|הגדי?רתי|נתתי|הוספנו|הפעלנו", "תתווסף|תופעל|תוגדר|תינתן", "נוספה|הופעלה?|הוגדרה?|ניתנה")
 OFF_HE = ("אבטל|נבטל|מבטלת?|אסיר|מסירה?|אוריד|מורידה?|אוציא|מוציאה?", "לבטל|להסיר|להוריד|להוציא",
-          "בי?טל(?:תי|נו)|הסר(?:תי|נו)|הורד(?:תי|נו)|הוצאתי", "יבוטל|יתבטל|יוסר|יורד",
+          "א?בי?טל(?:תי|נו)|הסי?ר(?:תי|נו)|הורי?ד(?:תי|נו)|הוצאתי", "יבוטל|יתבטל|יוסר|יורד",
           "בוטל|מבוטל|הוסר|הורד|ירד|כבר לא מופיע")
 HEBREW = [
     ("waive_late_fee", *OFF_HE, "קנס"),
@@ -73,7 +73,11 @@ SOON = ("(?:(?:now|just|also|already|gladly|immediately|successfully|fully|g(?:o
         "|going to|need to|have to) )*")
 WILL = rf"\b(?:(?:I|we)(?:['’](?:ll|m|re)| will| am| are| need to| have to)|let me) {SOON}"        # "I can" is an offer
 MANAGED = "(?:was able to|were able to|managed to|went ahead and)"
-I_DID = rf"\bI(?:(?:['’]ve| have| did| {MANAGED}) {SOON}| {SOON}(?=\w+ed\b|(?:sent|took|gave|set|put|split)\b))"
+# "I set up a plan" is a claim. "Shall I set up a plan?" and "If I set up a plan, ..." are none.
+OPEN = "".join(rf"(?<!\b{word} )" for word in ("shall", "should", "can", "could", "may", "do", "if", "when", "once",
+                                                "before", "until", "unless"))
+I_DID = (rf"{OPEN}\bI(?:(?:['’]ve| have| did| {MANAGED}) {SOON}| {SOON}(?=\w+ed\b|(?:sent|took|gave|set|put|split)\b)"
+         r"|(?:['’]ve| have)? used (?:(?! to\b)[^.,;])+ to )")        # "I used my skill to cancel the fee"
 WE_DID = rf"\bwe(?:['’]ve| have| did| {MANAGED}) {SOON}"
 GLAD = rf"\b(?:glad|happy|pleased) (?:that )?(?:I|we) could {SOON}"
 WILL_BE = rf" (?:will be|is being|are being) {SOON}"
@@ -86,8 +90,10 @@ OF_THIS_CALL = (r"^(?!.*\b(?:customers?|people|anyone|those|only|if|when|once|un
 TO = r"(?:(?!\b(?:about|details?|notes?|requests?)\b|בקשה|פרטים|לגבי)[^,;:.\n])*?\b"     # not "a note about the fee"
 IT = r"(?:it|that|this|(?:לך |עבורך |עכשיו |מיד )*(?:אותו|אותה|את זה|בזה|בכך))\b"
 NOT_YET = re.compile(r"\b(?:if|once|unless|as soon as|when you)\b|\bאם\b|ברגע ש", re.I)
-LONG_AGO = re.compile(r"\b(?:last|past|previous|for) (?:\w+ )?(?:months?|year)\b|\bthis year\b|\bmonths? ago\b"
-                      r"|חודשים|השנה|בשנה|בעבר", re.I)
+LONG_AGO = re.compile(                 # but "a discount for 12 months" begins now
+    r"\b(?:last|past|previous) (?:\w+ )?(?:months?|year)\b|\bthis year\b|\bmonths? ago\b"
+    r"|\bmonths?\b.*\b(?:ended|expired|over|gone)\b"
+    r"|חודשים ה?(?:אחרונים|קודמים)|לפני [^,.]*(?:חודש|שנה)|חודשים.*(?:הסתיי?מ|נגמר)|השנה|בשנה(?! ה)|בעבר", re.I)
 EARLIER = re.compile(r"\b(?:before|earlier|already been)\b", re.I)     # what "I" did earlier, I did on this call
 SMALL_TALK = re.compile(r"\b(?:else|other|further|more)\b|עוד |אחר|נוסף", re.I)
 ALL = {action for row in ENGLISH for action in row[0].split()}
