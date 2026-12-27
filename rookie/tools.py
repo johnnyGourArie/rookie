@@ -132,6 +132,20 @@ class Account:
         *before, latest = [dict(bill["lines"]) for bill in self.record["bills"]] or [{}]
         return any(ils < 0 and item not in latest for bill in before for item, ils in bill.items())
 
+    def better_reason(self, reason: str) -> str:
+        """If no bill has a line for this call reason: the one for what changed on the latest bill. Somebody who asks
+        about a trip may well have no roaming on a bill, so the first one can still be right."""
+        *before, latest = [[item.lower() for item, _ in bill["lines"]] for bill in self.record["bills"]] or [[]]
+        names = [name for name in REASONS if name not in ("payment", "other")]
+        lost = ["promo_ended"] if self.lost_a_discount() else []
+
+        def about(items) -> list:
+            return [name for item in items for name in names if all(word in item for word in name.split("_"))] + lost
+
+        if reason not in names or reason in about(item for bill in (*before, latest) for item in bill):
+            return ""
+        return next(iter(about(item for item in latest if before and item not in before[-1])), "")
+
     def _facts(self) -> dict:
         r = self.record
         return {"name": r["name"], "years_as_customer": self.years, "plan": r["plan"], "monthly_price_ils": r["price"],

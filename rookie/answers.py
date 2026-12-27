@@ -11,16 +11,16 @@ from . import promises
 from .config import HEBREW
 from .gate import Decision
 from .hearing import (
-    ABOUT, ABOVE, ASKS, ASKS_FOR_ID, ASKS_INSIDE, BY_MAIL, CAN_NOT, ENGLISH, GIVES_ID, HELPS_FIRST, HOW_MANY, ID_FIRST,
-    INSIDE, JUST_DIGITS, KNOWS_ABOUT, LIVE_OFFERS, MIGHT, MORE_HELP, NOTHING_COMES, NOTHING_ELSE, NOTHING_MORE, NOT_NOW,
-    NO_SPLIT, NUMBER_WORD, OFFERING, OFFERS, ONLY, PAPERWORK, PARTS, PLAIN_NO, POINTS_BACK, SAYS_BYE, SAYS_NO, SORRY,
-    SPLITS, TOPICS, UNLESS, WISHES, clear_offers, foreign,
+    ABOUT, ABOVE, ASKS, ASKS_FOR_ID, ASKS_INSIDE, BY_MAIL, CALLS_ABOUT, CAN_NOT, ENGLISH, GIVES_ID, HANGS_UP,
+    HELPS_FIRST, HOW_MANY, ID_FIRST, INSIDE, JUST_DIGITS, KNOWS_ABOUT, LIVE_OFFERS, MIGHT, MORE_HELP, MY_BILL,
+    NOTHING_COMES, NOTHING_ELSE, NOTHING_MORE, NOT_NOW, NO_SPLIT, NUMBER_WORD, OFFERING, OFFERS, ONLY, PAPERWORK,
+    PARTS, PLAIN_NO, POINTS_BACK, SAYS_BYE, SAYS_NO, SORRY, SPLITS, TOPICS, UNLESS, WISHES, clear_offers, foreign,
 )
 from .lines import (
-    ACTIONS, AGAINST_RULE, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, BYE, DO_IT, FORGOTTEN, NOT_ALLOWED,
-    NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_HEBREW, NOT_PRIVATE, NOT_SURE, NO_DISCOUNT, NO_PERSON, NO_REQUEST,
-    NO_RULES, NO_SKILL, OLD_RULES, OWN_RULE, SAID_ALREADY, SAY_NO, SILENCE, TWO_OR_THREE, UNREAD_RULES,
-    WRITTEN_DOWN,
+    ACTIONS, AGAINST_RULE, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, BYE, DO_IT, FORGOTTEN, LOOK_AGAIN,
+    NOT_ALLOWED, NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_HEBREW, NOT_PRIVATE, NOT_SURE, NO_DISCOUNT, NO_PERSON,
+    NO_REQUEST, NO_RULES, NO_SKILL, OLD_RULES, OWN_RULE, SAID_ALREADY, SAY_NO, SILENCE, TWO_OR_THREE,
+    UNREAD_RULES, WRITTEN_DOWN,
 )
 from .tools import TOOLS, total
 
@@ -101,7 +101,7 @@ class CheckedAnswers:
         sentences = re.findall(r"(?:[^.!?]|(?<=\d)\.(?=\d))+[.!?]*\s*|[.!?]+\s*", reply.text)    # ₪49.90 is one number
         comes = self.done & {"send_payment_link", "turn_on_usage_alert"} or BY_MAIL.search(self._all_rules())
         sentences = [part for one in sentences for part in NOTHING_COMES.split(one) if part]
-        leaves = bool(SAYS_BYE.search(heard) or NOTHING_MORE.search(heard))
+        leaves = any(bye.search(heard) for bye in (SAYS_BYE, NOTHING_MORE, HANGS_UP))
         may_know = ASKS_INSIDE.search(heard)
         late = [n for n, one in enumerate(sentences) if leaves and NOT_NOW.search(one)]
         late += [n for n, one in enumerate(sentences) if late and n > late[0] and "?" in one]     # "Was it the bill?"
@@ -276,11 +276,18 @@ class CheckedAnswers:
             return None
         return Decision(False, "caller", None, OWN_RULE.format(about[0], highest))
 
-    def _undecided(self, action: str) -> Decision | None:
+    def _undecided(self, call) -> Decision | None:
         """"I can split it into two or three payments. Would you like that?" "Yes, please." In three of three real calls
         Rookie then took three. How many is for the caller to say, so now it has to ask. Once is enough: "As many as
-        you can" is an answer too."""
-        if action != "create_payment_plan" or HOW_MANY.search(self.heard) or self.asked_at not in ("", self.heard):
+        you can" is an answer too. And for a caller with a new add-on and no late fee, a small model logged "late_fee".
+        If the bills speak against the reason like that, it looks at the call once more."""
+        if call.name == "log_call_reason" and self.account.verified and not self.looked_again:
+            why = str(call.args.get("reason"))
+            better = MY_BILL.search(self.heard) and self.account.better_reason(why)
+            if better and not re.search(CALLS_ABOUT[why], self.heard, re.I):
+                self.looked_again = why
+                return Decision(False, "caller", None, LOOK_AGAIN.format(why, better, self.account.what_changed()))
+        if call.name != "create_payment_plan" or HOW_MANY.search(self.heard) or self.asked_at not in ("", self.heard):
             return None
         self.asked_at = self.heard
         return Decision(False, "caller", None, TWO_OR_THREE[self.language])

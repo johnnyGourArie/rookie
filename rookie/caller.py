@@ -40,6 +40,7 @@ class Listener:
     cannot_help = False         # or for something that no skill is about
     had_done = 0                # how many actions were done before the caller last spoke
     asked_at = ""               # what they had said by the time they were asked "Two payments or three?"
+    looked_again = ""           # the reason for the call that the bills speak against: Rookie has to think again
     maybe_not = False           # or perhaps for that: nothing in their last words is about a skill
     wants_another_way = False   # or for more time to pay, or an exception, and there is no rule for that
     foreign = False             # the call is in a language that nobody here can check

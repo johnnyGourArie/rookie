@@ -170,8 +170,8 @@ class Call(Listener, CheckedAnswers):
                 call, {"error": "The caller has hung up. Only log the reason."}) for call in reply.tool_calls])
             if self.account.reason:
                 return
-        if self.account.said_other and not self.gate.exam:      # it was told to look again, and found nothing better
-            self.account.reason = "other"
+        if not self.gate.exam:              # it was told to look again, and found nothing better
+            self.account.reason = "other" if self.account.said_other else self.looked_again or None
 
     def _open(self, skill) -> str:
         """The rules of a skill as an answer. They count as read when the model has seen them: from the next step on."""
@@ -212,7 +212,7 @@ class Call(Listener, CheckedAnswers):
             return Decision(False, "caller", None, YES_FIRST)
         if call.name in NOT_FREE and not NOT_FREE[call.name].search(self.told + self.heard):
             return Decision(False, "caller", None, COSTS_MONEY)
-        return self._ruled_out(call.name, call.args.get("bill_id") or "") or self._undecided(call.name)
+        return self._ruled_out(call.name, call.args.get("bill_id") or "") or self._undecided(call)
 
     def _run(self, call, may: Decision | None = None) -> ToolResult:
         """`may` is the permission, if it was asked for already."""

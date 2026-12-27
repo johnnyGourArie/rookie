@@ -108,6 +108,19 @@ WISHES = {**OFFERS, "add_travel_bundle": r"travel|\bfly(?:ing)?\b|\btrip\b|\babr
                                  r"|\bin (?:\w+ )?(?:parts|payments)\b"
                                  r"|\bpay\b[^.!?]{,80}\b(?:half|part of|every month|over time)\b"
                                  r"|לחלק|לפצל|חלקים|לשלם חצי"}
+# "What will my phone cost in London?" No bill shows that, and "roaming" is right all the same. So the program doubts
+# the reason for a call only if the caller asked about the bill, and never said a word about that reason.
+MY_BILL = re.compile(
+    r"\b(?:bills?|invoices?|charged?|charges|paying|pay (?:\w+ ){,4}more)\b|חשבון|חיוב|משל(?:ם|מת)\b", re.I)
+CALLS_ABOUT = {
+    "roaming": WISHES["add_travel_bundle"] + r"|\broam|\boverseas\b|\bholiday|\bvacation|נדידה|חופשה",
+    "late_fee": r"\blate\b|איחור|קנס",
+    # "Yes, please give me that discount" is not about the one that ended.
+    "promo_ended": r"\b(?:my|introductory) (?:\w+ )?(?:discount|promo|deal)|מבצע|הנחה (?:שלי|שהיי?תה)"
+                   r"|\b(?:discount|promo\w*|deal)\b[^.!?]{,40}\b(?:end|over\b|gone|stop|expire|disappear|r[ua]n out)",
+    "extra_data": r"\bdata\b|\bgig|\bGB\b|\binternet\b|גלישה|אינטרנט|ג[׳']יגה",
+    "add_on": r"\badd[- ]?ons?\b|\binternational\b|תוספת|לחו[״\"]?ל\b",
+}
 ASKS = re.compile(r"\?\W*$")               # the last thing it says is a question
 # A question, but about nothing yet.
 MORE_HELP = re.compile(r"\b(?:any|some)thing else\b|\bhow else\b|עוד משהו|משהו (?:אחר|נוסף)|במה עוד", re.I)
@@ -266,6 +279,15 @@ NOTHING_MORE = re.compile(
     r"|זה הכו?ל)\b(?: (?:for (?:now|today)|I (?:need|want)(?:ed)?|to (?:ask|know|add)|להיום))*"
     r"(?:\W*(?:thanks|thank you|תודה)\b[^.!?]*)?(?:[.!]+\s*(?:thanks|thank you|have a|you['’]ve|תודה)\b[^.!?]*)*"
     r"[^\w?]*$", re.I | re.S)
+# "I'm hanging up now." "I'm done with this nonsense!" An angry caller says it like that. But "Give me my money back, or
+# I'm hanging up" waits for an answer, and "I'm done with this add-on" is a wish.
+HANGS_UP = re.compile(
+    r"(?:^|[.!?])(?![^.!?]*\b(?:or|if|unless|before|until|או|אם)\b)[^.!?]*?"
+    r"(?:\bI(?:['’]?m| am|['’]?ll| will| have| want| need)\b(?: \w+){,3} hang(?:ing)? up\b"
+    r"|\b(?:just|please) hang up\b|\bout of my face\b|(?<!don['’]t )\bleave me alone\b"
+    r"|\bI(?:['’]?m| am) done(?: talking)?(?: (?:to|with) (?:you|this|that))?(?: (?:nonsense|call|conversation))?"
+    r"(?: (?:now|here))?(?=\W*(?:[.!,]|$))"
+    r"|אני (?:כבר )?(?:מנתקת?|אנתק)|(?:תעזוב|תעזבי|עזוב) אותי)", re.I)
 # "Yes, please. Goodbye." is a yes all the same. "OK. Goodbye." is not.
 YES_BYE = re.compile(r"^(\W*(?:yes|yeah|yep|please|do (?:it|that)|go ahead|כן|בבקשה|בטח)\b.*?)"
                      r"\W*(?:\b(?:good ?)?bye\b|להתראות|\bביי\b).*$", re.I | re.S)

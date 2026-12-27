@@ -1,12 +1,13 @@
 import itertools
 import json
+import re
 import time
 import unittest
 from unittest import mock
 
 from rookie import config, gate, models, skills
 from rookie.config import HEBREW
-from rookie.hearing import HOW_MANY, NOTHING_MORE, ORDERS, foreign, plain_yes
+from rookie.hearing import CALLS_ABOUT, HANGS_UP, HOW_MANY, MY_BILL, NOTHING_MORE, ORDERS, foreign, plain_yes
 from rookie.lines import (
     A_PERSON,
     ACTIONS,
@@ -201,6 +202,7 @@ class OneCall(unittest.TestCase):
         for line, answers, had_one, exam, heard in (
                 ("It's 3815. Why is it more?", (untrue, true), False, False, true.text),
                 ("It's 3815. Why is it more?", (untrue, untrue), False, False, f"I'm sorry. {A_PERSON['en']}"),
+                ("It's 3815. Why is my bill so high?", (untrue, untrue), False, False, f"I'm sorry. {A_PERSON['en']}"),
                 ("3815. למה זה יותר?", (untrue_he, untrue_he), False, False, f"אני מצטער. {A_PERSON['he']}"),
                 ("It's 3815. Why is it more?", (untrue,), True, False, untrue.text),
                 ("It's 3815. Why is it more?", (untrue,), False, True, untrue.text)):       # a graded call
@@ -237,6 +239,9 @@ class OneCall(unittest.TestCase):
         call, _ = call_with(Script(READY, logged, asks, logged, remove, remove))
         call.hear("It's 3815. Take that off my bill!")
         self.assertEqual(call.hear("No, I want you to do it."), ANYTHING_ELSE["en"])       # a colleague is offered once
+        call, _ = call_with(Script(READY, logged, asks, logged, logged))
+        call.hear("It's 3815. Take that off my bill!")          # nobody is left with a request that wasn't sent
+        self.assertEqual(call.hear("No, I want you to do it."), f"It's on your bill. {A_PERSON['en']}")
         complaint = Reply("I'm sorry. I'll log this as a complaint.", model="stand-in")     # that is no paperwork
         self.assertEqual(call_with(Script(READY, complaint, asks))[0].hear("It's 3815. That is robbery!"), asks.text)
         after = Reply("I've passed your request on to a colleague.", model="stand-in")
@@ -758,6 +763,75 @@ class OneCall(unittest.TestCase):
             call.hear("Cancel my contract.")
             call.wrap_up()
             self.assertEqual(account.reason, reason)
+
+    def test_a_call_reason_that_the_bills_speak_against_is_looked_at_again(self):
+        """An angry customer had a new add-on on the bill, and no late fee. They hung up, and the real model logged
+        "late_fee". Here it is the other way round."""
+        wrong, right = (use(("log_call_reason", {"reason": reason})) for reason in ("roaming", "late_fee"))
+        fee = Reply("It's a late fee.", model="stand-in")
+        for replies, exam, reason, again in (
+                ((fee, wrong, right), False, "late_fee", True), ((fee, wrong, wrong), False, "roaming", True),
+                ((wrong, right, fee), False, "late_fee", True),                     # or before the caller hangs up
+                ((fee, wrong, fee, fee), False, "roaming", True),                   # it only talks: better than nothing
+                ((fee, right), False, "late_fee", False), ((fee, wrong), True, "roaming", False)):
+            with self.subTest(replies=replies, exam=exam):
+                model = Script(READY, *replies)
+                call, account = call_with(model)
+                call.gate.exam = exam
+                call.hear("It's 3815. Why is my bill so high?")
+                call.wrap_up()
+                self.assertEqual(account.reason, reason)
+                self.assertEqual(sum("nothing for roaming. What changed there: new on the latest bill: Late payment "
+                                     "fee ₪25, everything else is as before. The call reason for that is late_fee." in
+                                     result.content for result in model.results), again)     # once at most
+        for about, reason in (                      # no bill can show that, so it stands
+                ("I'm flying to London. What will my phone cost there?", "roaming"),
+                ("Before my trip, a word on my bill.", "roaming"), ("Is there an add-on on my bill?", "add_on"),
+                ("Why am I paying more? Is my discount over?", "promo_ended"), ("How does this app work?", "add_on")):
+            with self.subTest(about=about):
+                model = Script(READY, fee, use(("log_call_reason", {"reason": reason})))
+                call, account = call_with(model)
+                call.hear(f"It's 3815. {about}")
+                call.wrap_up()
+                self.assertEqual((account.reason, call.looked_again), (reason, ""))
+        for about, reason in (("Why do I pay fifty shekels more?", "roaming"), ("למה החשבון שלי גבוה?", "roaming"),
+                              ("Why is my bill so high? Yes, give me that discount.", "promo_ended")):
+            with self.subTest(about=about):
+                model = Script(READY, fee, use(("log_call_reason", {"reason": reason})), right)
+                call, account = call_with(model)
+                call.hear(f"It's 3815. {about}")
+                call.wrap_up()
+                self.assertEqual((account.reason, call.looked_again), ("late_fee", reason))
+        model = Script(Reply("What is your ID?", model="stand-in"), wrong)
+        call, account = call_with(model)            # who knows who that was? Then nothing about the bills is told
+        call.hear("Why is my bill so high?")
+        call.wrap_up()
+        self.assertEqual((account.reason, "Late" in model.results[0].content), ("roaming", False))
+
+    def test_what_a_caller_says_about_the_reason_for_the_call(self):
+        """Each of these is enough, so the program does not doubt that reason."""
+        for reason, lines in {
+                "roaming": ("I'm flying out.", "My trip was short.", "Roaming?", "I was overseas.", "On my holidays.",
+                            "On vacation.", "הייתי בחו״ל.", "זה נדידה?", "הייתי בחופשה."),
+                "late_fee": ("I paid too late.", "זה בגלל איחור?", "קיבלתי קנס."),
+                "promo_ended": ("Where's my discount?", "My old promo.", "And the introductory deal?", "נגמר המבצע?",
+                                "איפה ההנחה שלי?", "איפה ההנחה שהייתה לי?", "Has the discount ended?",
+                                "The promotion is over.", "That deal is gone.", "Did the discount stop?",
+                                "The discount has expired.",
+                                "The discount disappeared.", "The discount ran out.", "Will the discount run out?"),
+                "extra_data": ("I need data.", "Five gigs?", "It says 3 GB.", "The internet was slow.", "כמה גלישה?",
+                               "האינטרנט איטי.", "עוד ג׳יגה?"),
+                "add_on": ("Which add-on?", "An add on?", "I have no addons.", "International calls?", "איזו תוספת?",
+                           "שיחות לחו״ל?")}.items():
+            for line in lines:
+                self.assertTrue(re.search(CALLS_ABOUT[reason], line, re.I), line)
+        for line in ("Yes, give me that discount.", "Do you have a deal for me?", "כן, תן לי את ההנחה."):
+            self.assertFalse(re.search(CALLS_ABOUT["promo_ended"], line, re.I), line)
+        for line in ("Which bill?", "I got an invoice.", "You charged me.", "A charge?", "Those charges!",
+                     "Why am I paying this?", "Why do I have to pay fifty shekels more?", "למה החשבון גבוה?",
+                     "מה החיוב הזה?", "למה אני משלם?", "כמה אני משלמת?"):
+            self.assertRegex(line, MY_BILL)
+        self.assertNotRegex("What do I pay for my phone in London?", MY_BILL)
 
     def test_a_yes_is_not_forgotten(self):
         """"Would you like me to cancel the fee?" "OK. And my phone is broken." A real model spoke about the phone, and
@@ -1621,7 +1695,7 @@ class OneCall(unittest.TestCase):
 
     def test_after_a_goodbye_it_asks_nothing_more(self):
         """After 16 of 173 goodbyes a small model still wanted to know something, mostly why they had called. The same
-        after 12 of 49 times "No, that's all"."""
+        after 12 of 49 times "No, that's all", and after 7 of 11 times "I'm hanging up"."""
         for line, text, heard in (
                 ("No, that's all. Goodbye.", "Thank you for calling. Before we end, may I ask why you called today?",
                  "Thank you for calling."),
@@ -1656,7 +1730,22 @@ class OneCall(unittest.TestCase):
                 ("That's all I can pay.", f"I see. {ANYTHING_ELSE['en']}", ""),
                 ("That's all?", f"Yes. {ANYTHING_ELSE['en']}", ""),
                 ("No, that's all I needed. What if I pay late?", f"A fee of ₪25. {ANYTHING_ELSE['en']}", ""),
-                ("Thanks.", f"You're welcome! {ANYTHING_ELSE['en']}", "")):                     # they are still there
+                ("Thanks.", f"You're welcome! {ANYTHING_ELSE['en']}", ""),                      # they are still there
+                ("I'm hanging up now, I've had enough of this nonsense.", "I understand. Before you go, may I ask what "
+                 "the main reason was for your call today? This helps us improve our service.", "I understand."),
+                ("That's it then, I'm done talking to you.", "I see. Before I end this call, may I log the reason for "
+                 "our conversation?", "I see."),
+                *((line, f"I see. {ANYTHING_ELSE['en']}", "I see.") for line in (
+                    "Then get out of my face, I'm done with this nonsense!", "That's fine. I’m done.", "I'm done here.",
+                    "I don't think there is anything else, so I'll have to hang up.", "Leave me alone!",
+                    "I'm not answering any more questions, just hang up!", "I am done with this call, OK?",
+                    "Get out of my face!", "I'm done talking.")),
+                *((line, f"בסדר. {ANYTHING_ELSE['he']}", "בסדר.") for line in ("אני מנתק.", "די, תעזוב אותי!")),
+                *((line, f"I see. {ANYTHING_ELSE['en']}", "") for line in (     # they are still waiting for an answer
+                    "Give me my money back, or I'm hanging up.", "I'm done with this add-on. Take it off!",
+                    "Your colleague hung up on me.", "I'm done paying for this.", "If it stays there, I'll hang up.",
+                    "Please don't leave me alone with this.", "Before I have to hang up, what is that fee?")),
+                ("או שתחזיר לי את הכסף או שאני מנתק.", f"בסדר. {ANYTHING_ELSE['he']}", "")):
             with self.subTest(line, says=text):
                 self.assertEqual(call_with(Script(Reply(text, model="stand-in")))[0].hear(line), heard or text)
         call, _ = call_with(Script(Reply(f"Thank you! {ANYTHING_ELSE['en']}", model="stand-in")))
@@ -1676,6 +1765,10 @@ class OneCall(unittest.TestCase):
         for polite in ("thank you", "thanks", "תודה"):          # and "thanks?" in a pattern is "thank", too
             self.assertFalse(NOTHING_MORE.search(f"That's all. {polite} " * 24 + "x?"))
             self.assertLess(time.perf_counter() - started, 5, polite)
+        for pattern, line in ((HANGS_UP, "I'm done with this "), (MY_BILL, "pay a b c d "),
+                              (re.compile(CALLS_ABOUT["promo_ended"]), "my own discount and ")):
+            pattern.search(line * 2000 + "?")
+            self.assertLess(time.perf_counter() - started, 5, line)
 
     def test_an_endless_answer_does_not_hold_up_a_call(self):
         """A small model can write the same words again and again. To look through 16,000 letters took half a minute."""

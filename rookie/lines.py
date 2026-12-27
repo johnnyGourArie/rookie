@@ -56,6 +56,8 @@ COSTS_MONEY = ("Not done: this costs the caller money, and nobody has talked abo
 HOW_MANY_ASK = "Not done yet: the caller has not said how many payments they want. Ask them now: "
 TWO_OR_THREE = {"en": HOW_MANY_ASK + "Would you like two payments or three?",
                 "he": HOW_MANY_ASK + "לחלק לשני תשלומים או לשלושה?"}
+LOOK_AGAIN = ("Not logged yet. The caller's bills have nothing for {0}. What changed there: {2}. The call reason for "
+              "that is {1}. So log {1}. Only if the caller really called about {0}, log {0} again.")
 OWN_RULE = "Your own rule says: “{}” The bill is ₪{}."
 JUST_SAID = ("(Phone system: that question is answered. The caller has just heard: “{}” Say nothing more about it. "
              "Ask how you can help, or go on with what the caller wants.)")

@@ -2,7 +2,7 @@ import tempfile
 import unittest
 
 from rookie import config, skills
-from rookie.tools import Account
+from rookie.tools import REASONS, Account
 
 from .helpers import customer
 
@@ -76,6 +76,29 @@ class Accounts(unittest.TestCase):
             bills = [{"id": f"2026-{n}", "lines": lines, "late_days": 0} for n, lines in enumerate(bills)]
             with self.subTest([bill["lines"] for bill in bills]):
                 self.assertEqual(Account({**customer(), "bills": bills}).lost_a_discount(), lost)
+
+    def test_the_bills_can_speak_against_a_call_reason(self):
+        plan, less = ["Flex 50GB", 119], ["Introductory discount", -40]
+        late, abroad = ["Late payment fee", 25], ["Roaming, London, 4 days", 132]       # the "on" of "add_on" is in it
+        data, extra = ["Extra data, 3 GB", 30], ["International calls add-on", 50]
+        about = {"late_fee": late, "roaming": abroad, "extra_data": data, "add_on": extra}
+        for name, line in about.items():
+            others = {*about, "promo_ended"} - {name}
+            since = dict.fromkeys(others - {"late_fee"}, "late_fee")
+            for bills, better in (([[plan], [plan, line]], dict.fromkeys(others, name)),
+                                  ([[plan, line], [plan], [plan, late]], since),
+                                  ([[plan, line], [plan, line]], {}), ([[plan, line], [plan]], {})):
+                self.assertEqual(self._better(*bills), better)
+        self.assertEqual(self._better([plan, less], [plan]), dict.fromkeys(about, "promo_ended"))
+        self.assertEqual(self._better([plan], [plan, ["Paper bill", 9]]), {})       # there is no call reason for that
+        for bills in ([], [[plan, late]]):
+            self.assertEqual(self._better(*bills), {})
+
+    def _better(self, *bills) -> dict:
+        bills = [{"id": f"2026-{n}", "lines": lines, "late_days": 0} for n, lines in enumerate(bills)]
+        account = Account({**customer(), "bills": bills})
+        better = {reason: account.better_reason(reason) for reason in (*REASONS, "billing")}
+        return {reason: other for reason, other in better.items() if other}
 
     def test_other_is_a_reason_only_the_second_time(self):
         account = Account(customer())
