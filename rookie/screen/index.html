@@ -105,7 +105,7 @@
     <section class="view" id="call">
       <div class="columns">
         <div class="card phone">
-          <form id="chooser">
+          <form id="chooser" hidden>
             <h1>Who is calling?</h1>
             <p>Play one of these customers. Rookie sees nothing about you until you prove who you are.</p>
             <div id="customers" role="radiogroup" aria-label="Who is calling"></div>
@@ -181,7 +181,7 @@
         </div>
         <div class="row">
           <label class="tick" id="pr-choice"><input type="checkbox" id="open-pr"> Open a pull request</label>
-          <button id="run-fix">Repair it</button>
+          <button id="run-fix" hidden>Repair it</button>
         </div>
       </div>
       <div class="columns">

@@ -38,9 +38,11 @@ module.exports = async (story, { mic = false, pretend = null, path = '/', ready 
     if (['error', 'warning'].includes(m.type()) && !mine) problems.push(m.text());
   });
 
-  const answered = async (path) => {
-    await page.waitForResponse((r) => new URL(r.url()).pathname === path, { timeout: 60000 });
-    await page.waitForFunction((path) => !window.unread[path], path);
+  const answered = (path) => {
+    const done = page.waitForResponse((r) => new URL(r.url()).pathname === path, { timeout: 60000 })
+      .then(() => page.waitForFunction((path) => !window.unread[path], path));
+    done.catch(() => {});                                       // when a story breaks off before this, its own error is the one to read
+    return done;
   };
   const tools = {
     page, answered,

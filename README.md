@@ -142,7 +142,7 @@ Run `pip install openai`, put `ROOKIE_PROVIDER=openai` and `OPENAI_API_KEY` in a
 You can talk to Rookie or type. Alt+M starts and stops the microphone. You can reload the page at any time: a call, a study or a repair goes on where it was.
 
 - **Out of the box** the page uses your browser's own voice and ears. Chrome, Edge and Safari have them, and may send what you say to their maker to write it down. Hebrew needs a Hebrew voice on your computer; a Mac has one.
-- **For a natural voice, free and without a key,** run `python3 -m rookie voice`. It gets [Kokoro](https://github.com/hexgrad/kokoro), an open model that speaks English on your own computer (350 MB, once). The tour was recorded with a larger one, which needs longer to speak a sentence than the sentence lasts. That is too slow for a call.
+- **For a natural voice, free and without a key,** run `python3 -m rookie voice`. It gets [Kokoro](https://github.com/hexgrad/kokoro), an open model that speaks English on your own computer (350 MB, once). It needs Python 3.14 or older. The tour was recorded with a larger one, which needs longer to speak a sentence than the sentence lasts. That is too slow for a call.
 - **Services with a key** work too: ElevenLabs or OpenAI to listen, ElevenLabs or Google Gemini to speak, also in Hebrew. See [`requirements-voice.txt`](requirements-voice.txt) and [`.env.example`](.env.example).
 
 </details>

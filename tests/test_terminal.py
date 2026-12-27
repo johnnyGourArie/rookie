@@ -185,6 +185,13 @@ class RecordedDay(Terminal):
         self.assertEqual(self.shown.count(rule), 1)
         self.assertRegex(self.shown, f"✗ +Cancels the late fee.*\\s+{first}")
 
+    def test_a_customer_of_one_year_is_not_one_of_1_years(self):
+        for years, said in ((1, "customer for 1 year, Flex 50GB"), (8, "customer for 8 years, Flex 50GB")):
+            holder = {"name": "Noa Peretz", "years_as_customer": years, "plan": "Flex 50GB"}
+            with self.typing():
+                console.show({"kind": "result", "name": "check_id", "result": {"verified": True, "account": holder}})
+            self.assertIn(said, self.shown)
+
     def test_the_replay_tells_the_whole_story(self):
         story = self.rookie("replay", "--fast")
         parts = ["Rookie's first day, recorded on 22 December 2026", "handbook 3.2", "What it will copy",

@@ -353,8 +353,10 @@ def show(event: dict, caller: bool = True, detail: bool = True, slowly: bool = F
         wrong = result.get("error") or result.get("blocked") or (
             "Wrong. The account stays closed." if result.get("verified") is False else "")
         holder = result.get("account") or {}
-        about = (f"{holder['name']}, customer for {holder['years_as_customer']} years, {holder['plan']}"
-                 if {"name", "years_as_customer", "plan"} <= set(holder) else "")
+        about = ""
+        if {"name", "years_as_customer", "plan"} <= set(holder):
+            years = holder["years_as_customer"]
+            about = f"{holder['name']}, customer for {years} {'year' if years == 1 else 'years'}, {holder['plan']}"
         entry(red("✗") if wrong else green("✓"), doing, words.bills(wrong.split("\n")[0]) or about)     # no rules twice
     elif kind == "model" and (event["input_tokens"] or event["output_tokens"]):
         cost = "" if event.get("cost_usd") is None else f", ${event['cost_usd']:.4f}"

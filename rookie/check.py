@@ -3,7 +3,7 @@ or permission shows up here and not in the middle of a long run.
 """
 from __future__ import annotations
 
-from . import config, console, fix, models, pulls, terminal, voice
+from . import config, console, fix, home_voice, models, pulls, terminal, voice
 from .config import COMMAND
 from .loop import open_skill_tool
 
@@ -41,7 +41,8 @@ def thinking(settings) -> str:
 def talking(settings) -> str:
     language = next((language for language, word in WORDS.items() if voice.voices(word)), None)
     if not language:
-        raise NotNeeded(f"Your browser speaks and listens. For a natural voice, free:  {COMMAND} voice")
+        free = f" For a natural voice, free:  {COMMAND} voice" if home_voice.fits() else ""
+        raise NotNeeded(f"Your browser speaks and listens.{free}")
     word = WORDS[language]
     mouth, ears = voice.NAMES[voice.voices(word)[0]], voice.ears()
     sound, kind = voice.speak(word)

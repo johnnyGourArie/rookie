@@ -25,6 +25,9 @@ jobs:
           - {os: macos-latest, started_by: push}      # For a Mac: Actions, clean computer, Run workflow.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash               # Windows' own shell goes on after an error and calls it a success
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -43,7 +46,7 @@ jobs:
 
       - name: Tests
         run: python -m unittest
-        timeout-minutes: 6        # they take less than two
+        timeout-minutes: 6        # they take two or three
 
       - name: The packages install, and a call works after that
         run: |

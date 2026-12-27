@@ -1,7 +1,7 @@
 # A better voice than your browser's own, for `python3 -m rookie screen`. One line is enough.
 
 # Free, no key, on your own computer. Then run: python3 -m rookie voice
-sherpa-onnx>=1.13,<2
+sherpa-onnx>=1.13,<2; python_version < "3.15"     # there is no package for a newer Python yet
 
 # The services you have a key for. The first two also listen, and the first and third speak Hebrew:
 elevenlabs>=2.85,<3
