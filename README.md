@@ -219,7 +219,7 @@ python3 -m unittest tests.services     # the real AI and speech packages against
 python3 -m unittest tests.browser      # clicks and talks through the page in a real browser
 ```
 
-GitHub runs all three after every change to the code: the first one on fresh Windows and Linux computers too, and the last one in the engines of Chrome, Safari and Firefox.
+None of them uses your keys, your settings or anything you taught Rookie. GitHub runs all three after every change to the code: the first one on fresh Windows and Linux computers too, and the last one in the engines of Chrome, Safari and Firefox.
 
 ---
 
