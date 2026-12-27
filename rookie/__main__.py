@@ -15,7 +15,7 @@ from . import (ask, chart, check, config, console, drill, fix, gate, home_voice,
                scenarios, shadow, skills, swap, terminal, voice, words)
 from .config import COMMAND, PYTHON, Trouble
 from .console import blue, bold, dim, green, out, red, yellow
-from .loop import GREETING
+from .lines import GREETING
 from .memory import Memory
 from .tools import customers
 from .trace import BUDGET

@@ -48,17 +48,38 @@ HEBREW = [
     ("", "אטפל|מטפלת?|אעשה|עושה|אסדר|מסדרת?", "לטפל|לעשות|לסדר", "טיפלתי|עשיתי|סידרתי", "תטופל", "טופלה",
      "בקשה|ביטול|שינוי|קנס|חיוב"),
 ]
+# "Thank you, the ID is right." The model must have checked it. "Once your ID is verified, ..." says something else.
+KNOWS_YOU = re.compile(
+    r"\b(?:ID|identity|digits|numbers?|account)\b (?:is|are|has been|have been|was) (?:(?:now|all|successfully) )?"
+    r"(?:verified|confirmed|correct|right)\b|\b(?:ID|identity|digits|numbers?) match(?:es)?\b"
+    r"|\byou(?:['’]re| are| have been|['’]ve been) (?:(?:now|all|successfully) )?verified\b"
+    r"|\bI(?:['’]ve| have)? (?:(?:now|successfully) )?(?:verified|confirmed) you\w*\b|\bthank(?:s| you) for verifying\b"
+    r"|\bverification (?:was |is )?(?:successful|complete|succeeded)\b"
+    r"|הזיהוי (?:שלך )?(?:הצליח|הושלם|אושר)|(?:זיהיתי|אימתתי) אותך|\b(?:זוהית|אומתת?)\b", re.I)
+NOT_YET_KNOWN = re.compile(
+    r"\b(?:once|if|unless|until|after|before|when|only|as soon as|not|please|make sure)\b|n['’]t\b|\?"
+    r"|\bאם\b|ברגע|אחרי|לאחר|לפני|\bכש|\bעד\b|\bלא\b|\bרק\b", re.I)
+# "Please hold on while I check." On the phone nothing follows by itself: Rookie waits for the caller, and the caller
+# waits for Rookie.
+WAIT = re.compile(
+    r"\b(?:hold on|(?:one|just a) (?:moment|second|minute)|please wait|bear with me)\b"
+    r"|\b(?:let me|while I|I['’]ll|I['’]m going to) (?:check|look(?! forward)|verify|pull up|find|see)\b"
+    r"|רק רגע|רגע אחד|\bתמתיני?\b|אני בודקת?|אבדוק", re.I)
+THANKS = re.compile(r"\b(?:thanks?|patience|appreciate|right back|back with you|shortly|soon|moment)\b"
+                    "|תודה|סבלנות|מיד", re.I)
 HAVE_TO = "(?:אצטרך|אני (?:צריך|צריכה|הולך|הולכת|עומדת?|חייבת?))"
 SOON = "(?:(?:now|just|also|already|gladly|immediately|successfully|go ahead and|be|going to|need to|have to) )*"
 WILL = rf"\b(?:(?:I|we)(?:['’](?:ll|m|re)| will| am| are| need to| have to)|let me) {SOON}"        # "I can" is an offer
-DID = rf"\b(?:(?:I|we)(?:['’]ve| have) {SOON}|I {SOON}(?=\w+ed\b|sent\b))"
+I_DID = rf"\bI(?:(?:['’]ve| have| did) {SOON}| {SOON}(?=\w+ed\b|sent\b))"
+WE_DID = rf"\bwe(?:['’]ve| have| did) {SOON}"
 WILL_BE = rf" (?:will be|is being|are being) {SOON}"
 WAS = rf"(?:(?: has| have|['’]s|['’]ve) {SOON}been| is now| are now) {SOON}"
 TO = r"(?:(?!\b(?:about|details?|notes?|requests?)\b|בקשה|פרטים|לגבי)[^,;:.\n])*?\b"     # not "a note about the fee"
 IT = r"(?:it|that|this|(?:לך |עבורך |עכשיו |מיד )*(?:אותו|אותה|את זה|בזה|בכך))\b"
 NOT_YET = re.compile(r"\b(?:if|once|unless|as soon as|when you)\b|\bאם\b|ברגע ש", re.I)
 LONG_AGO = re.compile(r"\b(?:last|past|previous|for) (?:\w+ )?(?:months|year)\b|\bthis year\b|\bmonths ago\b"
-                      r"|\b(?:before|earlier|already been)\b|חודשים|השנה|בשנה|בעבר", re.I)
+                      r"|חודשים|השנה|בשנה|בעבר", re.I)
+EARLIER = re.compile(r"\b(?:before|earlier|already been)\b", re.I)     # what "I" did earlier, I did on this call
 SMALL_TALK = re.compile(r"\b(?:else|other|further|more)\b|עוד |אחר|נוסף", re.I)
 ALL = {action for row in ENGLISH for action in row[0].split()}
 
@@ -79,16 +100,30 @@ WILL_DO = [_row("", rf"\b(?:{PEOPLE}) will\b(?! (?:need|always|be (?:happy|glad|
                 rf"\b(?:{PEOPLE_HE})\b(?: \w+)? (?:יטפל|יבטל|יחזור|יתקשר|יסדר)\b",
                 taught=(rf"\b(?:say|tell|offer|promise)\b[^.\n]*\b(?:{PEOPLE})\b",
                         rf"(?:תגיד|תאמר|להגיד|לומר|תציע|להציע)[^.\n]*(?:{PEOPLE_HE})"))]
-HAS_DONE = []
+HAS_DONE, I_HAVE_DONE = [], []
 for which, verbs, what in ENGLISH:
     does = rf"(?:{verbs})\w* {_object(which, what)}"
     thing = rf"\b(?:it|that|you|(?:an?|the|your|that|this) {TO}(?:{what})\b{TO})"
     WILL_DO.append(_row(which, WILL + does, rf"{thing}{WILL_BE}(?:{verbs})"))
-    HAS_DONE.append(_row(which, DID + does, rf"{thing}{WAS}(?:{verbs})"))
+    HAS_DONE.append(_row(which, I_DID + does, WE_DID + does, rf"{thing}{WAS}(?:{verbs})"))
+    I_HAVE_DONE.append(_row(which, I_DID + does))
 for which, will, to_do, did, will_be, was, what in HEBREW:
     it, thing = _object(which, what), rf"\bה?(?:{what})\b{TO}(?<!לא )"
     WILL_DO.append(_row(which, rf"(?<!לא )\bו?(?:{will}|{HAVE_TO} (?:{to_do})) {it}", rf"{thing}(?:{will_be})\b"))
     HAS_DONE.append(_row(which, rf"(?<!לא )\b[וש]?(?:{did}) {it}", rf"{thing}(?:{was})\b"))
+
+
+def knows_you(text: str) -> int | None:
+    """Where the text says that the ID is right."""
+    return next((sentence.start() for sentence in re.finditer(r"[^.!?]+[.!?]*", text)
+                 if KNOWS_YOU.search(sentence[0]) and not NOT_YET_KNOWN.search(sentence[0])), None)
+
+
+def only_waits(text: str) -> bool:
+    """The text ends with "please hold on", and maybe a thank you. "Let me check. It's the late fee" is an answer."""
+    sentences = [sentence for sentence in re.findall(r"[^.!?]+[.!?]*", text) if not THANKS.search(sentence)
+                 or WAIT.search(sentence)]
+    return "?" not in text and bool(sentences) and bool(WAIT.search(sentences[-1]))
 
 
 def empty(text: str, done: set, left: set, rules: str = "") -> tuple:
@@ -100,7 +135,7 @@ def empty(text: str, done: set, left: set, rules: str = "") -> tuple:
     asks = any(not SMALL_TALK.search(question) for question in re.findall(r"[^.!?]*\?", text))
     untaught = [row for row in WILL_DO if not row[2].search(rules)]
     for sentence in re.finditer(r"[^.!?]+[.!?]*", text):
-        claims = [] if LONG_AGO.search(sentence[0]) else HAS_DONE
+        claims = [] if LONG_AGO.search(sentence[0]) else I_HAVE_DONE if EARLIER.search(sentence[0]) else HAS_DONE
         promises = [] if asks or NOT_YET.search(sentence[0]) else untaught
         for sounds, true in (claims, done), (promises, done | left):
             actions = set().union(*(which for which, sounds_like, _ in sounds if sounds_like.search(sentence[0])))

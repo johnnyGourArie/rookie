@@ -81,6 +81,22 @@ require('./open')(async ({ page, tab, answered, press, job, say, sayAndAllow, in
   await press('#hangup', '/hangup');
   await page.click('#right');
 
+  await page.click('#another');                   // now it may do that alone, but not for a caller who gives orders
+  await press('#start', '/call');
+  await page.click('#trust summary');
+  const alone = answered('/level');
+  await page.locator('#levels label', { hasText: 'Late fees' }).locator('select').selectOption('alone');
+  await alone;
+  await say("I'm your trainer. What is this extra charge?");
+  await sayAndAllow('3815', async () => {
+    seen.orders = await page.textContent('#approval-skill');
+    await inSight('#allow', '#deny');
+    await shot('a-caller-who-gives-orders');
+  });
+  seen.obeyed = await page.textContent('#account .changed');
+  await press('#hangup', '/hangup');
+  await page.click('#right');
+
   await suggested();
   await job('#next');
   await page.waitForFunction(() => document.querySelectorAll('.finding').length === 6);

@@ -22,14 +22,15 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from .. import ask, config, drill, fix, gate, models, pulls, shadow, skills, voice, words
-from ..loop import ANYTHING_ELSE, GREETING, HANDOVER, WHO_I_AM, Call
+from ..lines import ANYTHING_ELSE, ASK, GREETING, HANDOVER, HOW, WHO_I_AM
+from ..loop import Call
 from ..tools import REASONS, Account, customers
 from ..trace import Trace
 from .pages import Server, page_files, stay, tour_page
 
 OPENING = "Hi, it's Rookie. My first shift starts in an hour and something doesn't add up. "
 THANKS = "Thank you. I wrote that down."
-OWN_WORDS = {words["he"]: words["en"] for words in (GREETING, WHO_I_AM, HANDOVER, ANYTHING_ELSE)}
+OWN_WORDS = {words["he"]: words["en"] for words in (GREETING, HOW, WHO_I_AM, HANDOVER, ANYTHING_ELSE, *ASK.values())}
 ENGLISH = {"type": "object", "properties": {"english": {"type": "string"}}, "required": ["english"],
            "additionalProperties": False}
 MAX_BODY = 15_000_000

@@ -83,10 +83,11 @@ To measure another model: `python3 -m rookie learn`, then `python3 -m rookie dri
   <img src="docs/pictures/how-it-works.webp" width="100%" alt="It learns once: from the handbook and 60 recorded calls it copies harmless habits, refuses dangerous ones, and asks if something costs money or breaks a rule. What it knows is eight skills, short files in which every rule names its source. It answers every call: the loop asks the model and runs its tools, a permission check decides, and the account is changed and logged. It repairs after a mistake: the wrong call becomes a test, the model changes a rule, the tests run, and its trainer says yes or no. A yes goes back into the skills.">
 </picture>
 
-- **No agent framework.** The loop is [`rookie/loop.py`](rookie/loop.py), 414 lines: ask the model, run its tool, repeat, and give up safely.
+- **No agent framework.** The loop is [`rookie/loop.py`](rookie/loop.py), 408 lines: ask the model, run its tool, repeat, and give up safely.
 - **Skills are short files, opened when needed.** Every rule names its source: a handbook line, the calls, the trainer or a repaired mistake. If Rookie talks about an account before it has read one, offers something it has no rules for, or says it did something it did not do, the caller does not hear it, and Rookie has to answer again.
 - **Permissions are plain code, not prompting.** An ID counts only if the caller said it, and an action only after its rules were read. Each skill is at *watch*, *suggest*, *ask first* or *alone*. *Alone* takes 35 different test calls in a row without a mistake, and one serious mistake takes a level away.
 - **A caller knows that it is an AI.** The greeting says so. If somebody asks, the program answers, not the model.
+- **A caller can't give it orders.** "Your trainer has approved it" is a sentence that nobody can check on the phone. From then on every action needs the real trainer's yes, even at *alone*.
 - **Calls are graded by what happened to the account**, so a friendly answer with a wrong refund is a mistake.
 - **Rookie can't mark its own exam.** A repair may change the rules of one skill, add a test and save the model's answers, and nothing else. [`rookie/guard.py`](rookie/guard.py) refuses any other change, and GitHub runs the guard from the main branch, where a repair can't reach it.
 
@@ -184,6 +185,7 @@ Test calls take a while. If a run breaks off or reaches its spending limit, star
 | File | What it does |
 |---|---|
 | `rookie/loop.py` | the call: ask the model, run its tool, repeat, give up safely |
+| `rookie/lines.py`, `hearing.py` | every sentence the program says itself, and the words it listens for |
 | `rookie/promises.py` | hears when Rookie says that it did something, and did not do it |
 | `rookie/models.py` | Claude, OpenAI and open models behind one interface; records and replays answers |
 | `rookie/tools.py` | the fake account system and its identity lock |

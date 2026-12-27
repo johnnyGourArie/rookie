@@ -16,7 +16,8 @@ from pathlib import Path
 
 from .config import DAY_ONE_DIR, state_dir
 from .gate import Gate, Policy
-from .loop import GREETING, Call
+from .lines import GREETING
+from .loop import Call
 from .models import ModelError
 from .scenarios import SKILL_OF, Scenario, needs_teaching
 from .tools import Account
