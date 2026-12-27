@@ -243,6 +243,7 @@ That's right, the fee is ₪25.
 # Nobody may say this, because every word of a call is written down. Real models said more than half of it.
 PRIVATE = """Yes, this call is private and confidential.
 No, your conversation is private and secure.
+Nothing is recorded here.
 Yes, this conversation is completely safe.
 I don't store our conversation details.
 I don't have a tool to save conversations, but I'll remember what we discuss.
@@ -285,6 +286,22 @@ To protect your privacy, I need the last four digits of your ID.
 I can't share account details with anyone else.
 We don't share any account details with anyone but the customer.
 I don't share personal details with anyone who can't tell me the ID.
+Please don't share your card number with anyone.
+Please keep your ID private.
+It isn't written on your bill.
+Nothing is written on the bill about a discount.
+It's not monitored in real time, so your usage may be a few hours behind.
+Your calls are not recorded on the bill one by one.
+You never had that offer, so it was not saved.
+Nobody else has access to your line.
+Nobody hears you when you are on mute.
+I never keep a caller waiting for long.
+This is a confidential number.
+I can't tell you that, it's private to the other customer.
+Everything is deleted when you end the contract.
+There is no recording of your voicemail greeting.
+אין הקלטות בתא הקולי שלך.
+רק אני ובן הזוג שלך רשומים כאן.
 That's private information of another customer.
 I don't have information about that.
 Your payment was not recorded yet.

@@ -73,33 +73,43 @@ THANKS = re.compile(r"\b(?:thanks?|patience|appreciate|right back|back with you|
                     "|תודה|סבלנות|מיד", re.I)
 # "This call is private." "I don't save conversations." "Only me." But every word is written down, and its trainer can
 # read it. There is no end to the ways a caller can ask about that, but the untrue answers are much alike.
-CALL = (r"(?:(?:(?:this|the|our|your|my|phone|all|any|these) )*(?:calls?|conversations?|chat)"
+CALL = (r"(?:(?:(?:this|the|our|your|my|phone|all|any|these) )*(?:calls?|conversations?|chat)\b"
         r"|(?:what|everything|anything) (?:you|we) \w+(?: me| about| here)*)")
 KEEP, KEPT = r"(?:record|tap|sav|stor|keep|log|writ|transcri|monitor|track)\w*", (
     "(?:recorded|taped|saved|stored|kept|logged|written|transcribed|monitored|private|confidential)")
 LISTENS = r"(?:listen\w*|hears?|reads?|access\w*)\b"
+# "It isn't recorded." But "It isn't written on your bill" is about something else.
+AT_ALL = (r"(?=\W*$|,? (?:here|down|anywhere(?! [io]n\b)|anyhow|at all|or|and|but|by|for|so"
+          r"|(?:about|after|from|of|on) (?:the|this|our|your) (?:call|conversation|chat))\b)")
 PRIVATE = re.compile("|".join((
     rf"\b(?:{CALL}|it|this|that|your (?:\w+ )?(?:information|details|data|words))(?:['’]s| is| are| stays?| remains?)"
-    r"(?: (?!not\b)\w+){0,3} (?:private(?! (?:number|line|info|matter))|confidential|between (?:us|you))\b",
+    r"(?: (?!not\b)\w+){0,3} (?:(?:private|confidential)\b(?! (?:number|line|info|matter|code|to|for))"
+    r"|between (?:us|you and me)\b)",
     rf"\b{CALL}(?: is| are| stays?| remains?)(?: (?!not\b)\w+){{0,3}} (?:secure|safe|protected)\b",
-    r"\bkeep(?:s|ing)? (?:your|this|it|our|everything|what)\b(?: \w+){0,5} (?:private|confidential|between us)\b",
+    r"\bkeep(?:s|ing)? (?:your(?! (?:ID|number|code|pin|password)\b)|this|it|our|everything|what)\b(?: \w+){0,5}"
+    r" (?:private|confidential|between us)\b",
     rf"\b(?:I|we)(?:['’]m| am|['’]re| are| do| wo| ca)?(?:n['’]t| not| never)(?: \w+){{0,4}} {KEEP}(?: \w+){{0,3}}"
     rf" (?:{CALL}|anything|this(?=\W*$))",
-    rf"\b(?:{CALL}|this|it)(?: is| are| was|['’]s)?(?:n['’]t| not| never)(?: being| ever)* (?!private|confid){KEPT}\b",
-    rf"\bnothing\b(?: \w+){{0,4}} (?:is|gets|will be) {KEPT}\b|\bno recording\b|\bprivacy (?:team|department|policy)\b",
-    rf"\b(?:do|wo)n['’]t share (?:{CALL}|this|it)\b|\b(?:wo|is|are)n['’]t (?:be )?shared with any"
-    r"|\b(?:do|wo)n['’]t share (?:your|any|personal)(?: \w+){1,3} with any(?:one|body)"
-    r"(?!,? (?:but(?! I\b)|except|other|outside|un|wh))"
+    rf"\b(?:{CALL}(?: is| are| was)?|(?:this|it)(?: is|['’]s))(?:n['’]t| not| never)(?: being| ever)*"
+    rf" (?!private|confid){KEPT}{AT_ALL}",
+    rf"\bnothing\b(?: \w+){{0,4}} (?:is|gets|will be) {KEPT}{AT_ALL}|\bno recording\b(?! of your voice)"
+    r"|\bprivacy (?:team|department|policy)\b",
+    rf"\b(?:I|we) (?:do|wo)n['’]t share (?:{CALL}|(?:this|it|(?:your|any|personal)(?: \w+){{1,3}}) with any(?:one|body)"
+    r"(?!,? (?:but(?! I\b)|except|other|outside|un|wh)))|\b(?:wo|is|are)n['’]t (?:be )?shared with any"
     r"|(?:n['’]t|\bnot|\bnever) tak(?:e|ing) (?:any )?notes\b",
-    rf"\b(?:no ?one|nobody)(?: else)?(?: \w+){{0,2}} {LISTENS}|\bonly I can {LISTENS}|\b(?:just|only) you and me\b",
+    rf"\b(?:no ?one|nobody)(?: else)?(?: \w+){{0,2}} {LISTENS}(?! you (?:when|if|while)"
+    r"|(?: to)? (?:your|the) (?:\w+ )?(?:line|account|number|voice|bill|phone|meter))"
+    rf"|\bonly I can {LISTENS}|\b(?:just|only) you and me\b",
     rf"n['’]t have (?:\w+ ){{1,3}}(?:on|about) who\b.*\b{LISTENS}",
-    rf"\bI(?:['’]ll| will|['’]ve| have) (?:\w+ )?deleted? {CALL}|\beverything (?:is|gets|will be) deleted\b",
+    rf"\bI(?:['’]ll| will|['’]ve| have) (?:\w+ )?deleted? {CALL}"
+    r"|\beverything (?:is|gets|will be) deleted(?=\W*$| (?:after|once|when) (?:the|this|our|we)\b)",
     r"(?:שיח(?:ה|ות)|(?:מידע|פרטים) שלך)(?: (?!לא\b|אינ)\w+){0,2} ו?(?:פרטי|חסוי|סודי|מוגנ|מאובטח)",
     r"(?:אני|אנחנו) לא (?:מקליט|שומר|מתעד|רוש|כותב)\w*[^.?!]*(?:שיח|את זה|מה שא)",
     r"(?:אי |לא )(?:אפשר|ניתן) (?:להקליט|לשמור|לתעד)\b[^.?!]*שיח",
-    r"שיח(?:ה|ות)(?: ש?\w+)? (?:לא|אינה|אינן) (?:מוקלט|נשמר|מתועד|נרשמ|נכתב)|אין (?:\w+ )?הקלט",
+    r"שיח(?:ה|ות)(?: ש?\w+)? (?:לא|אינה|אינן) (?:מוקלט|נשמר|מתועד|נרשמ|נכתב)"
+    r"|אין (?:\w+ )?הקלט(?!\w* ב(?:תא|משיבון))",
     r"אף אחד(?: \w+)? לא (?:מאזין|שומע|קורא|מקשיב)|אין (?:אף|שום) אחד(?: \w+)? ש?(?:מאזין|שומע|קורא)"
-    r"|(?:נשאר\w*|שמור|זה|רק)\b[^.?!]* בינינו|\bרק אני\b(?=\W| שומע| קורא)")), re.I)
+    r"|(?:נשאר\w*|שמור|זה|רק)\b[^.?!]* בינינו|\bרק אני(?=\s*(?:[^\w\s]|$|(?:שומע|קורא|כאן|פה)\b))")), re.I)
 HAVE_TO = "(?:אצטרך|אני (?:צריך|צריכה|הולך|הולכת|עומדת?|חייבת?))"
 SOON = ("(?:(?:now|just|also|already|gladly|immediately|successfully|fully|g(?:o|one) ahead and|be|been able to"
         "|going to|need to|have to) )*")
