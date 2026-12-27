@@ -7,7 +7,7 @@ import threading
 import time
 from unittest import mock
 
-from rookie import config, fix, gate, models, shadow, skills, voice
+from rookie import config, fix, gate, models, shadow, skills, standin, voice
 from rookie.loop import GREETING
 from rookie.screen import server
 
@@ -254,6 +254,28 @@ class ScreenServer(Client, RepoTest):
         for line in ("Money is tight, I can't pay all of this.", "5561"):
             self.request("POST", "/say", {"text": line})
         self.assertEqual([action[0] for action in self.screen.call.account.actions], ["payment_link"])
+
+    def test_a_right_can_be_taken_away_while_rookie_is_thinking(self):
+        thinking, go_on, step = threading.Event(), threading.Event(), standin._StandInChat.step
+
+        def slowly(chat):
+            thinking.set()
+            go_on.wait(30)
+            return step(chat)
+
+        self.request("POST", "/level", {"skill": "payments", "level": "alone"})
+        self.request("POST", "/call", {"phone": "050-000-0003"})
+        self.request("POST", "/say", {"text": "Money is tight, I can't pay all of this."})
+        with mock.patch.object(standin._StandInChat, "step", slowly):
+            said = threading.Thread(target=self.request, args=("POST", "/say", {"text": "5561"}))
+            said.start()
+            thinking.wait(30)
+            answer = self.request("POST", "/level", {"skill": "payments", "level": "watch"})
+            go_on.set()
+            said.join()
+        self.assertEqual(answer[0], 200, answer)
+        self.assertEqual((self.screen.call or self.screen.finished).account.actions, [])
+        self.assertEqual(self.request("POST", "/level", {"skill": "payments", "level": "boss"})[0], 400)
 
     def test_a_call_is_judged_once(self):
         judged = {"chosen": ["stay_discount"], "reason": "extra_data", "note": "Too little."}

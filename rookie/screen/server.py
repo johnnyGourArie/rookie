@@ -290,6 +290,12 @@ class Screen:
                                 handed_over=account.handed_over, violations=account.violations,
                                 at=time.time())
 
+    def set_level(self, skill: str, level: str) -> None:
+        policy = gate.Policy()
+        if skill not in policy.skills() or level not in gate.LEVELS:
+            raise Refused("No such skill or level.")
+        gate.Ledger(policy, self.settings.model).set(skill, level)
+
     def ask_trainer(self, action: str, args: dict, skill: str) -> bool:
         """The permission check waits here while the trainer decides on the page."""
         if self.call and self.call.gone:
@@ -475,14 +481,6 @@ class Screen:
             self.hang_up()
         elif path == "/review":
             return self.review(data)
-        elif path == "/level":
-            policy, skill, level = gate.Policy(), text_of(data.get("skill", "")), text_of(data.get("level", ""))
-            if skill not in policy.skills() or level not in gate.LEVELS:
-                raise Refused("No such skill or level.")
-            ledger = gate.Ledger(policy, self.settings.model)
-            ledger.set(skill, level)
-            if self.call:                            # it counts at once, also for the call on the line
-                self.call.gate.ledger = ledger
         elif path == "/study":
             self.study()
         elif path == "/ring":
@@ -526,7 +524,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ConnectionError, socket.timeout):
             self.close_connection = True      # the page was closed, or opened again, and nobody waits any more
         except config.Trouble as error:
-            self._json({"error": str(error)}, 500)
+            self._json({"error": str(error)}, 400 if isinstance(error, Refused) else 500)
         except Exception as error:
             self._json(went_wrong(error), 500)
 
@@ -621,6 +619,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({})
         if url.path == "/reviewed":
             self.screen.reviewed()
+            return self._json({})
+        if url.path == "/level":              # it counts at once, also while Rookie thinks about what to do
+            self.screen.set_level(text_of(data.get("skill", "")), text_of(data.get("level", "")))
             return self._json({})
         patience = 0
         if url.path == "/hangup":

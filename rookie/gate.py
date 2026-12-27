@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -47,21 +48,30 @@ class Ledger:
         self.policy = policy
         self.model = model
         self.path = Path(path) if path else state_dir() / "levels.json"
-        saved = read_json(self.path, dict) or {}
-        self.data = {}
-        for skill in policy.skills():
+        self.read()
+
+    def read(self) -> None:
+        saved, data = read_json(self.path, dict) or {}, {}
+        for skill in self.policy.skills():
             # `counted` holds the test calls since the start of the run: {call: was it clean?}
-            row = self.data[skill] = {"level": policy.start_level, "streak": 0, "model": model, "counted": {}}
+            row = data[skill] = {"level": self.policy.start_level, "streak": 0, "model": self.model, "counted": {}}
             old = saved.get(skill, {})
-            if not model or old.get("model") == model:
+            if not self.model or old.get("model") == self.model:
                 row.update(old)
             elif old.get("set_by_trainer"):
                 row.update(level=old["level"], set_by_trainer=True)
             if row["level"] not in LEVELS:
                 raise Trouble(f"{self.path} has {skill} at “{row['level']}”. Levels are: {', '.join(LEVELS)}.")
+        self.data = data
 
     def level(self, skill: str) -> str:
         return self.data[skill]["level"]
+
+    def level_now(self, skill: str) -> str:
+        """Its trainer can take a right away at any moment: on the page, or in another window during the call."""
+        with suppress(Trouble):         # a damaged file changes nothing
+            self.read()
+        return self.level(skill)
 
     def set(self, skill: str, level: str) -> None:
         """A person's decision. Nothing the model can reach calls this."""
@@ -139,7 +149,7 @@ class Gate:
             return Decision(free, "free" if free else "unknown", None, f"There is no tool called {action}.")
         if self.exam:
             return Decision(True, "exam", skill)
-        level = self.ledger.level(skill) if self.ledger else self.policy.start_level
+        level = self.ledger.level_now(skill) if self.ledger else self.policy.start_level
         if level == "alone":
             return Decision(True, level, skill)
         if level == "ask_first":
@@ -149,10 +159,9 @@ class Gate:
             if approved:
                 return Decision(True, level, skill, "Approved by the trainer.")
             return Decision(False, level, skill,
-                            "The trainer said no. Tell the caller it was not done.")
+                            "The trainer said no, so it was not done.")
         if level == "suggest":
             return Decision(False, level, skill,
-                            "Saved as a suggestion for a colleague. Do not say it is done.")
+                            "Saved as a suggestion for a colleague, so it was not done.")
         return Decision(False, level, skill,
-                        "You may only watch this kind of action. Tell the caller a colleague "
-                        "will take care of it.")
+                        "You may only watch this kind of action, so it was not done.")

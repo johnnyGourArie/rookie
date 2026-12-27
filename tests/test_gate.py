@@ -127,6 +127,17 @@ class EarningTrust(unittest.TestCase):
         self.assertIsNone(ledger.record("credits", False, True, "angry-0", kept=True))
         self.assertEqual(ledger.record("credits", False, True, "angry-0"), "suggest")       # it happened again
 
+    def test_a_right_taken_away_in_another_window_is_gone_at_once(self):
+        policy = gate.Policy()
+        ledger = fresh_ledger(policy)
+        ledger.set("credits", "alone")
+        checker = gate.Gate(policy, ledger)          # this call has begun
+        self.assertTrue(checker.check("give_credit", {}).allowed)
+        gate.Ledger(policy, path=ledger.path).set("credits", "watch")
+        self.assertFalse(checker.check("give_credit", {}).allowed)
+        ledger.path.write_text('{"credits": {"level": "al', encoding="utf-8")
+        self.assertFalse(checker.check("give_credit", {}).allowed)       # a damaged file gives no right back
+
     def test_a_level_the_trainer_takes_away_stays_away(self):
         ledger = self.ledger()
         for number in range(35):

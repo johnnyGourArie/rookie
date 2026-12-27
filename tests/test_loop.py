@@ -1,15 +1,30 @@
+import json
 import time
 import unittest
 from unittest import mock
 
 from rookie import config, gate, models, skills
-from rookie.loop import ANYTHING_ELSE, HANDOVER, NO_SKILL, NOT_HEARD, SILENCE, Call, system_prompt
-from rookie.models import Reply
+from rookie.loop import (
+    ACTIONS,
+    ANYTHING_ELSE,
+    HANDOVER,
+    NO_SKILL,
+    NOT_HEARD,
+    NOT_SO,
+    SILENCE,
+    Call,
+    system_prompt,
+)
+from rookie.models import Reply, ToolCall
 from rookie.standin import StandInModel
 from rookie.tools import Account
 from rookie.trace import Trace
 
 from .helpers import Script, customer, use
+
+READY = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "late-fees"}))
+PROMISE = Reply("I'm cancelling the fee for you.", [ToolCall("c", "waive_late_fee", {"bill_id": "2026-12"})],
+                "tools", "stand-in")
 
 
 def call_with(model):
@@ -231,6 +246,43 @@ class OneCall(unittest.TestCase):
         self.assertEqual(call.hear("It's 3815. Why is my bill higher?"), "")
         self.assertEqual((len(model.replies), account.verified, account.handed_over), (1, True, False))
 
+    def test_nobody_hears_that_something_is_being_done_before_it_may_be(self):
+        no, yes = "A colleague will take care of it.", f"{PROMISE.text} It is cancelled."
+        for level, answer, said in (("watch", None, no), ("suggest", None, no), ("ask_first", False, no),
+                                    ("ask_first", True, yes), ("alone", None, yes)):
+            with self.subTest(level=level, answer=answer):
+                call, account = call_with(Script(READY, PROMISE, Reply(said.split(". ")[-1], model="stand-in")))
+                trainer = call.gate.approver = mock.Mock(return_value=answer)
+                trainer.side_effect = lambda *_, call=call: call.trace.log("asked") and None or mock.DEFAULT
+                call.gate.ledger.set("late-fees", level)
+                self.addCleanup(call.gate.ledger.path.unlink, missing_ok=True)
+                self.assertEqual(call.hear("It's 3815. Cancel the late fee."), said)
+                kinds = [e["kind"] for e in call.trace.events]
+                self.assertNotIn("rookie", kinds[:kinds.index("asked")] if level == "ask_first" else [])
+                self.assertEqual(account.actions, [["waive_late_fee", "2026-12"]] if said == yes else [])
+                self.assertEqual(NOT_SO in call.chat.said, said == no)
+
+    def test_an_action_that_was_not_allowed_comes_back_with_words_for_the_caller(self):
+        for level, text, say in (("watch", "It's 3815.", "A colleague will take care of cancelling the late fee."),
+                                 ("ask_first", "זה 3815.", "לצערי, לא קיבלתי אישור לביטול הקנס.")):
+            with self.subTest(level=level):
+                call, _ = call_with(Script(READY, use(("waive_late_fee", {"bill_id": "2026-12"}))))
+                call.gate.ledger.set("late-fees", level)
+                self.addCleanup(call.gate.ledger.path.unlink, missing_ok=True)
+                call.hear(text)
+                self.assertEqual(json.loads(call.chat.results[-1].content)["say"], say)
+        self.assertEqual(set(ACTIONS), set(gate.Policy().actions))
+
+    def test_what_it_says_about_an_action_whose_rules_it_has_not_read_waits_too(self):
+        call, _ = call_with(Script(use(("verify_identity", {"id_last4": "3815"})), PROMISE, READY,
+                                   Reply("Your fee stays.", model="stand-in")))
+        self.assertEqual(call.hear("It's 3815. Cancel the late fee."), "Your fee stays.")
+
+    def test_what_it_says_twice_and_may_not_do_goes_to_a_colleague(self):
+        call, account = call_with(Script(READY, PROMISE, Reply(PROMISE.text, model="stand-in")))
+        self.assertEqual(call.hear("It's 3815. Cancel the late fee."), HANDOVER["en"])
+        self.assertTrue(account.handed_over)
+
     def test_the_time_a_trainer_takes_is_not_rookies(self):
         now, wait = [0.0], []
 
@@ -249,7 +301,8 @@ class OneCall(unittest.TestCase):
                 wait[:] = [seconds]
                 call, account = call_with(Slow(*steps))
                 call.gate.approver = trainer
-                call.gate.ledger.data["late-fees"]["level"] = "ask_first"
+                call.gate.ledger.set("late-fees", "ask_first")
+                self.addCleanup(call.gate.ledger.path.unlink, missing_ok=True)
                 self.assertEqual((call.hear("It's 3815. Can you cancel the late fee?"), account.handed_over),
                                  (heard, handed_over))
                 self.assertEqual(account.actions, [["waive_late_fee", "2026-12"]])

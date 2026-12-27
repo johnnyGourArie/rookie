@@ -74,8 +74,13 @@ module.exports = async (story, { mic = false, pretend = null, path = '/', ready 
       tools.count += 1;
       const [wide, deep, cut] = await page.evaluate(() => {
         const page = document.documentElement, end = document.querySelector('.shell').getBoundingClientRect().bottom + scrollY;
+        const words = document.createRange(), isCut = (button) => {
+          words.selectNodeContents(button);
+          const seen = words.getBoundingClientRect(), { left, right } = button.getBoundingClientRect(), edge = button.clientLeft - 1;
+          return button.clientWidth && (seen.left < left + edge || seen.right > right - edge);
+        };
         return [page.scrollWidth - page.clientWidth, Math.floor(page.scrollHeight - Math.max(end, innerHeight)),
-          [...document.querySelectorAll('button')].filter((b) => b.clientWidth && b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent)];
+          [...document.querySelectorAll('button')].filter(isCut).map((b) => b.textContent)];
       });
       if (wide > 0) problems.push(`${name}: ${wide} pixels wider than the screen`);
       if (deep > 1) problems.push(`${name}: ${deep} empty pixels under the page`);
