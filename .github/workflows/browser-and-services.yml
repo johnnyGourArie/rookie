@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [1, 2, 3, 4]
+        what: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -27,11 +27,4 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink
       - name: try it
-        run: |
-          export SEEN=$PWD/seen.txt; touch $SEEN; end=$((SECONDS + 240))
-          while [ $SECONDS -lt $end ]; do python tests/run_loop.py . 390x664 > last.txt 2>&1 || { tail -25 last.txt | cut -c1-600; }; done
-          echo "STARTS $(wc -l < $SEEN)"; grep -v '"hangs":\[\]' $SEEN || echo "NONE HUNG"; python - <<'P'
-          import json, os
-          all = [json.loads(line) for line in open(os.environ["SEEN"])]
-          print("SLOWEST tab", sorted(one["tab"] for one in all)[-5:], "level", sorted(one["slowest"] for one in all)[-5:])
-          P
+        run: NODE_PATH=$PWD/node_modules python tests/serve_and.py . node tests/startmany.js {} 330 3
