@@ -329,7 +329,9 @@ def show(event: dict, caller: bool = True, detail: bool = True, slowly: bool = F
     elif not detail:
         return
     elif kind == "wary":
-        entry(yellow("!"), "The caller gives orders, or says that it was allowed. So Rookie asks its trainer now")
+        why = ("This is neither English nor Hebrew, so nobody can check what Rookie says"
+               if event.get("why") == "language" else "The caller gives orders, or says that it was allowed")
+        entry(yellow("!"), f"{why}. So Rookie asks its trainer now")
     elif kind == "reminded":
         entry(yellow("!"), "Told to read the rules before the caller hears an answer")
     elif kind == "held_back":

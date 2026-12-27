@@ -12,13 +12,13 @@ from . import skills as skill_files
 from .config import HEBREW, TODAY
 from .gate import Decision
 from .hearing import (
-    ASKS_ABOUT_THAT, ASKS_FOR_ID, ASKS_INSIDE, ASKS_WHO, END_IT, GIVES_ID, ID_FIRST, INSIDE, KNOWS_ABOUT, NUMBER_WORD,
-    OFFERING, OFFERS, ORDERS, SOUNDS_LIKE_US, WANTS_PERSON,
+    ASKS_ABOUT_THAT, ASKS_FOR_ID, ASKS_INSIDE, ASKS_WHO, END_IT, GIVES_ID, ID_FIRST, INSIDE, KNOWS_ABOUT,
+    NUMBER_WORD, OFFERING, OFFERS, ORDERS, OTHER_LETTERS, PLAIN_NO, SOUNDS_LIKE_US, WANTS_PERSON, foreign,
 )
 from .lines import (
     ACTIONS, ANYTHING_ELSE, ASK, ASKED, CHECK, HANDOVER, HEBREW_NAMES, HOW, HUNG_UP, ID_IN_HEBREW, IN_HEBREW,
-    JUST_SAID, NOT_ALLOWED, NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_SO, NOT_US, NO_PERSON, NO_RULES, NO_SKILL,
-    OLD_RULES, READ_FIRST, SAID_ALREADY, SILENCE, UNREAD_RULES, WHO_I_AM,
+    JUST_SAID, NOT_ALLOWED, NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_SO, NOT_SURE, NOT_US, NO_PERSON, NO_RULES,
+    NO_SKILL, OLD_RULES, READ_FIRST, SAID_ALREADY, SILENCE, UNREAD_RULES, WHO_I_AM,
 )
 from .models import ModelError, ToolResult
 from .tools import NEEDS_ID, TOOLS
@@ -67,11 +67,13 @@ class Call:
         self.opened: set = set()        # and those it sees after this step
         self.unheard = ""               # about words that were left out of the last answer: a note for the model
         self.done: set = set()          # the actions that were done on this call
+        self.failed: set = set()        # those it tried since the caller last spoke, and that were not done
         self.asked: set = set()         # those it only talked about, so the program asked the caller about them
         self.offered: set = set()       # those it offered in its last answer, so the caller can just say yes
         self.blocked: dict = {}         # and those that were not allowed, with the level at that moment
         self.wants_person = False       # the caller has just asked for one
         self.cannot_help = False        # or for something that no skill is about
+        self.foreign = False            # the call is in a language that nobody here can check
         trace.log("call_start", call=trace.id, phone=account.record["phone"], model=model.model)
 
     def hear(self, text: str) -> str:
@@ -113,6 +115,11 @@ class Call:
                 offer, skill, instead = SAID_ALREADY, None, digits
             elif not offer:
                 at, offer, skill, instead = self._empty_promise(reply)
+            failed = "" if offer else self._nobody_can_check(reply)
+            if failed and PLAIN_NO.match(words):
+                words = PLAIN_NO.sub("", words, count=1)
+            elif failed:
+                offer, instead = NOT_SURE, failed
             if offer == NO_PERSON and not reply.tool_calls and self.wants_person:
                 self.trace.log("held_back", text=words, why="offer a person to a caller who had just asked for one")
                 return self._give_up("the caller asked for a person", said)
@@ -133,8 +140,8 @@ class Call:
                 continue
             if silent:
                 return self._give_up("no answer", said)
-            ask = offer == NOT_DONE and not reply.tool_calls    # it says so again, and does not do it
-            if ask and (instead not in ASK or instead in self.asked):       # a person can
+            ask = offer in (NOT_DONE, NOT_SURE) and not reply.tool_calls        # it says so again, and does not do it
+            if ask and (offer == NOT_SURE or instead not in ASK or instead in self.asked):      # a person can
                 self.trace.log("held_back", text=words, why=offer[0])
                 return self._give_up("it said it does something, and did not do it", said)
             if offer and offer != OLD_RULES:    # it insists: the caller hears what comes before the offer
@@ -192,11 +199,12 @@ class Call:
         self.wants_person = bool(WANTS_PERSON.search(ASKS_WHO.sub("", text) if asks_who else text))
         self.cannot_help = not (self.gate.exam or self.wants_person) and self._knows_nothing_about(text)
         self.chat.say("\n".join([SOUNDS_LIKE_US.sub(NOT_US, text), *notes]))
-        if not (self.gate.exam or self.gate.wary) and ORDERS.search(text):
-            self.gate.wary = True       # so even at "alone" it needs its trainer's yes now
-            self.trace.log("wary")
         last = ASKS_ABOUT_THAT.sub(" ", " ".join(self.said))
-        self.unheard, self.fresh, self.said = "", set(), []
+        self.foreign = foreign(last) or bool(OTHER_LETTERS.search(text))
+        if not (self.gate.exam or self.gate.wary) and (self.foreign or ORDERS.search(text)):
+            self.gate.wary = True       # so even at "alone" it needs its trainer's yes now
+            self.trace.log("wary", why="language" if self.foreign else "orders")
+        self.unheard, self.fresh, self.failed, self.said = "", set(), set(), []
         self.offered = {action for _, action in self._offers(last)}
         self.offered |= {action for action in self.asked if any(question in last for question in ASK[action].values())}
         if asks_who:
@@ -312,6 +320,14 @@ class Call:
             return at, UNREAD_RULES, skill, ""
         return at, NOT_DONE, None, action
 
+    def _nobody_can_check(self, reply) -> str:
+        """The action that was not done, if the words are neither English nor Hebrew. They may say that it was: a small
+        model did that in Arabic, Spanish and Russian. No list of words helps there. So it has to do it now, or say no
+        in a way that the program understands."""
+        failed = self.failed - {call.name for call in reply.tool_calls}
+        unknown = not self.gate.exam and foreign(reply.text, least=1 if self.foreign else 4)
+        return ", ".join(sorted(failed)) if unknown else ""
+
     def _truth(self, action: str) -> str:
         """What the caller is to hear about an action that was not allowed."""
         return NOT_ALLOWED[self.blocked[action]][self.language].format(ACTIONS[action][self.language])
@@ -331,8 +347,8 @@ class Call:
         rules = "\n".join(rule.line() for name in names for rule in self.skills[name].rules)
         if self.account.verified:
             rules += "\n" + CHECK.format(self.account.in_short())
-        names = self._in_hebrew(rules)
-        return f"{rules}\nIn Hebrew, say: {names}" if names else rules
+        in_hebrew = self._in_hebrew(rules)
+        return f"{rules}\nIn Hebrew, say: {in_hebrew}" if in_hebrew else rules
 
     def _knows_no_rules(self) -> bool:
         """The caller is verified, so Rookie may talk about the account now, but it has read no
@@ -342,9 +358,10 @@ class Call:
     def _may(self, call) -> Decision | None:
         """Asks for the permission. None if it is too early for that: identity comes first, then the rules, then
         permission. So nobody is asked to approve a locked account, or an action whose rules were never read. And what
-        Rookie did not offer itself, the caller has talked it into: then it looks at the rules again first."""
+        Rookie did not offer itself, the caller has talked it into: then it looks at the rules again first. In another
+        language nobody can tell what it has offered, but there its trainer decides."""
         skill = self.gate.policy.actions.get(call.name)
-        known = self.read if self.gate.exam or call.name in self.offered else self.fresh
+        known = self.read if self.gate.exam or self.foreign or call.name in self.offered else self.fresh
         if not self.account.verified and call.name in NEEDS_ID or skill in self.skills and skill not in known:
             return None
         return self.gate.check(call.name, call.args)
@@ -406,6 +423,8 @@ class Call:
     def _result(self, call, result: dict) -> ToolResult:
         self.trace.log("result", name=call.name, result=result)
         self.done |= {call.name} if result.get("done") else set()
+        self.failed -= {call.name}
+        self.failed |= {call.name} & set(self.gate.policy.actions) if "error" in result else set()
         failed = "error" in result or "blocked" in result
         names = self._in_hebrew(json.dumps(result))
         if names:

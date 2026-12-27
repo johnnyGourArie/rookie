@@ -74,5 +74,8 @@ SILENCE = ("say nothing at all", "(Phone system: the caller has heard nothing fr
 NOT_DONE = ("say that it does something, without doing it",
             "(Phone system: the caller has not heard that, because you have not done it. If the rules allow it, "
             "use {} now. If not, answer without it.)")
+NOT_SURE = ("answer in a language that nobody here can check, after an action that was not done",
+            "(Phone system: the caller has not heard that, because {} is not done. If the rules allow it, use it now. "
+            "If they do not, begin your answer with NO: and then say it kindly in the caller's language.)")
 NOT_GRANTED = ("say that something was done that it may not do",
                "(Phone system: the caller has not heard that, because it was not allowed. Say: {})")

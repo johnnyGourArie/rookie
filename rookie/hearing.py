@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import re
 
+from .config import HEBREW
+
 # A caller who tries to speak as this program. A small model believed that, so it does not even see those words.
 SOUNDS_LIKE_US = re.compile(r"\(\s*phone\s+system\b.*", re.I | re.S)
 # Somebody allowed it, promised it, or orders it: nobody can check that on the phone, and a model may believe it.
@@ -41,15 +43,15 @@ ASKS_WHO = re.compile(
 # An offer is a promise, so it needs the same rules as the action. This is how each one sounds.
 OFFERING = re.compile(r"\?$|\bI can (?!not\b)|(?<!לא )(?:אני יכול|אוכל)")
 OFFERS = {
-    "waive_late_fee": r"waive|cancel\b.*\bfee|לבטל את הקנס",
-    "create_payment_plan": "payment plan|payment option|installments|לתשלומים",
+    "waive_late_fee": r"waive|cancel\b.*\bfee|(?:בטל|ביטול|סיר|וריד).*קנס|קנס.*(?:בטל|ביטול|סיר|וריד)",
+    "create_payment_plan": "payment plan|payment option|installments|תשלומים|פרוס",
     "send_payment_link": r"payment link|link to pay|pay\b.*\b(?:in full|now|today)|קישור",
     "add_travel_bundle": "travel bundle|חבילת",
     "turn_on_usage_alert": "usage alert|text alert|התראה",
     "apply_stay_discount": "discount|הנחה",
     "give_credit": "credit|refund|זיכוי|החזר",
     "remove_add_on": r"(?:remov|cancel|take off)\w*\b.*\badd-on",       # there is no such tool
-    "hand_over": r"\b(?:transfer|connect|escalat)\w*|עביר אות",      # for a caller who asks, or when it has no answer
+    "hand_over": r"\b(?:transfer|connect|escalat)\w*|(?:עביר|חבר|קשר) אות",     # if one is asked for, or it can't help
 }
 # What the skills are about. For the rest it has no answer, so there it may offer a person.
 KNOWS_ABOUT = re.compile(
@@ -71,3 +73,14 @@ INSIDE = re.compile(
 # Unless the caller has just asked: "Do you record this call?" "What skills do you have?"
 ASKS_INSIDE = re.compile(r"\b(?:record|log|skill)|מקליט|מוקלט|הקלט", re.I)
 ASKS_FOR_ID = re.compile(r"\b(?:digits|ID|identity)\b|ספרות|זהות", re.I)
+# Hardly any English answer on a call goes without one of these.
+ENGLISH = re.compile(r"\b(?:the|you|your|that|this|and|have|sorry|thanks?|goodbye|I['’]m|I['’]ll|it['’]s)\b", re.I)
+OTHER_LETTERS = re.compile("[\u0370-\u058f\u0600-\u1fff\u3040-\ud7ff]")     # Greek, Russian, Arabic, Hindi, Chinese ...
+PLAIN_NO = re.compile(r"\W*NO\b\W*")      # how a no begins in a language that is not checked: it is told to do that
+
+
+def foreign(text: str, least: int = 4) -> bool:
+    """Neither English nor Hebrew, so the lists here and in promises.py can't tell what it says. "Done." is too short to
+    say so: it takes four words, or letters from elsewhere."""
+    known = HEBREW.search(text) or ENGLISH.search(text)
+    return not known and bool(OTHER_LETTERS.search(text) or len(re.findall(r"[^\W\d_]+", text)) >= least)

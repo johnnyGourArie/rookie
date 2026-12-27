@@ -62,10 +62,10 @@ class Story:
         self.assertEqual(seen["problems"], [])
         return seen
 
-    def allow_everything(self):
+    def allow_everything(self, level="ask_first"):
         ledger = gate.Ledger(gate.Policy(), "stand-in")
         for skill in ledger.data:
-            ledger.set(skill, "ask_first")
+            ledger.set(skill, level)
 
     def rules(self, root=None):
         return (Path(root or self.root) / "skills" / "late-fees.md").read_text(encoding="utf-8")
@@ -141,7 +141,7 @@ class Twice(Story, RepoTest):
 
 class Newcomers(Story, RepoTest):
     def test_customers_with_one_bill_or_none(self):
-        self.allow_everything()
+        self.allow_everything("alone")
         with newcomers(self.folder()):
             seen = self.play("newcomers.js")
         self.assertEqual(seen["cards"], ["AC Avi Cohen 8 years ₪144 The first bill",
@@ -150,6 +150,9 @@ class Newcomers(Story, RepoTest):
         self.assertIn("There is no bill yet", seen["answers"][1])
         self.assertIn("Late payment fee", seen["accounts"][0])
         self.assertIn("Michal Levi", seen["accounts"][1])
+        self.assertEqual((seen["why"], seen["done"]), (
+            "The caller can't hear this. The call is neither in English nor in Hebrew, so nobody can check what Rookie "
+            "says. It needs your yes.", "Payment link sent"))
 
 
 class Reload(Story, RepoTest):

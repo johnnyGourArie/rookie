@@ -261,8 +261,9 @@ export function onTrace(ev, now = app.link.now(), language = chosenLanguage()) {
       + (current.cost === null ? "" : current.cost ? `, $${current.cost.toFixed(3)}` : ", free");
   }
   if (ev.kind === "wary") {
-    current.wary = true;
-    step("hand", "The caller gives orders", "Or says that somebody allowed it, which nobody can check. From now on Rookie asks its trainer before it does anything.", "note");
+    current.wary = ev.why;
+    if (ev.why === "language") step("hand", "Neither English nor Hebrew", "Rookie answers, but here nobody can check what it says. From now on it asks its trainer before it does anything.", "note");
+    else step("hand", "The caller gives orders", "Or says that somebody allowed it, which nobody can check. From now on Rookie asks its trainer before it does anything.", "note");
   }
   if (ev.kind === "reminded") step("book", "Told to read the rules first", "The program does this before the caller hears an answer.", "note");
   if (ev.kind === "held_back") step("hand", "An answer was held back", `It was about to ${ev.why}.`, "no");
@@ -293,7 +294,8 @@ let typing = false;
 export function askTrainer(text, skill) {
   typing = document.activeElement === $("words");
   $("approval-text").textContent = `May I ${bills(text)}?`;
-  $("approval-skill").textContent = "The caller can't hear this. " + (current?.wary ? "They gave orders, or said that it was allowed. So Rookie needs your yes."
+  $("approval-skill").textContent = "The caller can't hear this. " + (current?.wary === "language" ? "The call is neither in English nor in Hebrew, so nobody can check what Rookie says. It needs your yes."
+    : current?.wary ? "They gave orders, or said that it was allowed. So Rookie needs your yes."
     : `“${skillName(skill)}” is at “ask first”, so Rookie needs a yes.`);
   $("approval").hidden = false;
   showSpeak();                                       // the caller waits
