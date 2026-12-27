@@ -48,7 +48,12 @@ jobs:
       - name: The browser, and a sound card that nobody hears
         run: |
           npm install --no-save --silent playwright
-          for try in 1 2 3; do timeout 300 npx playwright install --with-deps "$BROWSER" && break; done      # it can hang
+          echo 'Acquire::http::Timeout "30"; Acquire::Retries "5";' | sudo tee /etc/apt/apt.conf.d/99-no-waiting
+          for try in 1 2 3; do          # the download can hang, and then apt-get lives on and keeps its lock
+            timeout 240 npx playwright install --with-deps "$BROWSER" && break
+            sudo pkill -x apt-get || true
+            sudo dpkg --configure -a || true
+          done
           sudo apt-get install -y -qq pulseaudio
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink
