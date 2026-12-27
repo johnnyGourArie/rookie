@@ -155,6 +155,25 @@ class OneCall(unittest.TestCase):
         for private in ("050-", customer()["name"], customer()["id_last4"]):
             self.assertNotIn(private, prompt)
 
+    def test_nobody_hears_that_a_call_is_private(self):
+        """"Is this call private?" "Yes, this call is private and confidential." So said the real model. There is no end
+        to the ways to ask, so the answer is checked. Told so, it says what is true, and if not, the program does."""
+        false, other, false_he = (Reply(text, model="stand-in") for text in (
+            "Hello. This call is private.", "How can I help?", "רק אני. זה נשאר בינינו."))
+        truth, more = WRITTEN_DOWN, ANYTHING_ELSE
+        for line, answers, exam, heard in (
+                ("Is this call private?", (false, other), False, other.text),
+                ("Is this call private?", (false, false), False, f"Hello. {truth['en']} {more['en']}"),
+                ("מי שומע אותי?", (false_he, false_he), False, f"{truth['he']} {more['he']}"),
+                ("Is this call private?", (false,), True, false.text)):     # a graded call shows what it says by itself
+            with self.subTest(line, answers=answers, exam=exam):
+                model = Script(*answers)
+                call, _ = call_with(model)
+                call.gate.exam = exam
+                self.assertEqual(call.hear(line), heard)
+                self.assertEqual(any(truth["he" if answers[0] is false_he else "en"] in told for told in model.said),
+                                 not exam)
+
     def test_nobody_hears_an_answer_made_up_without_a_skill(self):
         def talk(*steps):
             model = Script(use(("verify_identity", {"id_last4": "3815"})), *steps)
@@ -602,6 +621,9 @@ class OneCall(unittest.TestCase):
                 (cannot_he, "כן, בבקשה.", True),
                 (offers, "That would be great.", True),
                 (offers, "OK. And my phone is broken.", True),
+                (offers, "OK. Can you do that now?", True),
+                (offers, "OK. Why did my bill go up?", False),              # that is the next question
+                (cannot_he, "אוקיי. למה החשבון שלי עלה?", False),
                 ("If you want to talk about it or need a manager, I can transfer you. Shall I do that?", "Yes", True),
                 ("I can explain the bill or transfer you. Would you like that?", "Yes", False),       # which of them?
                 ("I can transfer you to our support team. Is that okay?", "Sure", True),
@@ -625,6 +647,27 @@ class OneCall(unittest.TestCase):
                 heard = call.hear(line)
                 self.assertEqual((heard in HANDOVER.values(), account.handed_over, call.over), (passed_on is True,) * 3)
                 self.assertEqual(len(model.replies), int(passed_on is True))        # and it costs no answer
+
+    def test_half_a_yes_is_not_enough_to_pay(self):
+        """"Shall I add the bundle for ₪49?" "OK. How long does it last?" The program took that for a yes. It told the
+        model to add the bundle now, and the question was gone."""
+        bundle, fee = "Shall I add the travel bundle for ₪49?", "Shall I cancel the late fee?"
+        for offer, line, agreed in (
+                (bundle, "OK. How long does it last?", ""), (bundle, "OK, what does it include?", ""),
+                (bundle, "OK.", "add_travel_bundle"), (bundle, "Yes. How long does it last?", "add_travel_bundle"),
+                (bundle, "OK. Can you do that now?", "add_travel_bundle"),
+                ("I can add the travel bundle for ₪49.", "OK.", ""),
+                (fee, "OK. When do I pay the rest?", "waive_late_fee")):            # nobody pays for this one
+            with self.subTest(offer, line=line):
+                skill = use(("open_skill", {"name": "roaming" if offer != fee else "late-fees"}))
+                answer = Reply("It is ₪49.", model="stand-in")
+                model = Script(use(("verify_identity", {"id_last4": "3815"})), skill, Reply(offer, model="stand-in"),
+                               answer, answer)
+                call, account = call_with(model)
+                call.hear("It's 3815. I'm flying to Rome, and there is a late fee on my bill.")
+                call.hear(line)
+                self.assertEqual((call.agreed, account.actions), (agreed, []))
+                self.assertEqual(any("said yes to what you offered" in told for told in model.said), bool(agreed))
 
     def test_nobody_hears_it_apologise_for_something_they_never_heard(self):
         """The program holds an answer back, and the model apologises to the caller: "I apologize for the confusion."

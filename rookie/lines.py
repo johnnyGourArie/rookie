@@ -73,6 +73,8 @@ NO_RULES = ("offer something it has no rules for",
             "it, open its skill first.)")
 UNREAD_RULES = ("talk about something without having read its rules",
                 "(Phone system: the caller has not heard that. These are the rules for it. Answer again.)\n{}")
+NOT_PRIVATE = ("say that nobody keeps or hears the call",
+               "(Phone system: the caller has not heard that, because it is not true. Say: {})")
 OLD_RULES = ("offer something without a fresh look at its rules",
              "(Phone system: the caller has not heard that. Look at the rules again, then answer again.)\n{}")
 NO_PERSON = ("offer a person instead of an answer",

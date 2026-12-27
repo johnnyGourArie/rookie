@@ -9,7 +9,7 @@ import re
 from .config import HEBREW
 from .hearing import (
     ASKS, ASKS_ABOUT_THAT, ASKS_RECORDED, ASKS_WHO, BYE_HE, DO_THAT, END_IT, KNOWS_ABOUT, LEAVES_OPEN, MORE_HELP,
-    NOT_FREE, NUMBER_WORD, ORDERS, OTHER_LETTERS, POINTS_BACK, SAYS_YES, SOUNDS_LIKE_US, WANTS_PERSON, WISHES,
+    NOT_FREE, NUMBER_WORD, OK_AND, ORDERS, OTHER_LETTERS, POINTS_BACK, SAYS_YES, SOUNDS_LIKE_US, WANTS_PERSON, WISHES,
     clear_offers, foreign, offers_a_person,
 )
 from .lines import (
@@ -74,8 +74,8 @@ class Listener:
 
     def _yes_to(self, said: str, text: str) -> str:
         """What the caller has just said yes to: one action, or a person who takes the call. "I can cancel this fee for
-        you" counts without a question too, but not if it costs money. And "I've been here for years. Can you do that?"
-        is a yes in other words."""
+        you" counts without a question too, but not if it costs money. "I've been here for years. Can you do that?" is a
+        yes in other words. "OK. How long does it last?" is only half a yes: not enough to pay, or to leave the call."""
         if self.gate.exam:
             return ""
         last = ASKS_ABOUT_THAT.sub(" ", said)
@@ -87,10 +87,13 @@ class Listener:
             return "waive_late_fee"             # "Can you cancel the fee?"
         if not (DO_THAT.search(wants) or SAYS_YES.search(text) and not more):
             return ""
+        half = OK_AND.search(text) and not DO_THAT.search(wants)        # "OK. How long does it last?"
         if asks and offers_a_person(said):
-            return "hand_over"
-        can = set(self.gate.policy.actions) if asks else {*self.gate.policy.actions, "hand_over"} - set(NOT_FREE)
-        return "".join(offered & can) if len(offered) == 1 else ""
+            return "" if half else "hand_over"
+        one = "".join(offered) if len(offered) == 1 else ""
+        if one == "hand_over" and (half or asks) or one in NOT_FREE and (half or not asks):
+            return ""
+        return one if one in {*self.gate.policy.actions, "hand_over"} else ""
 
     def _wishes(self) -> list:
         """The skills for what the caller asked for, if Rookie has not read them yet."""

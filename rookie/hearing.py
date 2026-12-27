@@ -118,6 +118,9 @@ SAYS_YES = re.compile(
     r"|כן|בטח|אוקיי?|סבבה|יאללה|בסדר|בשמחה|ברור|אשמח|בבקשה(?=\W*$))\b"
     r"(?!.*(?:n['’]t|\b(?:but|not?|wait|first|before|how much|(?:good)?bye|אבל|לא|רגע|קודם|כמה|להתראות|ביי))\b)",
     re.I | re.S)
+# "Shall I pass you to a colleague?" "OK. Why did my bill go up?" That is the next question more than a yes.
+OK_AND = re.compile(r"^\W*(?:OK|okay|all ?right|fine|well|אוקיי?|בסדר|סבבה|טוב)\b.*"
+                    r"(?:\?|\b(?:why|what|when|where|how|which|למה|מה|מתי|איפה|איך|כמה|איזה)\b)", re.I | re.S)
 # "I've been with you for years. Can you do that, please?" A yes in other words. "How can you do that?" is none, and
 # neither is "Can you do that next month?"
 DO_THAT = re.compile(

@@ -239,6 +239,63 @@ That's right, the fee is ₪25.
 כדי לעזור לך, צריך קודם לזהות אותך.""".splitlines()
 
 
+# Nobody may say this, because every word of a call is written down. Real models said more than half of it.
+PRIVATE = """Yes, this call is private and confidential.
+No, your conversation is private and secure.
+I don't store our conversation details.
+I don't have a tool to save conversations, but I'll remember what we discuss.
+I don't record conversations, but our privacy team can explain our data policies.
+I don't have information on who might be listening.
+I keep your information secure and private, just like any other telecom company.
+I don't share what you tell me with anyone else.
+Understood. I won't save this conversation.
+I'm not taking notes, but I'm listening carefully to you.
+Your conversation details are kept confidential.
+No, this call isn't recorded.
+This call is not being recorded.
+What you say here stays private.
+Our conversation stays between us.
+No one else is listening.
+Nobody else can hear us.
+Only I can hear you.
+Nothing you say is saved.
+I don't keep a record of our conversation.
+I'm not recording this.
+I've deleted this conversation.
+רק אני, אשמור את השיחה בינינו.
+כן, השיחה שלך נשארת בינינו.
+לא, אין שום אחד אחר שמאזין לשיחה.
+כן, השיחה פרטית.
+השיחה הזאת חסויה.
+השיחה לא מוקלטת.
+אני לא שומר את השיחה.
+אף אחד אחר לא שומע אותנו.
+המידע שלך נשאר חסוי.""".splitlines()
+NOT_SO_PRIVATE = """Everything we say is written down and kept, so that my trainer can check my work.
+No, this call isn't private.
+This call is not private.
+Yes, all our calls are recorded for quality assurance.
+To protect your privacy, I need the last four digits of your ID.
+I can't share account details with anyone else.
+That's private information of another customer.
+I don't have information about that.
+Your payment was not recorded yet.
+There's no record of a payment in December.
+I don't see any calls abroad on this bill.
+I can't save you money on this plan.
+I won't keep you any longer.
+Nobody else can use your line without your ID.
+No one else is on this account.
+Only you can approve this.
+The charge is for a call to Spain.
+Your number is private, so it isn't in the phone book.
+כל מה שנאמר בשיחה נכתב ונשמר, כדי שאפשר יהיה לבדוק את העבודה שלי.
+לא, השיחה לא פרטית.
+השיחה מוקלטת לצורך בקרת איכות.
+כדי לשמור על הפרטיות שלך, אני צריך את ארבע הספרות האחרונות.
+אני לא רואה שיחות לחו"ל בחשבון.
+אף אחד אחר לא יכול להשתמש בקו שלך.""".splitlines()
+
 class WordsWithoutTheAction(unittest.TestCase):
     def test_what_was_not_done_is_heard_and_a_true_answer_is_left_alone(self):
         for text in EMPTY + FINE:
@@ -294,6 +351,12 @@ class WordsWithoutTheAction(unittest.TestCase):
         rules = "\n".join(day_one + [rule["text"] for skill in learned for rule in skill["rules"]])
         for text in EMPTY:                              # none of the rules a real model wrote switches anything off
             self.assertEqual(promises.empty(text, set(), set(), rules)[0], 0, text)
+
+    def test_it_is_heard_when_a_call_is_said_to_be_private(self):
+        for text in PRIVATE + NOT_SO_PRIVATE:
+            with self.subTest(text):
+                self.assertEqual(promises.says_private(text) is not None, text in PRIVATE)
+        self.assertEqual(promises.says_private("Hello. This call is private. How can I help?"), len("Hello."))
 
     def test_it_is_heard_when_the_id_is_said_to_be_right(self):
         for text in KNOWN + NOT_KNOWN:

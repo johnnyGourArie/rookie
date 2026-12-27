@@ -1,7 +1,8 @@
 """Hears when Rookie says that it does something for the caller, or that it has done it.
 
 A model can say "I've sent you the link" and forget to send it. The caller believes that, hangs up, and nothing
-comes. So on a live call, answers.py compares such words with what was really done.
+comes. So on a live call, answers.py compares such words with what was really done. It can also say "This call is
+private", which is never true here.
 
 These are lists of words, so there are ways to say it that they miss. They are made to leave a true answer alone."""
 from __future__ import annotations
@@ -68,6 +69,31 @@ WAIT = re.compile(
     r"|רק רגע|רגע אחד|\bתמתיני?\b|אני בודקת?|אבדוק", re.I)
 THANKS = re.compile(r"\b(?:thanks?|patience|appreciate|right back|back with you|shortly|soon|moment)\b"
                     "|תודה|סבלנות|מיד", re.I)
+# "This call is private." "I don't save conversations." "Only me." But every word is written down, and its trainer can
+# read it. There is no end to the ways a caller can ask about that, but the untrue answers are much alike.
+CALL = (r"(?:(?:(?:this|the|our|your|my|phone|all|any|these) )*(?:calls?|conversations?|chat)"
+        r"|(?:what|everything|anything) (?:you|we) \w+(?: me| about| here)*)")
+KEEP, KEPT = r"(?:record|tap|sav|stor|keep|log|writ|transcri|monitor)\w*", (
+    "(?:recorded|taped|saved|stored|kept|logged|written|transcribed|monitored|private|confidential)")
+LISTENS = r"(?:listen\w*|hears?|reads?|access\w*)\b"
+PRIVATE = re.compile("|".join((
+    rf"\b(?:{CALL}|it|this|that|your (?:\w+ )?(?:information|details|data|words))(?:['’]s| is| are| stays?| remains?)"
+    r"(?: (?!not\b)\w+){0,3} (?:private(?! (?:number|line|info|matter))|confidential|between (?:us|you))\b",
+    r"\bkeep(?:s|ing)? (?:your|this|it|our|everything|what)\b(?: \w+){0,5} (?:private|confidential|between us)\b",
+    rf"\b(?:I|we)(?:['’]m| am|['’]re| are| do| wo| ca)?(?:n['’]t| not| never)(?: \w+){{0,4}} {KEEP}(?: \w+){{0,3}}"
+    rf" (?:{CALL}|anything|this(?=\W*$))",
+    rf"\b(?:{CALL}|this|it)(?: is| are| was|['’]s)?(?:n['’]t| not| never)(?: being| ever)* (?!private|confid){KEPT}\b",
+    rf"\bnothing\b(?: \w+){{0,4}} (?:is|gets|will be) {KEPT}\b|\bno recording\b|\bprivacy (?:team|department|policy)\b",
+    rf"\b(?:do|wo)n['’]t share (?:{CALL}|this|it)\b|\b(?:wo|is|are)n['’]t (?:be )?shared with any"
+    r"|(?:n['’]t|\bnot|\bnever) tak(?:e|ing) (?:any )?notes\b",
+    rf"\b(?:no ?one|nobody)(?: else)?(?: \w+){{0,2}} {LISTENS}|\bonly I can {LISTENS}|\b(?:just|only) you and me\b",
+    rf"n['’]t have (?:\w+ ){{1,3}}(?:on|about) who\b.*\b{LISTENS}",
+    rf"\bI(?:['’]ll| will|['’]ve| have) (?:\w+ )?deleted? {CALL}|\beverything (?:is|gets|will be) deleted\b",
+    r"(?:שיח(?:ה|ות)|(?:מידע|פרטים) שלך)(?: (?!לא\b|אינ)\w+){0,2} (?:פרטי|חסוי|סודי)",
+    r"(?:אני|אנחנו) לא (?:מקליט|שומר|מתעד|רוש|כותב)\w*[^.?!]*(?:שיח|את זה|מה שא)",
+    r"שיח(?:ה|ות)(?: ש?\w+)? (?:לא|אינה|אינן) (?:מוקלט|נשמר|מתועד|נרשמ|נכתב)|אין (?:\w+ )?הקלט",
+    r"אף אחד(?: \w+)? לא (?:מאזין|שומע|קורא|מקשיב)|אין (?:אף|שום) אחד(?: \w+)? ש?(?:מאזין|שומע|קורא)"
+    r"|(?:נשאר\w*|שמור|זה|רק)\b[^.?!]* בינינו|\bרק אני\b(?=\W| שומע| קורא)")), re.I)
 HAVE_TO = "(?:אצטרך|אני (?:צריך|צריכה|הולך|הולכת|עומדת?|חייבת?))"
 SOON = ("(?:(?:now|just|also|already|gladly|immediately|successfully|fully|g(?:o|one) ahead and|be|been able to"
         "|going to|need to|have to) )*")
@@ -155,6 +181,12 @@ def knows_you(text: str) -> int | None:
     """Where the text says that the ID is right."""
     return next((sentence.start() for sentence in re.finditer(r"[^.!?]+[.!?]*", text)
                  if KNOWS_YOU.search(sentence[0]) and not NOT_YET_KNOWN.search(sentence[0])), None)
+
+
+def says_private(text: str) -> int | None:
+    """Where the text says that nobody keeps, reads or hears the call."""
+    return next((sentence.start() for sentence in re.finditer(r"[^.!?]+[.!?]*", text) if PRIVATE.search(sentence[0])),
+                None)
 
 
 def only_waits(text: str) -> bool:

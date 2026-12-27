@@ -1,8 +1,8 @@
 """Looks over every answer of Rookie before the caller hears it.
 
-A small model offers what it may not give, says that it did something and did not do it, and talks about its own
-workings. The first time the caller hears nothing, and the model answers again. If it insists, the program leaves
-those words out, or a person takes the call."""
+A small model offers what it may not give, says that it did something and did not do it, promises that nobody hears
+the call, and talks about its own workings. The first time the caller hears nothing, and the model answers again. If
+it insists, the program leaves those words out, or a person takes the call."""
 from __future__ import annotations
 
 import re
@@ -15,7 +15,8 @@ from .hearing import (
 )
 from .lines import (
     ACTIONS, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, FORGOTTEN, NOT_ALLOWED, NOT_DONE, NOT_GRANTED,
-    NOT_HEARD, NOT_HEBREW, NOT_SURE, NO_PERSON, NO_RULES, NO_SKILL, OLD_RULES, SAID_ALREADY, SILENCE, UNREAD_RULES,
+    NOT_HEARD, NOT_HEBREW, NOT_PRIVATE, NOT_SURE, NO_PERSON, NO_RULES, NO_SKILL, OLD_RULES, SAID_ALREADY, SILENCE,
+    UNREAD_RULES, WRITTEN_DOWN,
 )
 from .tools import TOOLS
 
@@ -67,7 +68,8 @@ class CheckedAnswers:
             raise GiveUp("it said it does something, and did not do it")
         if fault and fault != OLD_RULES:    # it insists: the caller hears what comes before that
             self.trace.log("cut", text=words, left_out=words[at:])
-            then = [instead] * (fault == NOT_GRANTED) + [ANYTHING_ELSE[self.language]] * (not reply.tool_calls)
+            then = [instead] * (fault in (NOT_GRANTED, NOT_PRIVATE))
+            then += [ANYTHING_ELSE[self.language]] * (not reply.tool_calls)
             self.unheard = fault[1].format(instead) if instead else NOT_HEARD
             if ask:
                 then = [ASK[instead][self.language]]
@@ -110,6 +112,9 @@ class CheckedAnswers:
             return at, SAID_ALREADY, None, digits
         if fault:
             return at, fault, skill, ""
+        at = None if self.gate.exam else promises.says_private(reply.text)
+        if at is not None:
+            return at, NOT_PRIVATE, None, WRITTEN_DOWN[self.language]
         at, fault, skill, instead = self._empty_promise(reply)
         if not (fault or reply.tool_calls or FORGOTTEN in held_back) and self._forgets_a_yes(reply.text):
             return 0, FORGOTTEN, None, self.agreed
