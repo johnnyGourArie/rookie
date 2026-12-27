@@ -80,6 +80,7 @@ class Typed(Story, RepoTest):
         self.assertEqual(seen["suggests"], ["Study the calls", "Repair it", "Read the repair", "Call me again",
                                             "Study the calls", "Answer my questions"])
         self.assertIn("Late payment fee", seen["fee"])
+        self.assertEqual(seen["strip"], 0)                       # new ideas are seen from the first one on
         self.assertIn("Only once every 12 months.", seen["secondFix"])
         self.assertEqual(seen["attempts"], ["Its trainer said no", "Approved"])
         self.assertEqual(seen["refused"], ["card attempt no", "“Only once every 12 months.”"])
@@ -390,9 +391,11 @@ class Tour(Story, RepoTest):
 
     def test_every_size_of_screen(self):
         seen = self.website("sizes.js")
-        self.assertEqual(seen["sizes"], 13)
+        self.assertEqual(seen["sizes"], 15)
         self.assertGreater(seen["sentences"], 30)
         self.assertEqual((seen["cut"], seen["hidden"], seen["nameless"], seen["wide"]), ([], [], [], []))
+        self.assertEqual(len(seen["followed"]), 8)
+        self.assertGreater(min(seen["followed"]), 45, seen["followed"])          # at least two lines of text
 
 
 if __name__ == "__main__":
