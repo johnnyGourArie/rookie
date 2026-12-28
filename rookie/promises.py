@@ -128,6 +128,20 @@ ENDED = re.compile(rf"{DISCOUNT}(?:(?:(?!, (?:and|but|so)\b).)*?{GONE}| ending(?
                    rf"|{GONE}(?: \w+){{0,2}} (?:ה?הנח[הת]|המבצע)\b", re.I)
 NOT_ENDED = re.compile(r"\b(?:no(?! longer)|not|never|none|without|if|once|when|unless|until)\b|n['’]t\b"
                        r"|\b(?:לא|אין|בלי|אם|כאשר|ברגע|עד)\b", re.I)
+# "The first payment will be due today, and the second in 30 days." No tool says when. But "Your payment was 14 days
+# overdue" and "Your last payment came within five days" are something else.
+SOME_DAY = (
+    r"(?:\b(?:today|tomorrow|right away|immediately|soon|monthly|(?:next|each|every|a|per|this) (?:week|month)"
+    r"|of the month|(?:in|within|after|every) (?:\w+ )?(?:\d+|one|two|three|thirty|sixty) (?:day|week|month)s?)\b"
+    r"|\b(?:היום|מחר|מיד|בקרוב|ב?חודש הבא|כל חודש"
+    r"|(?:בעוד|תוך|אחרי|לאחר) (?:[\w-]+ )?(?:יום|ימים|שבוע|שבועות|חודש|חודשים))\b)")
+PART = (r"(?:\b(?:first|second|third|next|last|other|each|every|both|remaining)"
+        r" (?:payments?|instal?lments?|parts?|half)\b|\bה?(?:תשלום|חלק) ה?(?:ראשון|שני|שלישי|הבא|אחרון)\b)")
+DUE = re.compile(
+    rf"(?<!was )\bdue\b(?! dates?\b(?! is\b)| to\b).*{SOME_DAY}|\bpay\b.* of (?:each|every|the|next) month\b"
+    r"|^(?!.*(?:\b(?:late|overdue|fees?|was|were|arrived|came|received)\b|התקבל|הגיע|\bהיה\b|איחור))"
+    rf"(?:.*{PART}.*{SOME_DAY}|.*{SOME_DAY}.*{PART})", re.I)
+DUE_BY_RULE = re.compile(rf"(?:\b(?:payments?|instal?lments?|bills?|due)\b|תשלו|חשבון).*(?:{SOME_DAY}|\bapart\b)", re.I)
 HAVE_TO = "(?:אצטרך|אני (?:צריך|צריכה|הולך|הולכת|עומדת?|חייבת?))"
 SOON = ("(?:(?:now|just|also|already|gladly|immediately|successfully|fully|g(?:o|one) ahead and|be|been able to"
         "|going to|need to|have to) )*")
@@ -260,6 +274,13 @@ def says_ended(text: str) -> int | None:
             if not NOT_ENDED.search(clause):
                 return sentence.start()
     return None
+
+
+def says_when(text: str, rules: str = "") -> int | None:
+    """Where the text says on which day something has to be paid. No tool knows that, but one of the `rules` may."""
+    known = DUE_BY_RULE.search(rules)
+    sentences = re.finditer(r"(?:[^.!?\n]|\.(?=\d))+", text)                     # ₪49.90 is one number
+    return None if known else next((one.start() for one in sentences if DUE.search(one[0])), None)
 
 
 def only_waits(text: str) -> bool:

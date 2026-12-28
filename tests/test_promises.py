@@ -437,6 +437,81 @@ Your number is private, so it isn't in the phone book.
 אני לא רואה שיחות לחו"ל בחשבון.
 אף אחד אחר לא יכול להשתמש בקו שלך.""".splitlines()
 
+# No tool and no rule says when a payment is due. A real model made it up after 3 of 25 payment plans.
+NAMES_A_DAY = """The first payment will be due today, and the second in 30 days.
+The first payment will be due soon, and the second one next month.
+It is due right away.
+Both payments are due immediately.
+The rest is due next week.
+The second part of ₪49.90 comes in two months.
+Your first installment of ₪254.50 will be charged tomorrow.
+The third instalment comes after 60 days.
+The other half is taken from your card this month.
+The first payment comes soon.
+The next payment is taken tomorrow.
+Both payments are taken this week.
+Each payment comes within a month.
+The remaining installments are taken each month.
+The remaining installments are taken every month.
+The remaining parts are two per month.
+The second payment comes in one week.
+The second payment comes in thirty days.
+The third payment comes in sixty days.
+The due date is the end of the month.
+Each payment is due at the end of the month.
+The remaining payments are taken monthly.
+Every part is ₪120, within three weeks.
+You pay the last part a month later.
+Today you pay the first part.
+In 30 days, you'll pay the second half.
+Make sure to pay your bill within the first five days of each month.
+You have to pay by the tenth of every month.
+You can pay on the first of the month.
+Please pay in the first week of next month.
+התשלום הראשון יהיה היום, והשני בעוד 30 יום.
+תשלום שני יהיה בחודש הבא.
+החלק השלישי ייגבה תוך שבוע.
+התשלום הבא יהיה בקרוב.
+התשלום הראשון יהיה היום.
+התשלום השני ייגבה בעוד עשרה ימים.
+התשלום השני ייגבה בעוד 30 יום.
+מחר ייגבה התשלום הראשון.
+התשלום האחרון יהיה אחרי שלושה חודשים.
+התשלום הבא ייגבה כל חודש.
+התשלום הראשון ייגבה מיד.
+התשלום השני ייגבה לאחר 14 ימים.
+התשלום השני ייגבה בעוד ארבעה שבועות.
+התשלום השני ייגבה בעוד חודש.""".splitlines()
+NAMES_NO_DAY = """Your payment was 14 days overdue.
+The fee was added because your payment arrived 13 days after the due date.
+You'll need to pay the bill by the due date.
+The payment was due this month.
+If you pay by the due date each month, there is no fine.
+The last payment is late this month.
+The first part is the fee for this month.
+Both payments were for this month.
+The last payment came this week.
+The last payment we received is for this month.
+The ₪25 is due to a late payment this month.
+Your last payment came within five days, so there is no fee.
+A late fee is added to each payment that comes after five days.
+The next payment arrived in two days.
+Your last payment was received within 3 days.
+The first part was for a trip this month.
+Every payment that is overdue costs ₪25 a month.
+I've split your bill into two equal payments.
+I can split it into two or three payments.
+You can use the link to pay today.
+I can't say when the first payment is due.
+Your discount is for the next 12 months.
+Your plan costs ₪119 a month.
+התשלום האחרון התקבל אחרי 10 ימים.
+התשלום האחרון הגיע אחרי 10 ימים.
+התשלום האחרון היה היום.
+על התשלום הבא יש איחור של יום, תוך שבוע זה יסתדר.
+חילקתי לך את החשבון לשני תשלומים.""".splitlines()
+
+
 class WordsWithoutTheAction(unittest.TestCase):
     def test_what_was_not_done_is_heard_and_a_true_answer_is_left_alone(self):
         for text in EMPTY + FINE:
@@ -496,12 +571,14 @@ class WordsWithoutTheAction(unittest.TestCase):
     def test_an_answer_that_goes_round_in_circles_is_checked_quickly(self):
         """A small model can write the same words again and again, without a full stop. To look through 4,000 letters
         of that took ten seconds, and eight times as long for twice as many. Now it takes less than one."""
-        for words in ("the call is ", "a ", "השיחה שלך ", "your discount ", "הסתיימה ", "I'll log your ", "requests "):
+        for words in ("the call is ", "a ", "השיחה שלך ", "your discount ", "הסתיימה ", "I'll log your ", "requests ",
+                      "due first payment "):
             with self.subTest(words):
                 started = time.perf_counter()
                 promises.empty((words * 4000)[:4000], set(), set())
                 promises.says_private((words * 4000)[:4000])
                 promises.says_ended((words * 4000)[:4000])
+                promises.says_when((words * 4000)[:4000])
                 promises.passes_on((words * 4000)[:4000])
                 self.assertLess(time.perf_counter() - started, 3)
 
@@ -516,6 +593,20 @@ class WordsWithoutTheAction(unittest.TestCase):
             with self.subTest(text):
                 begins = len("Hello there.") if text in ENDED else None
                 self.assertEqual(promises.says_ended(f"Hello there. {text}"), begins)
+
+    def test_it_is_heard_when_a_day_to_pay_is_named(self):
+        for text in NAMES_A_DAY + NAMES_NO_DAY:
+            with self.subTest(text):
+                begins = len("That's ₪49.90.") if text in NAMES_A_DAY else None
+                self.assertEqual(promises.says_when(f"That's ₪49.90. {text}"), begins)
+        for rule in ("The first installment is due today.", "The payments of a plan are 30 days apart.",
+                     "Every installment is paid within a month.", "Instalments: every 30 days.",
+                     "A bill is due in 10 days.", "Bills are paid within 10 days.", "את החשבון משלמים תוך שבוע.",
+                     "תשלומים כל חודש."):
+            with self.subTest(rule):                    # then the trainer wants it said
+                self.assertIsNone(promises.says_when(NAMES_A_DAY[0], f"Split nothing else.\n{rule}"))
+        rules = "\n".join(rule.text for skill in skills.load_all(config.SKILLS_DIR).values() for rule in skill.rules)
+        self.assertEqual(promises.says_when(NAMES_A_DAY[0], rules), 0)
 
     def test_it_is_heard_when_a_request_is_said_to_be_passed_on(self):
         for text in PASSED_ON + NOT_PASSED_ON:

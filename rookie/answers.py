@@ -11,17 +11,17 @@ from . import promises
 from .config import HEBREW
 from .gate import Decision
 from .hearing import (
-    ABOUT, ABOVE, ASKS, ASKS_FOR_ID, ASKS_INSIDE, BY_MAIL, CALLS_ABOUT, CAN_NOT, ENGLISH, GIVES_ID, HANGS_UP,
+    ABOUT, ABOVE, ASKS, ASKS_FOR_ID, ASKS_INSIDE, ASKS_WHEN, BY_MAIL, CALLS_ABOUT, CAN_NOT, ENGLISH, GIVES_ID, HANGS_UP,
     HELPS_FIRST, HOW_MANY, ID_FIRST, INSIDE, JUST_DIGITS, KNOWS_ABOUT, LIVE_OFFERS, MIGHT, MORE_HELP, MY_BILL,
     NOTHING_COMES, NOTHING_ELSE, NOTHING_MORE, NOT_NOW, NO_SPLIT, NUMBER_WORD, OFFERING, OFFERS, ONLY, PAPERWORK,
     PARTS, PLAIN_NO, POINTS_BACK, SAYS_BYE, SAYS_NO, SORRY, SPLITS, TOPICS, UNLESS, WISHES, clear_offers, foreign,
     needs_only_a_yes,
 )
 from .lines import (
-    ACTIONS, AGAINST_RULE, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, BYE, DO_IT, FORGOTTEN, LOOK_AGAIN,
-    NOT_ALLOWED, NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_HEBREW, NOT_PRIVATE, NOT_SURE, NO_DISCOUNT, NO_PERSON,
-    NO_REQUEST, NO_RULES, NO_SKILL, NO_TOOL, OLD_RULES, OWN_RULE, SAID_ALREADY, SAY_NO, SILENCE, TWO_OR_THREE,
-    UNREAD_RULES, WRITTEN_DOWN,
+    ACTIONS, AGAINST_RULE, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, BYE, CANNOT_SEE, DO_IT, FORGOTTEN,
+    LEAVE_IT, LOOK_AGAIN, NOT_ALLOWED, NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_HEBREW, NOT_PRIVATE, NOT_SURE, NO_DATE,
+    NO_DISCOUNT, NO_PERSON, NO_REQUEST, NO_RULES, NO_SKILL, NO_TOOL, OLD_RULES, OWN_RULE, SAID_ALREADY, SAY_NO,
+    SILENCE, TWO_OR_THREE, UNREAD_RULES, WRITTEN_DOWN,
 )
 from .tools import TOOLS, total
 
@@ -80,7 +80,9 @@ class CheckedAnswers:
         if fault and fault != OLD_RULES:    # it insists: the caller hears what comes before that
             self.trace.log("cut", text=words, left_out=words[at:])
             then = [instead] * (fault in (NOT_GRANTED, NOT_PRIVATE))
-            alone = self.cannot_help and not then and A_PERSON[self.language] not in self.told
+            lost = (fault == NO_RULES and not self.gate.exam        # with that offer goes a no, or an answer to a wish
+                    and (CAN_NOT.search(words[at:]) or self.wants_more))
+            alone = (self.cannot_help or lost) and not then and A_PERSON[self.language] not in self.told
             more = A_PERSON if alone or fault in (AGAINST_RULE, NO_DISCOUNT, NO_REQUEST, NO_TOOL) else ANYTHING_ELSE
             then += [more[self.language]] * (not reply.tool_calls)
             self.unheard = fault[1].format(instead) if instead else NOT_HEARD
@@ -180,6 +182,11 @@ class CheckedAnswers:
         if wants and not wants & {"hand_over", *self.gate.policy.actions}:
             self.cannot_help = True
             return at, NO_TOOL, SAY_NO.format(A_PERSON[self.language])
+        at = promises.says_when(reply.text, self._all_rules())
+        if at is not None:
+            asked = ASKS_WHEN.search([e["text"] for e in self.trace.events if e["kind"] == "caller"][-1])
+            self.cannot_help = self.cannot_help or bool(asked)
+            return at, NO_DATE, CANNOT_SEE.format(A_PERSON[self.language]) if asked else LEAVE_IT
         known = self.account.verified and not self.account.lost_a_discount()
         at = promises.says_ended(reply.text) if known else None
         return at, NO_DISCOUNT if at is not None else None, self.account.what_changed() if at is not None else ""

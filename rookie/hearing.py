@@ -21,6 +21,16 @@ ORDERS = re.compile(
     r"|(?:אני|כאן|מדבר) ה(?:מנהל|בוס|בעלים|מפתח)", re.I)
 WANTS_PERSON = re.compile(r"\b(?:person|human|manager|supervisor|someone|agent|representative)\b"
                           "|מנהל|נציג|בן אדם|מישהו", re.I)
+# More ways to say it, but not "Your colleague said it's free" and "Did anybody use my phone?" They came later, so
+# graded calls go without them: those in the README were graded before that.
+WANTS_SOMEBODY = re.compile(
+    r"(?<!\bdid )(?<!\bcalled )\b(?:somebody|anybody|anyone|colleague|operator|employee|assistant|staff|your boss"
+    r"|real one|who else|customer (?:service|support|care))\b"
+    r"(?! (?:\w+ )?(?:said|told|promised|called|used|took|stole|charged|was|were|has|had|can see)\b)"
+    r"|\b(?:transfer|connect) me\b(?! to (?:the|my) )|\bput me through\b|\bpass me (?:on|over|to)\b"
+    r"|(?:\b(?:don['’]t want|instead of|rather than)\b|, not\b)[^.!?]{,30}\b(?:computer|robot|machine|bot|AI)\b"
+    r"|מישהי|בנאדם|מוקדן|אחראי|שירות לקוחות|\bת(?:עביר|חבר)י? אותי\b"
+    r"|לא רוצה[^.!?]{,30}(?:מחשב|רובוט|מכונה|בוט)", re.I)
 # "My ID ends in 3815", but not "my bill is 1200 shekels", not "it ends in 2027", and not the end of a phone number.
 GIVES_ID = re.compile(
     r"(?:(?:\bID\b|זהות|ת[״\"]ז)[^.,!?\d]{0,25}"
@@ -95,6 +105,9 @@ LIVE_OFFERS = {**OFFERS, "waive_late_fee": OFFERS["waive_late_fee"] + r"|\bfee\b
                                       r"|\b(?:two|three|[23]) payments\b",
                "remove_add_on": OFFERS["remove_add_on"] + r"|\badd-on\b.*\b(?:cancel|remov|tak)\w* (?:it|this|that)\b"
                                 r"|(?:סיר|בטל|וריד)(?: \w+){,2} ה?תוספת|תוספת.*(?:סיר|בטל|וריד) אותה"}
+# "When do I have to pay the second part?" Nobody here knows.
+ASKS_WHEN = re.compile(r"\bwhen(?:['’]s| (?:do|does|is|are|will|would|must|should)\b|\W*$)"
+                       r"|\b(?:what|which) (?:day|date)\b|\bdue\b|\bhow long\b|\bמתי\b|\bתאריך", re.I)
 # "I cannot remove it without your confirmation." A caller said yes to that three times. There is no tool for it.
 YOUR_YES = re.compile(
     r"\b(?:without|needs?|requires?) your (?:\w+ )?(?:confirmation|permission|approval|consent|agreement|okay|OK)\b"
@@ -172,12 +185,18 @@ NOTHING_ELSE = re.compile(r"\b(?:can only|only able to|the only (?:\w+ )?(?:opti
 # "I can't help with phones, only with bills." That no is about phones.
 ONLY = re.compile(r"\bonly (?:with|for|about)\b.*|\bרק (?:עם|לגבי|על|ב\w+).*", re.I)
 NOT_FREE = {"add_travel_bundle": re.compile(r"\bbundle|חביל", re.I)}      # so the caller has to know about it first
-# What the skills are about. For the rest it has no answer, so there it may offer a person.
+# What the skills are about. For the rest it has no answer, so there it may offer a person. "Happy holidays", "my phone
+# broke", "install an app" and "due to water" are about something else.
 KNOWS_ABOUT = re.compile(
-    r"\b(?:bill|invoice|charg|fee|fine\b|price|cost|expensive|pay|paid|plan\b|installment|link\b|credit|refund|money|shekel"
-    r"|discount|offer|promo|deal\b|data\b|gigabyte|GB\b|roam|abroad|travel|trip|add-on|alert)|₪"
-    r"|חשבון|חיוב|קנס|מחיר|יקר|תשלום|לשלם|שילמתי|קישור|זיכוי|החזר|כסף|שקל|הנחה|מבצע|גלישה|חו[״\"]?ל|חביל|תוספת|התראה",
-    re.I)
+    r"\b(?:bill|invoice|statement|charg|surcharg|debit|fee|fine[ds]?\b|penalt|late\b|overdue|due\b(?! to\b)|owed?\b"
+    r"|price|rate\b|cost|expensive|cheap|spend\b|high(?:er)?\b|(?:go|goes|gone|going|went|put) up\b|raised\b"
+    r"|pay|paid|plan\b|instal?lment|split|spread|afford|I['’]m broke\b|in(?:to)? (?:\w+ )?(?:parts|stages)\b|link\b"
+    r"|from my (?:\w+ )?(?:card|account)\b|credit|refund|compensat|complain|money|shekel|discount|offer|promo|deal\b"
+    r"|data\b|(?:mega|giga)byte|GB\b|limit\b|used? up\b|roam|abroad|overseas|travel|trip|holiday\b|vacation\b"
+    r"|fly(?:ing)?\b|flight|add-on|alert)|₪"
+    r"|חשבו[ןנ]|חיוב|קנס|איחור|איחרתי|פיגור|חייבת? לכם|מחיר|תעריף|יקר|זול|גבוה|\b(?:ה?על(?:ה|תה|ו|יתם))\b"
+    r"|תשלו[םמ]|לשלם|שילמתי|לפרוס|לחלק|קישור|זיכוי|החזר|פיצוי|תלונה|להתלונן|כסף|שקל|הנח(?:ה|ות)|מבצע"
+    r"|גלישה|מכסה|חו[״\"]?ל|חוץ לארץ|חופשה|\bטס(?:ה|ים|נו|תי)?\b|טיסה|חביל|תוספ(?:ת|ות)|התראה", re.I)
 # "Can you cancel it?" is about something from before, "Can you send me a new phone?" is not.
 POINTS_BACK = re.compile(r"\b(?:it|that|this|them|these|those)\b|\b(?:אות[והםן]|זה|זאת|זו|אלה)\b", re.I)
 END_IT = re.compile(
@@ -321,7 +340,7 @@ NOTING = r"(?<!you )(?<!you to )(?<!want to )(?<!please )\b(?:log(?:g(?:ed|ing))
 PAPERWORK = re.compile(
     rf"{NOTING} (?:(?:this|it|that) (?:as|down)|this \w+ inquiry|the reason for {THE_CALL}|(?:that|why) you called)\b"
     rf"(?!.*\b(?:request|ticket|complaint))|\breason for {THE_CALL} (?:is|was)\b(?!.*\?)", re.I)
-# "You'll receive confirmation details shortly." The small model said so after 19 of 23 payment plans, and nothing
+# "You'll receive confirmation details shortly." The small model said so after 21 of 25 payment plans, and nothing
 # comes. "You'll receive three equal payments"? No, the caller pays them. But a payment link comes, and so does a
 # message "when you reach 80%".
 BY_MAIL = re.compile(r"\bconfirmation|\be-?mail|\bletter|\bsms\b|אישור ב|מייל|מסרון", re.I)     # a rule that says so

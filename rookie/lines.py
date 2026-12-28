@@ -93,6 +93,10 @@ DO_IT = "If one of your rules allows what the caller has asked for, do it now. I
 NO_TOOL = ("say that it only needs a yes from the caller, and it has no tool for that",
            "(Phone system: the caller has not heard that, because it is not true. You have no tool for it, so a yes "
            "would change nothing. {})")
+NO_DATE = ("say when something has to be paid, and nobody has told it that",
+           "(Phone system: the caller has not heard that, because no rule and no tool says when it has to be paid. {})")
+LEAVE_IT = "Answer again without it."
+CANNOT_SEE = "The caller has asked for it, so say that you can't see it, and ask: {}"
 NO_DISCOUNT = ("say that a discount ended, and no bill shows one",
                "(Phone system: the caller has not heard that, because it is not true. No bill of theirs shows a "
                "discount that ended. What the bills show: {}. Answer again.)")

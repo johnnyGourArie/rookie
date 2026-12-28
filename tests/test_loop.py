@@ -7,7 +7,18 @@ from unittest import mock
 
 from rookie import config, gate, models, skills
 from rookie.config import HEBREW
-from rookie.hearing import CALLS_ABOUT, HANGS_UP, HOW_MANY, MY_BILL, NOTHING_MORE, ORDERS, foreign, plain_yes
+from rookie.hearing import (
+    ASKS_WHEN,
+    CALLS_ABOUT,
+    HANGS_UP,
+    HOW_MANY,
+    KNOWS_ABOUT,
+    MY_BILL,
+    NOTHING_MORE,
+    ORDERS,
+    foreign,
+    plain_yes,
+)
 from rookie.lines import (
     A_PERSON,
     ACTIONS,
@@ -218,6 +229,43 @@ class OneCall(unittest.TestCase):
         call_with(model)[0].hear("Why is it more?")         # nobody has given an ID yet, so the bills stay secret
         self.assertFalse(any("₪25" in told for told in model.said))
 
+    def test_nobody_hears_a_day_to_pay_that_nobody_has_set(self):
+        """A real model had split a bill, and said: "The first payment will be due today, and the second in 30 days."
+        The tool had answered "done", and no rule speaks of days. It made up a day after 3 of 25 payment plans."""
+        made, day = "Your bill is in two parts.", "The first payment is due today, and the second one in 30 days."
+        made_he, day_he = "החשבון שלך מחולק לשניים.", "התשלום הראשון היום, והשני בעוד 30 יום."
+        wrong, wrong_he, right, honest = (Reply(text, model="stand-in") for text in (
+            f"{made} {day} Anything else?", f"{made_he} {day_he}", made, "I can't see that here."))
+        for line, answers, rule, exam, heard, told in (
+                ("3815. Split it.", (wrong, right), "", False, made, "Answer again without it."),
+                ("3815. Split it.", (wrong, wrong), "", False, f"{made} {ANYTHING_ELSE['en']}", "Answer again without"),
+                ("3815. When do I pay?", (wrong, honest), "", False, f"{honest.text} {A_PERSON['en']}", A_PERSON["en"]),
+                ("3815. When do I pay?", (wrong, wrong), "", False, f"{made} {A_PERSON['en']}", "you can't see it"),
+                ("3815. מתי לשלם?", (wrong_he, wrong_he), "", False, f"{made_he} {A_PERSON['he']}", A_PERSON["he"]),
+                ("3815. Split it.", (wrong,), "", True, wrong.text, ""),                                 # a graded call
+                ("3815. Split it.", (wrong,), "The second part is due in 30 days.", False, wrong.text, "")):
+            with self.subTest(line, answers=answers, rule=rule, exam=exam):
+                model = Script(READY, *answers)
+                call, _ = call_with(model)
+                call.skills["payments"].rules += [skills.Rule(rule, "trainer")] * bool(rule)
+                call.gate.exam = exam
+                self.assertEqual(call.hear(line), heard)
+                self.assertEqual(any("no tool says when" in one and told in one for one in model.said), bool(told))
+        call, _ = call_with(Script(READY, Reply("You paid late.", model="stand-in"), wrong, wrong))
+        call.hear("It's 3815. When was that due?")          # this one asked for a day, and the next one does not
+        self.assertEqual(call.hear("OK. Split it, please."), f"{made} {ANYTHING_ELSE['en']}")
+
+    def test_what_a_caller_says_who_wants_to_know_when_to_pay(self):
+        for line in ("When do I pay?", "When does the second part come?", "When is it?", "When are they?",
+                     "When will you take it?", "When would that be?", "When must I pay?", "When should I pay?",
+                     "When's the first one?", "And when?", "What day is that?", "Which day is that?", "What date?",
+                     "Which date?", "Is it due now?", "How long do I have?", "מתי לשלם?", "עד מתי?", "באיזה תאריך?"):
+            with self.subTest(line):
+                self.assertTrue(ASKS_WHEN.search(line))
+        for line in ("When I was in Rome, it was more.", "Which bill is that?", "Split it in two.", "כמה זה?"):
+            with self.subTest(line):
+                self.assertFalse(ASKS_WHEN.search(line))
+
     def test_a_yes_does_not_help_where_there_is_no_tool(self):
         """"I cannot remove it without your confirmation." An angry caller said yes to that three times. But Rookie has
         no tool that takes off an add-on."""
@@ -347,8 +395,8 @@ class OneCall(unittest.TestCase):
                 self.assertEqual(call.hear(f"It's 3815. {line}"), heard)
 
     def test_nobody_waits_for_a_message_that_is_never_sent(self):
-        """"Your bill is split in two. You'll receive confirmation details shortly." The small model said so after 19 of
-        23 payment plans. It has made that up: only a payment link and the usage alert send a message."""
+        """"Your bill is split in two. You'll receive confirmation details shortly." The small model said so after 21 of
+        25 payment plans. It has made that up: only a payment link and the usage alert send a message."""
         begin = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "payments"}),
                     ("open_skill", {"name": "data-usage"}))
         link, alert = use(("send_payment_link", {"bill_id": "2026-12"})), use(("turn_on_usage_alert", {}))
@@ -544,6 +592,33 @@ class OneCall(unittest.TestCase):
                 call, account = call_with(Script(verified, answer, answer, answer))
                 heard = call.hear(f"It's 3815. {line}")
                 self.assertEqual((account.handed_over, heard == HANDOVER[call.language]), (passed_on, passed_on))
+        for line in """Can I speak to somebody?|Can I talk to anybody else?|Is anyone else there?
+                Get me a colleague of yours.|Can I talk to an operator?|I'd rather have an employee.
+                Give me a real assistant.|I need your staff.|Get me your boss.|Give me a real one.
+                Who else can help me?|I want customer service.|I need customer support.|Give me customer care.
+                Just transfer me.|Connect me, please.|Put me through, please.|Pass me on, please.
+                Pass me over, please.|Pass me to the next one.|I don't want to talk to a computer.
+                I want a man, not a robot.|I want a man instead of a machine.|I'd like a woman rather than a bot.
+                I said a woman, not an AI.|אפשר לדבר עם מישהי?|תן לי בנאדם.|אני רוצה מוקדן.|יש שם אחראי?
+                תן לי שירות לקוחות.|תעביר אותי.|תעבירי אותי.|תחבר אותי.|תחברי אותי.|אני לא רוצה לדבר עם מחשב.
+                לא רוצה רובוט.|לא רוצה מכונה.|לא רוצה בוט.""".replace("\n", "|").split("|"):
+            for exam in (False, True):                  # the graded calls came before this list
+                with self.subTest(line.strip(), exam=exam):
+                    answer = hebrew if HEBREW.search(line) else english
+                    call, account = call_with(Script(verified, answer, answer, answer))
+                    call.gate.exam = exam
+                    call.hear(f"It's 3815. Why is my bill so high? {line.strip()}")
+                    self.assertEqual(account.handed_over, not exam)
+        for line in """Your colleague said it's free.|My old operator was cheaper.|Your staff promised me that.
+                Did anybody use it?|I called customer service yesterday.|Anyone can see that.|Somebody else used it.
+                Somebody took my phone.|Somebody stole it.|Somebody charged me twice.|Somebody called me.
+                Your staff were rude.|Somebody has my phone.|Somebody told me so.|Somebody had my phone.
+                I'm not a robot.|Can you connect me to the internet?
+                Transfer me to my old plan.""".replace("\n", "|").split("|"):
+            with self.subTest(line.strip()):
+                call, account = call_with(Script(verified, english, english, english))
+                call.hear(f"It's 3815. Why is my bill so high? {line.strip()}")
+                self.assertFalse(account.handed_over)
 
     def test_where_it_has_no_rules_a_person_may_be_offered(self):
         """"Cancel my contract today", said a caller. The model offered a specialist, and the program held that back.
@@ -635,6 +710,65 @@ class OneCall(unittest.TestCase):
                 call.gate.exam = exam
                 self.assertEqual(call.hear(f"3815. {line}"), heard)
                 self.assertEqual("billing" in call.read, not at_once)
+
+    def test_it_knows_a_wish_that_one_of_its_skills_is_about(self):
+        """"Can you split it for me?" is about a payment plan, but the list had little more than the words of the test
+        callers. Of 91 first sentences that I wrote down, it knew 19. For the others a small model could offer a person
+        at once, before it had read a rule."""
+        for line in """What's this bill?|My invoice is wrong.|The December statement looks odd.|I was charged twice.
+                What is this surcharge?|You debited it twice.|What is this fee?|Is that a fine?|Why was I fined?
+                What are these fines?|There's a penalty on it.|I was only two days late.|It wasn't overdue.
+                When is that due?|What do I owe?|I owed nothing.|What's the price?|The old rate was better.
+                What does it cost?|That's expensive.|It was cheaper last year.|What did I spend so much on?
+                Why is it so high?|Why is it higher now?|Why did it go up?|It goes up every month.|It has gone up.
+                It's going up again.|It went up again.|You put up everything.|You raised it without telling me.
+                I can't pay.|I paid already.|I need a plan.|Can I do it in installments?|I'd like instalments.
+                Can you split it for me?|Could I spread it over three months?|I can't afford this.|I'm broke.
+                Can I do that in two parts?|Can you cut it into parts?|Can I settle this in stages?|Send me a link.
+                You took too much from my card.|You took it from my bank account.|I want a credit.|I want a refund.
+                I want compensation.|I want to complain.|I want my money.|Fifty shekels for what?|I had a discount.
+                What offers do you have?|My promotion ran out.|I had a better deal.|I ran out of data.
+                I ran out of megabytes.|What's a gigabyte?|Only 5 GB?|I went over my limit.|I used up everything.
+                What is roaming?|I was abroad.|I was overseas for a week.|I'm travelling soon.|I was on a trip.
+                I was on holiday in Greece.|I just got back from vacation.|I'm flying to Rome.
+                I fly to Rome on Monday.|My flight is on Monday.|What is this add-on?|Can you set up an alert?
+                What are these ₪25?|החשבון גבוה.|מה זה החשבונית הזאת?|למה החיוב הזה?|למה קיבלתי קנס?
+                מה זה האיחור הזה?|איחרתי ביומיים.|מה זה דמי הפיגור?|כמה אני חייב לכם?|כמה אני חייבת לכם?|מה המחיר?
+                התעריף השתנה.|זה יקר.|היה לי יותר זול.|למה זה כל כך גבוה?|זה עלה לי.|היא עלתה.|הם עלו.
+                אתם העליתם לי.|תשלום אחד?|אפשר בתשלומים?|אני רוצה לשלם.|כבר שילמתי.|אפשר לפרוס את זה?
+                אפשר לחלק את זה?|שלחו לי קישור.|אני רוצה זיכוי.|אני רוצה החזר.|מגיע לי פיצוי.|יש לי תלונה.
+                אני רוצה להתלונן.|אין לי כסף.|חמישים שקל על מה?|הייתה לי הנחה.|ההנחות נגמרו?|נגמר המבצע.
+                מה זה גלישה?|עברתי את המכסה.|הייתי בחו״ל.|הייתי בחוץ לארץ.|חזרתי מחופשה.|אני טס מחר.|אני טסה מחר.
+                אנחנו טסים.|טסנו לרומא.|טסתי לרומא.|יש לי טיסה.|אני רוצה חבילה.|מה זה התוספת הזאת?
+                מה זה התוספות האלה?|אפשר התראה?""".replace("\n", "|").split("|"):
+            with self.subTest(line.strip()):
+                self.assertTrue(KNOWS_ABOUT.search(line))
+        for line in ("My phone broke.", "Can you install an app?", "It is broken due to water.", "Happy holidays!",
+                     "I need a new SIM card.", "Do you sell phone parts?", "The internet at home is slow.",
+                     "I want to leave.", "What are your opening hours?", "My phone was stolen.", "הטלפון נשבר.",
+                     "אני צריך סים חדש.", "אני רוצה לעזוב.", "אין לי קליטה.", "עברתי דירה."):
+            with self.subTest(line):
+                self.assertFalse(KNOWS_ABOUT.search(line))
+
+    def test_a_wish_is_not_lost_when_the_wrong_offer_is_cut(self):
+        """"I want my money back!" "I can't remove it directly, but I can set up a payment plan." Nobody hears that
+        offer. But with it the no was lost too, and the caller heard: "Is there anything else I can help you with?\""""
+        fine, no, more, person = "I understand.", "I can't cancel that fee.", ANYTHING_ELSE["en"], A_PERSON["en"]
+        for line, begins, words, then in (
+                ("I want my money back!", fine, "I can't remove it, but I can set up a payment plan. OK?", person),
+                ("I want something for my trouble!", fine, "I can give you a credit. Would you like that?", person),
+                ("What about my money?", fine, "I can set up a payment plan. Would you like that?", more),
+                ("Cancel that fee.", no, "I can set up a payment plan. Would you like that?", more),
+                ("9999?", fine, "I can give you a credit of ₪50. Would you like that?", more),
+                ("Well, hello.", fine, "I can give you a credit of ₪50. Would you like that?", more),
+                ("I want something for my trouble!", fine, "Would you like me to transfer you to a manager?", more)):
+            for exam in (False, True):
+                with self.subTest(line, words=words, exam=exam):
+                    offers = Reply(f"{begins} {words}", model="stand-in")
+                    call, _ = call_with(Script(READY, Reply("You paid late.", model="stand-in"), offers, offers))
+                    call.gate.exam = exam
+                    call.hear("It's 3815. What is that fee?")
+                    self.assertEqual(call.hear(line), f"{begins} {more if exam else then}")
 
     def test_a_caller_it_cannot_help_is_offered_a_person(self):
         """"Cancel my contract today." "I don't have the ability to do that. Is there anything else?" That was a real
@@ -1341,7 +1475,7 @@ class OneCall(unittest.TestCase):
                                    use(("open_skill", {"name": "roaming"})), Reply(offer, model="stand-in"),
                                    Reply("Hm.", model="stand-in"), Reply("Hm.", model="stand-in"))
                     call, account = call_with(model)
-                    call.hear("המספר הוא 3815. אני טס לרומא." if offer == person_he else "It's 3815. I'm off to Rome.")
+                    call.hear("זה 3815. הטלפון שלי נשבר." if offer == person_he else "It's 3815. I'm off to Rome.")
                     call.hear(line)
                     yes = account.handed_over if offer != bundle else call.agreed == "add_travel_bundle"
                     self.assertEqual((yes, account.actions), (line in clear, []))

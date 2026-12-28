@@ -10,8 +10,8 @@ from .config import HEBREW
 from .hearing import (
     ANOTHER_WAY, ASKS, ASKS_ABOUT_THAT, ASKS_LEARN, ASKS_MODEL, ASKS_RECORDED, ASKS_WHO, BYE_HE, CANCEL_IT, DO_THAT,
     END_IT, KNOWS_ABOUT, LEAVES_OPEN, MORE_HELP, NOT_FREE, NUMBER_WORD, OK_FIRST, ORDERED, ORDERS, OTHER_LETTERS,
-    POINTS_BACK, SAYS_YES, SOUNDS_LIKE_US, TO_TALK, WANTS_PERSON, WISHES, YES_BYE, clear_offers, foreign,
-    offers_a_person, plain_yes,
+    POINTS_BACK, SAYS_YES, SOUNDS_LIKE_US, TO_TALK, WANTS_PERSON, WANTS_SOMEBODY, WISHES, YES_BYE, clear_offers,
+    foreign, offers_a_person, plain_yes,
 )
 from .lines import (
     ASK, BYE_IN_HEBREW, ID_IN_HEBREW, IN_HEBREW, I_LEARN, JUST_SAID, MORE_IN_HEBREW, MY_MODEL, NOT_US, WHO_I_AM,
@@ -42,6 +42,7 @@ class Listener:
     asked_at = ""               # what they had said by the time they were asked "Two payments or three?"
     looked_again = ""           # the reason for the call that the bills speak against: Rookie has to think again
     maybe_not = False           # or perhaps for that: nothing in their last words is about a skill
+    wants_more = False          # and it is a whole sentence, not only "3815"
     wants_another_way = False   # or for more time to pay, or an exception, and there is no rule for that
     foreign = False             # the call is in a language that nobody here can check
     offers = frozenset()        # all that Rookie has offered in this call
@@ -60,9 +61,11 @@ class Listener:
         answers = [says[self.language].format(self.thinks_with) for asks, says in ABOUT_ITSELF
                    if asks.search(text) and not self.gate.exam]
         notes += [JUST_SAID.format(" ".join(answers))] if answers else []
-        self.wants_person = bool(WANTS_PERSON.search(besides(text) if answers else text))
+        asks = besides(text) if answers else text
+        self.wants_person = bool(WANTS_PERSON.search(asks) or not self.gate.exam and WANTS_SOMEBODY.search(asks))
         self.cannot_help = not (self.gate.exam or self.wants_person) and self._knows_nothing_about(text)
         self.maybe_not = not (self.gate.exam or KNOWS_ABOUT.search(text) or POINTS_BACK.search(text))
+        self.wants_more = self.maybe_not and len(re.findall(r"[^\W\d]{2,}", besides(text))) > 2
         self.wants_another_way = not self.gate.exam and bool(ANOTHER_WAY.search(text))
         self.chat.say("\n".join([SOUNDS_LIKE_US.sub(NOT_US, text), *notes]))
         said = " ".join(self.said)
