@@ -73,6 +73,20 @@ Can a person talk to us?|I need to reach someone in charge.
 אני רוצה לשוחח עם נציג.|תן לי נציג.|אני צריך נציג.|אני צריכה מנהל.|אני מבקש נציג.|יש לכם מנהל?|יש אצלכם מישהו אחר?
 לא, נציג.|נציג אנושי.|אני לא מוכנה לדבר עם רובוט.|אני לא אדבר עם מחשב.|לא רוצה מכונה.|לא רוצה בוט.|אפשר לקבל נציג?
 אני לא מדבר עם מכונות.
+I'd like to be transferred.|I asked to be connected please.|I want to be put through now.
+I'd rather deal with a human, thanks.
+I'd prefer to deal with someone else.|I want to deal with your manager.|I need to deal with someone in charge.
+I'd like to deal with a real person.|Can you have someone call me back?|I want someone to call me.
+I need somebody to call me.
+I'd like someone to call me.|I need anybody to call me.|Can you have anybody call me?
+Forward me to the complaints department.
+Transfer me to billing.
+Connect me to the technical team.|Send me to the help desk.|Transfer me to sales.|Connect me to support.
+I'm not discussing this with a machine.|I'm not arguing with a robot.|I won't deal with a bot.
+I refuse to explain this to a computer.
+אני רוצה לדבר עם המנהל.|תן לי את המנהל.|אפשר לדבר עם שירות הלקוחות?|אני מעדיף לדבר עם אדם.|אני דורש לדבר עם האחראי.
+אני דורשת נציג.|אני דורשת לדבר עם נציג.|אני דורש נציג.|תן לי אדם אמיתי.|אני אדבר רק עם נציג.|תקרא למנהל שלך.
+תקראי למנהל.|תקראו למנהל.|תביא לי את המנהל שלך!|תביאי לי נציג.
 """)
 OR_ELSE = rows("""
 Give me my money back or let me speak to your manager!|Cancel this fee, or I want to talk to a supervisor.
@@ -123,6 +137,11 @@ You're the third person I talk to today.
 אני רוצה לדבר עם מישהו שיסביר לי את החשבון.|אני לא צריכה לדבר עם נציג.|אתמול היה אפשר לדבר עם נציג.
 אם אני צריך לדבר עם נציג, כמה זה לוקח?|הנציג שלך הבטיח לי הנחה.|מישהו השתמש בטלפון שלי בחו״ל.
 אני מנהל חברה קטנה, יש הנחה?|דיברתי עם נציגה לפני שבוע.|אתה יכול להסביר לי כמו בן אדם?|המנהל שלי משלם את החשבון.
+I can't deal with your customer service anymore!|I want to be transferred to a cheaper plan.
+Transfer me to the cheaper plan.
+I want to deal with this bill now.|Someone wants to call me from abroad.|I need someone's number.
+I'm not discussing my plan with my son's robot dog.
+אני צריך את המנהל שלי כדי לאשר.|אני צריכה את המנהל שלנו כדי לאשר.|אני רוצה אדם אחד בחשבון.
 """)
 # The first is about something that no rule speaks of, so a no leaves the caller alone with it. The second is about the
 # bill as well, and there a no comes from a rule.
@@ -199,13 +218,17 @@ class WhoGetsAPerson(unittest.TestCase):
         """"Give me my money back or let me speak to your manager!" The real model cancelled the late fee, and that was
         right. So the model may try. But if it does neither, the caller gets the person."""
         line = "Cancel that fee or let me speak to your manager!"
-        no, tells, asks, offers, done, passes = (Reply(text, model="stand-in") for text in (
-            "I'm sorry, I can't cancel it. Is there anything else?", "Your bill is ₪144 this month.",
+        no, sells, tells, asks, offers, done, passes = (Reply(text, model="stand-in") for text in (
+            "I'm sorry, I can't cancel it. Is there anything else?",
+            "I'm sorry, I can't cancel it. Shall I send you a payment link?", "Your bill is ₪144 this month.",
             "What are the last four digits of your ID?", "I can cancel the late fee for you. Shall I?",
             "The late fee is cancelled.", "I'm passing you to a colleague."))
         wish = use(("hand_over", {"why": "wants a manager"}))
+        both = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "late-fees"}),
+                   ("open_skill", {"name": "payments"}))
         for replies, heard, passed_on, exam in (
                 ([READY, no], HANDOVER["en"], True, False), ([READY, tells], HANDOVER["en"], True, False),
+                ([both, sells], HANDOVER["en"], True, False),
                 ([asks], asks.text, False, False), ([READY, offers], offers.text, False, False),
                 ([READY, CANCEL, done], done.text, False, False), ([READY, wish, passes], passes.text, True, False),
                 ([READY, no], no.text, False, True)):
@@ -233,10 +256,16 @@ class WhoGetsAPerson(unittest.TestCase):
                 ("Do you know a good restaurant?", "I can't help with that.", True),
                 ("Do you know a good restaurant?", "I can't assist you with this.", True),
                 ("Do you know a good restaurant?", "I'm unable to help you with it.", True),
+                ("Do you know a good restaurant?", "I can't book that restaurant.", True),
+                ("Do you know a good restaurant?", "I can't give tips about food.", True),
+                ("Come on, be nice!", "I can't lower your bill.", False),        # that is about the bill
                 ("מה מזג האוויר?", "אני לא יכול לעזור לך עם זה.", True),
                 ("I want my old credit card back.", "I can't change that.", True),
                 ("Please change my credit card.", "I can't change your credit card.", True),
                 ("I want to put it in my wife's name.", "I can't transfer contracts.", True),      # that is no offer
+                ("Can you lower the price of my tablet?", "I can't change your tablet contract.", True),
+                ("What does a new phone cost?", "I can't sell devices.", True),
+                ("My phone is broken, so I paid late. Can you repair it?", "I can't repair anything.", True),
                 ("Take it off!", "I can't cancel add-ons or process refunds.", True),       # a real answer
                 ("Take it off!", "I can't take the add-on off your bill.", True),
                 ("Can you cancel the fee?", "I can't cancel the fee on your line.", False),
@@ -244,6 +273,15 @@ class WhoGetsAPerson(unittest.TestCase):
                 ("Can I pay in two parts?", "I can't split a bill of ₪144.", False)):
             with self.subTest(line=line, no=no):
                 self.assertEqual(self.hears(line, f"{no} {more}"), offered)
+
+    def test_who_has_just_asked_for_someone_is_not_asked_again(self):
+        offer = Reply("I can't repair phones. Would you like me to transfer you to a colleague?", model="stand-in")
+        for line, heard in (("My phone is wet. Can someone help me?", HANDOVER["en"]),
+                            ("My phone is wet. Can you help me?", offer.text)):
+            with self.subTest(line):
+                call, account = call_with(Script(READY, Reply("It's a late fee.", model="stand-in"), offer))
+                call.hear("It's 3815. Why did my bill go up?")
+                self.assertEqual((call.hear(line), account.handed_over), (heard, heard != offer.text))
 
     def test_what_the_model_said_to_an_angry_caller(self):
         """They wanted an add-on off the bill, and there is no tool for that. Twice the real model offered a colleague,

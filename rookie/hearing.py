@@ -33,11 +33,15 @@ ENDS = (r"(?=\W*$| (?:please|now|today|instead|t?here|right (?:now|away)|immedia
         r"|in (?:charge|person)|(?:in|from|at) your (?:\w+ )?(?:team|side|company|department)|on the (?:line|phone)"
         r"|who (?:can (?:actually|really)|knows|understands|is|decides|speaks))\b)")
 ANYONE = rf"(?:whoever\b|(?:(?:some|any)(?:one|body)|agent|assistant){ENDS})"
-WHO_HE = r"(?:נציגה?|מנהלת?|בן אדם|בן-אדם|בנאדם|אדם אמיתי|אחראית?|מוקדן|מוקדנית|שירות לקוחות)"
+WHO_HE = (r"ה?(?:נציגה?|מנהלת?|בן אדם|בן-אדם|בנאדם|אדם אמיתי|אחראית?|מוקדן|מוקדנית|שירות ה?לקוחות)\b"
+          r"(?! של(?:י|נו)\b)")           # not "my manager"
 SOMEONE_HE = r"מישה[וי](?! (?:על|לגבי|בקשר|ש(?!ם\b)))"         # "someone who explains my bill to me" can be Rookie
 A_ROBOT = r"(?:an? |the |your |this )*(?:computer|robot|machine|bot|chatbot|AI)s?\b"
 PASS_ME_ON = re.compile("|".join((
     rf"\b(?:talk(?:ing)?|speak(?:ing)?|transferred|connected|put through) (?:to|with) {WHICH}(?:{WHO}|{ANYONE})",
+    r"\bto be (?:transferred|connected|put through)(?: (?:please|now))?\W*$",        # not "to a cheaper plan"
+    rf"\b(?:rather|prefer to|want to|need to|like to) deal with {WHICH}(?:{WHO}|{ANYONE})",
+    r"\b(?:have|want|need|like) (?:some|any)(?:one|body)(?: to)? call me\b",
     rf"\bis there {WHICH}(?:{WHO}|(?:some|any)(?:one|body)) (?:(?:that |who )?I can|to) (?:talk|speak)\b",
     r"\bis (?:there )?(?:some|any)(?:one|body) else (?:able|who can)\b|\bwho else can (?:help|I (?:talk|speak))\b",
     rf"\bis (?:there )?{WHICH}{WHO}(?: (?:t?here|available|around))?\W*$",
@@ -49,11 +53,13 @@ PASS_ME_ON = re.compile("|".join((
     rf"\bcan I have {WHICH}{WHO}{ENDS}|\b(?:get|give|bring|find) (?:me|us) {WHICH}(?:{WHO}|{ANYONE})",
     rf"\b(?:get|call|put) {WHICH}{WHO}(?! on (?:my|our)\b)",
     rf"\b(?:want|need|prefer|demand|(?:['’]d|would) (?:like|rather have)) {WHICH}{WHO}{ENDS}",
-    rf"\b(?:transfer|connect|hand|switch|send) me(?: over)? to {WHICH}(?:{WHO}|{ANYONE})",
+    rf"\b(?:transfer|connect|hand|switch|send|forward) me(?: over)? to (?:{WHICH}(?:{WHO}|{ANYONE})"
+    r"|(?:\w+ ){,3}(?:department|team|desk)\b|(?:billing|sales|support)\b)",
     r"\b(?:transfer|connect) me(?: (?:over|please|now|then))*\W*$|\bput me through\b|\bpass me (?:on|over|to)\b",
-    r"(?:רוצה|צריך|צריכה|אפשר|מבקשת?|מעדיף|מעדיפה|יכולה?|\bלי)(?: בבקשה)?"
-    rf" (?:לדבר|לשוחח) עם (?:{WHO_HE}|{SOMEONE_HE})",
-    rf"(?:רוצה|צריך|צריכה|אפשר|מבקשת?|\bת(?:ן|ני|נו) לי)(?: לקבל)? {WHO_HE}|\bת(?:עביר|חבר)[יו]? אותי\b",
+    r"(?:רוצה|צריך|צריכה|אפשר|מבקשת?|דורשת?|מעדיף|מעדיפה|יכולה?|\bלי)(?: בבקשה)?"
+    rf" (?:לדבר|לשוחח) עם (?:{WHO_HE}|{SOMEONE_HE}|אדם\b)|\bאדבר רק עם {WHO_HE}|\bתקרא[יו]? ל{WHO_HE}",
+    rf"(?:רוצה|צריך|צריכה|אפשר|מבקשת?|דורשת?|\bת(?:ן|ני|נו|ביאי?) לי)(?: לקבל)?(?: את)? {WHO_HE}",
+    r"\bת(?:עביר|חבר)[יו]? אותי\b",
     rf"\bיש (?:שם|לכם|אצלכם) (?:{WHO_HE}|מישה[וי] (?:אחר|שאפשר לדבר))")), re.I)
 # "A person, please." But "Your manager." may be the answer to "Who told you that?"
 JUST_THAT = re.compile(
@@ -66,13 +72,14 @@ JUST_THAT = re.compile(
 NOT_THAT = re.compile(
     r"\b(?:(?:do|did|would|should)n['’]t|won['’]t|not|never|no need|without|when|if|before|after|once|used to|had to"
     r"|waited|yesterday|ago|last (?:week|month|year|time)|always|every time|am I|you (?:\w+ )?(?:talk|speak)"
-    r"|(?:I|we)(?:['’]ll)?(?: (?!you\b)\w+){,3} call|they (?:\w+ )?(?:give|put|transfer|connect|send|get)"
+    r"|(?:I|we)(?:['’]ll)?(?: (?!(?:you|(?:some|any)(?:one|body))\b)\w+){,3} call"
+    r"|they (?:\w+ )?(?:give|put|transfer|connect|send|get)"
     r"|(?<!how )(?:do|should|must) (?:I|we)|me to (?:talk|speak))\b"
     r"|^\W*(?:(?:please|just|then|go) )*(?:talk|speak) (?:to|with) your\b"
     r"|לא (?:רוצה|צריך|צריכה)|\b(?:אל|אתמול|אם)\b", re.I)
 NO_ROBOT = re.compile(
     r"\b(?:(?:do|would)n['’]t|won['’]t|not|never|hate|refuse|sick of|tired of)\b[^,.!?]{,25}"
-    rf" (?:talk|speak)\w* (?:to|with) {A_ROBOT}"
+    rf" (?:talk|speak|deal|discuss|argu|explain)\w* (?:\w+ )?(?:to|with) {A_ROBOT}"
     r"|\b(?:want|like|need|prefer|give me|get me|said)\b[^.!?]{,30} (?:person|human|(?:wo)?man|some(?:one|body))\b"
     rf"[^.!?]{{,20}}\b(?:not|instead of|rather than) (?:(?:to|with|by|from) )?{A_ROBOT}"
     r"|לא (?:רוצה|מוכן|מוכנה|אדבר|מדברת?)[^.!?]{,15} (?:מחשב|רובוט|מכונ(?:ה|ות)|בוט)", re.I)
