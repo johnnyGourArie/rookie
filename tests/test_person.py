@@ -2,14 +2,21 @@
 
 Each sentence is here for a part of the lists in hearing.py: take that part out, and one of these tests fails.
 """
+import shutil
+import tempfile
 import unittest
+from pathlib import Path
 
+from rookie import config, gate
 from rookie.config import HEBREW
 from rookie.hearing import asks_for_a_person
 from rookie.lines import A_PERSON, HANDOVER
+from rookie.loop import Call
 from rookie.models import Reply
+from rookie.tools import Account
+from rookie.trace import Trace
 
-from .helpers import Script, use
+from .helpers import Script, customer, use
 from .test_loop import CANCEL, READY, call_with
 
 
@@ -190,6 +197,41 @@ My phone broke. What about your fine?|My phone broke. What is that fine for?|Exp
 """)
 
 
+# There are more ways to say no than "I can't". The first ones in Hebrew are from a real call.
+NO_BY_OTHER_WORDS = rows("""
+I won't be able to fix it.|We aren't able to fix it.|I will not be able to fix it.|That's not something I do.
+That's not something we do.|Phones aren't something that I do.|I don't handle phones.|We don't offer repairs.
+We don't sell phones.|We don't repair phones.|We do not fix phones.|We don't provide repairs.|I don't deal with phones.
+We don't support old phones.|We don't do repairs.|I don't know who fixes phones.|Our team doesn't handle phones.
+Our department does not handle phones.|We don't usually repair phones.|I have no way to fix it.
+I have no option to fix it.
+I have no information on repairs.|There is no option to fix it.|There's no option to fix it.|That's outside what I do.
+That's beyond what I do.|Repairs are outside my job.|Repairs are outside our service.|That is outside of my job.
+I'm not the right person for that.|We're not the right team for that.|This is not the right place for that.
+Repairs are not our service.|That's not my job.|That's not my area.|That's not my department.
+Repairs aren't part of my service.|I only help with bills.|I just assist with bills.|I only handle bills.
+I only deal with bills.|We only do bills.|I'm just here to help with bills.|I deal only with bills.
+My role is limited to bills.|That's for our technical team.|That's for our tech team.|That's for our support team.
+That's for our repair team.|That's for our sales team.|That's for technical support.
+That's for the technical department.
+Repairs need technical service.|That needs a technician.|You'll find that on our website.|You'll find that on our site.
+You'll find that in our app.|You can bring it to our shop.|You can bring it to one of our shops.
+You can bring it to our store.|You can bring it to one of our stores.|You could visit a shop.|You could go to a shop.
+You can take it to a shop.|You can take it to the store.|You can take it to any store.|You can take it to a repair shop.
+תיקון מכשיר דורש שירות טכני.|זה לא שירות שלנו.|זה לא השירות שלנו.|זה עניין של תמיכה טכנית.|זה עניין של המוקד הטכני.
+זה עניין של הצוות הטכני.|זה דורש טכנאי.|זה עניין של מעבדה.|זה לא בתחום שלי.|זה לא באחריותי.|זה לא בסמכותי.
+זה לא חלק מהשירות.|זה לא משהו שאני עושה.|אני לא מטפל בטלפונים.|אנחנו לא מתקנים טלפונים.|אני לא עוסק בטלפונים.
+אנחנו לא מוכרים טלפונים.|אנחנו לא מציעים תיקונים.|אני לא יודע מי מתקן טלפונים.|אני מטפל רק בחשבונות.
+אני מטפלת רק בחשבונות.|אנחנו מטפלים רק בחשבונות.|אני עוסק רק בחשבונות.|אני מסייע רק בחשבונות.|אני עוזר רק בחשבונות.
+אין מידע על תיקונים.|כדאי לפנות לחנות.|פנה לחנות.|פני לחנות.|פנו לחנות.|זה נמצא באתר.|זה נמצא באפליקציה.
+""")
+NO_NO = rows("""
+Which phone is it?|Your phone works again now.|You're welcome.|I can hear you well now.|Give me a moment, please.
+You can always call us again.|It costs nothing to ask.|I know how that feels.|The bill has nothing to do with it.
+איזה טלפון זה?|אפשר לפנות אלינו תמיד.|אני שומע אותך טוב עכשיו.|בשמחה.
+""")
+
+
 class WhoGetsAPerson(unittest.TestCase):
     def test_a_clear_wish_for_a_person_is_heard(self):
         for lines, heard in ((WANTS_ONE, "now"), (OR_ELSE, "or"), (WANTS_NONE, "")):
@@ -218,9 +260,10 @@ class WhoGetsAPerson(unittest.TestCase):
         """"Give me my money back or let me speak to your manager!" The real model cancelled the late fee, and that was
         right. So the model may try. But if it does neither, the caller gets the person."""
         line = "Cancel that fee or let me speak to your manager!"
-        no, sells, tells, asks, offers, done, passes = (Reply(text, model="stand-in") for text in (
+        no, sells, sells_too, tells, asks, offers, done, passes = (Reply(text, model="stand-in") for text in (
             "I'm sorry, I can't cancel it. Is there anything else?",
-            "I'm sorry, I can't cancel it. Shall I send you a payment link?", "Your bill is ₪144 this month.",
+            "I'm sorry, I can't cancel it. Shall I send you a payment link?",
+            "That's not something we do. Shall I send you a payment link?", "Your bill is ₪144 this month.",
             "What are the last four digits of your ID?", "I can cancel the late fee for you. Shall I?",
             "The late fee is cancelled.", "I'm passing you to a colleague."))
         wish = use(("hand_over", {"why": "wants a manager"}))
@@ -228,7 +271,7 @@ class WhoGetsAPerson(unittest.TestCase):
                    ("open_skill", {"name": "payments"}))
         for replies, heard, passed_on, exam in (
                 ([READY, no], HANDOVER["en"], True, False), ([READY, tells], HANDOVER["en"], True, False),
-                ([both, sells], HANDOVER["en"], True, False),
+                ([both, sells], HANDOVER["en"], True, False), ([both, sells_too], HANDOVER["en"], True, False),
                 ([asks], asks.text, False, False), ([READY, offers], offers.text, False, False),
                 ([READY, CANCEL, done], done.text, False, False), ([READY, wish, passes], passes.text, True, False),
                 ([READY, no], no.text, False, True)):
@@ -249,6 +292,64 @@ class WhoGetsAPerson(unittest.TestCase):
                 with self.subTest(line):
                     self.assertEqual(self.hears(line, no[bool(HEBREW.search(line))]), offered)
         self.assertFalse(self.hears("My phone is wet.", no[False], exam=True))
+
+    def test_a_no_in_other_words_is_a_no_too(self):
+        """"My phone fell into the water. Can someone fix it?", said a caller in Hebrew. The real model answered that
+        repairs need a technical service. "Is there anything else?" "Yes, please", said the caller, and heard it once
+        more. The list knew "I can't" and little else. So of 35 ways in which models say no it missed 24."""
+        asks = {False: "My phone broke. Can you fix it?", True: "הטלפון שלי נפל למים. מישהו יכול לתקן אותו?"}
+        more = {False: "Is there anything else I can help you with?", True: "יש עוד משהו שאפשר לעזור בו?"}
+        for answers, offered in ((NO_BY_OTHER_WORDS, True), (NO_NO, False)):
+            for answer in answers:
+                hebrew = bool(HEBREW.search(answer))
+                with self.subTest(answer):
+                    self.assertEqual(self.hears(asks[hebrew], f"{answer} {more[hebrew]}"), offered)
+        verify = use(("verify_identity", {"id_last4": "3815"}))
+        for who, no in (("It's 3815.", "That needs a technician."), ("זה 3815.", "תיקון מכשיר דורש שירות טכני.")):
+            hebrew = bool(HEBREW.search(no))        # as the first wish: no skill is about it, so it reads none
+            call, _ = call_with(Script(verify, Reply(f"{no} {more[hebrew]}", model="stand-in")))
+            self.assertEqual(call.hear(f"{who} {asks[hebrew]}"), f"{no} {A_PERSON['he' if hebrew else 'en']}")
+        call, _ = call_with(Script(verify, Reply(f"We don't do repairs. {more[False]}", model="stand-in")))
+        self.assertEqual(call.hear("It's 3815. Can you fix this for me?"), f"We don't do repairs. {A_PERSON['en']}")
+        own, thanks = "I can transfer you to our support team. Would you like that?", "You're welcome."
+        call, account = call_with(Script(verify, Reply(own, model="stand-in")))         # it offers a person by itself
+        self.assertEqual((call.hear(f"It's 3815. {asks[False]}"), call.hear("Yes.")), (own, HANDOVER["en"]))
+        self.assertTrue(account.handed_over)
+        fee = Reply("There is a late fee of ₪25.", model="stand-in")        # but to nobody who needs no person
+        call, _ = call_with(Script(READY, fee, Reply(own, model="stand-in"), Reply(thanks, model="stand-in")))
+        self.assertEqual((call.hear("3815. Why did my bill go up?"), call.hear("Thank you.")), (fee.text, thanks))
+
+    def test_what_somebody_teaches_is_an_answer(self):
+        """The lists say that no rule is about phones. But the skills are text files, and anybody can write one into
+        them. "You'll need to visit our shop" is what the caller has to hear then. The program took it out, and offered
+        a colleague instead."""
+        fixes = "If a phone is broken, tell the caller to visit our shop."
+        comes = "A technician comes within two days if the internet is slow."
+        stays = "We do not change the name on a contract. The new owner needs one of their own."
+        shop, no = "You'll need to visit our shop for that. They fix it in two hours.", "I can't help with that."
+        for rule, line, answer, offered in (
+                (fixes, "My phone is broken. Can you fix it?", shop, False),
+                (fixes, "Both our phones are broken. Can you fix them?", shop, False),
+                (comes, "My internet is slow. Can you help?", "A technician will come to you.", False),
+                (stays, "I want to change the name on my contract.", f"We can't change that. {stays}", False),
+                (fixes, "הטלפון שלי נשבר. אתם יכולים לתקן אותו?", "אנחנו לא מתקנים כאן. צריך להביא אותו לחנות.", False),
+                (fixes, "My internet is slow. Can you help?", no, True), (comes, "My phone is broken.", no, True),
+                ("If they want the bill by post, send the bill within a week.", "Turn the ads off!", no, True),
+                ("Ask for the ID if someone knows their name, and name what changed.", "Change my name!", no, True)):
+            with self.subTest(rule, line=line), tempfile.TemporaryDirectory() as folder:
+                skills = Path(folder, "skills")
+                shutil.copytree(config.DAY_ONE_DIR, skills)
+                text = f"---\nname: other\ndescription: Anything else\n---\n- {rule} [TRAINER 2026-12-28]\n"
+                (skills / "other.md").write_text(text, encoding="utf-8")
+                read = use(("verify_identity", {"id_last4": "3815"}), ("open_skill", {"name": "other"}))
+                policy = gate.Policy()
+                call = Call(Script(read, Reply(answer, model="stand-in")), Account(customer()),
+                            gate.Gate(policy, gate.Ledger(policy)), Trace(), skills, config.load("standin"))
+                heard = call.hear(f"3815. {line}")
+                self.assertEqual(heard, f"{answer} {A_PERSON['en']}" if offered else answer)
+                if HEBREW.search(line):             # the next wish, and it has read nothing for that
+                    call.chat.replies = [Reply("אני לא יכול לעזור עם זה.", model="stand-in")]
+                    self.assertEqual(call.hear("והאינטרנט איטי."), f"אני לא יכול לעזור עם זה. {A_PERSON['he']}")
 
     def test_what_the_no_is_about_counts_too(self):
         more = "Is there anything else I can help you with?"

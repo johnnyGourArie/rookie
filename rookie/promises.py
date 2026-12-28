@@ -272,6 +272,20 @@ for which, will, to_do, did, will_be, was, what in HEBREW:
     it, thing = _object(which, what), rf"\bה?(?:{what})\b{TO}(?<!לא )"
     WILL_DO.append(_row(which, rf"(?<!לא )\bו?(?:{will}|{HAVE_TO} (?:{to_do})) {it}", rf"{thing}(?:{will_be})\b"))
     HAS_DONE.append(_row(which, rf"(?<!לא )\b[וש]?(?:{did}|הצלחתי (?:{to_do})) {it}", rf"{thing}(?:{was})\b"))
+# "This is because you've been using your phone abroad." That is what a caller with a new add-on heard. "Did you use it
+# abroad?" and "If you use it abroad" claim nothing.
+ABROAD = (r"(?:\b(?:abroad|overseas|(?:outside|out of) (?:the country|Israel)|(?:in|from) another country)\b"
+          rf"|\bin (?!Israel\b|Hebrew\b|English\b|{MONTH})(?-i:[A-Z][a-z]+))")
+WAS_ABROAD = re.compile(
+    rf"\b(?:you|your (?:phone|line|SIM))(?:['’]\w+)?(?: \w+){{,3}}? "
+    rf"(?:us(?:ed|ing)|made|call(?:ed|ing)|roam(?:ed|ing)|connected|travel(?:l?ed|l?ing))\b[^.!?]{{,40}}{ABROAD}"
+    rf"|\bfrom using your\b[^.!?]{{,40}}{ABROAD}|\byou(?:['’]ve been| have been| were) {ABROAD}"
+    r"|\byou(?:['’]ve)? (?:had|have|used|got) (?:\w+ )?roaming\b|\b(?:from|because of|due to|after|for|by) your "
+    r"(?:recent |last )?(?:trip|travels?|stay|(?:\w+ )?use) (?:abroad|overseas|to)\b"
+    r"|\b(?:is|are|was|for|from|of|to|by) (?:\w+ )?roaming\b"
+    r"|(?:השתמשת|היית|טסת|גלשת|דיברת|התקשרת|שימוש|שהית)[^.!?]{,30} ?[במ]חו[״\"]?ל|נדידה", re.I)
+NOT_ABROAD = re.compile(r"\b(?:no|not|never|none|without|if|when(?:ever)?|unless|before|next|would|could|can|may|might"
+                        r"|will|bundle)\b|n['’]t\b|\b(?:לא|אין|בלי|אם|כאשר|לפני)\b|\bכש|חביל", re.I)
 
 
 def knows_you(text: str) -> int | None:
@@ -304,6 +318,15 @@ def says_ended(text: str) -> int | None:
             clause = re.split("[,;:]", sentence[0][:claim.start()])[-1] + claim[0]
             if not NOT_ENDED.search(clause):
                 return sentence.start()
+    return None
+
+
+def says_abroad(text: str) -> int | None:
+    """Where the text says that the caller has used the phone abroad."""
+    for sentence in SENTENCE.finditer(text):
+        claim = WAS_ABROAD.search(sentence[0])
+        if claim and "?" not in sentence[0] and not NOT_ABROAD.search(sentence[0][:claim.end()]):
+            return sentence.start()
     return None
 
 

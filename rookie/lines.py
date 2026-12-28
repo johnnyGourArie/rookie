@@ -100,6 +100,9 @@ CANNOT_SEE = "The caller has asked for it, so say that you can't see it, and ask
 NO_DISCOUNT = ("say that a discount ended, and no bill shows one",
                "(Phone system: the caller has not heard that, because it is not true. No bill of theirs shows a "
                "discount that ended. What the bills show: {}. Answer again.)")
+NO_TRIP = ("say that the phone was used abroad, and no bill shows that",
+           "(Phone system: the caller has not heard that, because it is not true. No bill of theirs shows any use "
+           "abroad. What the bills show: {}. Answer again.)")
 OLD_RULES = ("offer something without a fresh look at its rules",
              "(Phone system: the caller has not heard that. Look at the rules again, then answer again.)\n{}")
 AGAINST_RULE = ("offer what its own rule forbids",

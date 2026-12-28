@@ -229,6 +229,30 @@ class OneCall(unittest.TestCase):
         call_with(model)[0].hear("Why is it more?")         # nobody has given an ID yet, so the bills stay secret
         self.assertFalse(any("₪25" in told for told in model.said))
 
+    def test_nobody_hears_of_a_trip_that_never_was(self):
+        """An angry customer had a new add-on for calls to other countries. "This is because you've been using your
+        phone abroad", said the real model. "I didn't tell you I was abroad!" It said so once more, and wanted to sell
+        them a travel bundle. No bill of theirs shows any use abroad, and the program can see that."""
+        untrue, true = (Reply(f"I'm sorry. {why} Anything else?", model="stand-in") for why in (
+            "This is because you've been using your phone abroad.", "You paid late."))
+        untrue_he = Reply("אני מצטער. זה בגלל שהשתמשת בטלפון בחו״ל.", model="stand-in")
+        left = f"I'm sorry. {A_PERSON['en']}"
+        for line, answers, roaming, exam, heard in (
+                ("It's 3815. Why is it more?", (untrue, true), 0, False, true.text),
+                ("It's 3815. Why is it more?", (untrue, untrue), 0, False, left),
+                ("It's 3815. Why is my bill so high?", (untrue, untrue), 0, False, left),
+                ("3815. למה זה יותר?", (untrue_he, untrue_he), 0, False, f"אני מצטער. {A_PERSON['he']}"),
+                ("It's 3815. Why is it more?", (untrue,), 132, False, untrue.text),         # they were abroad
+                ("It's 3815. I was abroad. Is that why?", (untrue,), 0, False, untrue.text),        # they say it first
+                ("It's 3815. Why is it more?", (untrue,), 0, True, untrue.text)):           # a graded call
+            with self.subTest(line, answers=answers, roaming=roaming, exam=exam):
+                model = Script(READY, *answers)
+                call, account = call_with(model, abroad=roaming)
+                call.gate.exam = exam
+                self.assertEqual(call.hear(line), heard)
+                self.assertEqual(any("shows any use abroad" in told and "Late payment fee ₪25" in told
+                                     for told in model.said), heard not in untrue.text)
+
     def test_nobody_hears_a_day_to_pay_that_nobody_has_set(self):
         """A real model had split a bill, and said: "The first payment will be due today, and the second in 30 days."
         The tool had answered "done", and no rule speaks of days. It made up a day after 3 of 25 payment plans."""

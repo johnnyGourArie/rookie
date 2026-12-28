@@ -230,9 +230,23 @@ CAN_NOT = re.compile(r"\b(?:can(?:no|['’])t|unable|not able|(?:do not|don['’
                      r"|\b(?:can only|only able to) (?:help|assist)\b.*"
                      r"|\b(?:is not|isn['’]t) (?:covered|part of|something I)\b|\b(?:not|isn['’]t) possible\b"
                      r"|\bno other (?:\w+ )?(?:options?|ways?|solutions?|arrangements?|possibilit\w+)\b"
-                     r"|\bthere(?:['’]s| is) no way (?:to|for)\b"
                      "|לא (?:יכול|ניתן|אפשרי|נוכל|אוכל)|אי[ -]אפשר|אין (?:לי|(?:כל |שום )?אפשרות)|באפשרותי"
                      rf"|יכולה? (?:לעזור )?רק.*|{SENDS_AWAY}", re.I)
+# There are more ways to say no. "That's not something I can do." "We don't repair phones." "That needs a technician."
+# "You'll find it on our website." Rookie knows no website, shop or technician, so then the caller is on their own.
+A_NO = re.compile(
+    rf"{CAN_NOT.pattern}|(?:\bnot|n['’]t) (?:be )?able\b|(?:\bnot|n['’]t) something (?:that )?(?:I|we)\b"
+    r"|\b(?:I|we|team|department) (?:do(?:es)? not|do(?:es)?n['’]t) (?:\w+ )?"
+    r"(?:handle|offer|sell|repair|fix|provide|deal|support|do|know)\b"
+    r"|(?:\b(?:have|is)|['’]s) no (?:way|option|information)\b|\b(?:outside|beyond) (?:of )?(?:what|my|our)\b"
+    r"|\bnot (?:the right (?:person|team|place)|(?:my|our) (?:service|job|area|department))\b|\baren['’]t part of\b"
+    r"|\b(?:only|just) (?:here to )?(?:help|assist|handle|deal|do)\b.*|\bdeal only\b.*|\blimited to\b.*"
+    r"|\b(?:technical|tech|support|repair|sales) (?:team|support|department|service)\b|\btechnician\b"
+    r"|\bour (?:website|site|app|shops?|stores?)\b"
+    r"|\b(?:visit|go to|take it to) (?:a|the|any) (?:\w+ )?(?:shop|store)\b"
+    r"|(?:שירות|תמיכה|מוקד|צוות) ה?טכנית?\b|טכנאי|מעבדה|לא (?:ב|חלק מה)(?:תחום|אחריות|סמכות|שירות)"
+    r"|לא (?:ה?שירות של|משהו ש)|(?:אני|אנחנו) לא (?:מטפל|עוסק|מתקנים|מוכר|מציע|יודע)"
+    r"|(?:מטפל|עוסק|מסייע|עוזר)(?:ת|ים)? רק.*|אין מידע|\bלפנות (?!אלי)|\bפנ[היו] ל|\bבאתר\b|\bבאפליקציה\b", re.I)
 # "I can't help with that." Those are the handbook's own words: "or if you cannot help".
 NO_HELP = re.compile(r"\b(?:help|assist)(?: you)? with (?:that|this|it)\b|לעזור (?:לך )?עם זה", re.I)
 # "Is there anything else you can do?" "I can only offer a payment link." To that question it is a no.
@@ -455,6 +469,13 @@ MAY_I = re.compile(r"\b(?:shall|should|may|can|could) I\b|\byou (?:like|want|pre
 SOMEONE = re.compile(r"\b(?:transfer|connect|escalat)\w*|\b(?:colleague|specialist|manager|supervisor|someone|person)\b"
                      "|(?:עביר|חבר|קשר) אות|נציג|מנהל|מישהו", re.I)
 PLAIN_NO = re.compile(r"\W*NO\b\W*")      # how a no begins in a language that is not checked: it is told to do that
+
+
+def not_covered(text: str) -> set:
+    """Which of the things in NOT_COVERED a text speaks of, by the first letters: "phones" are the same as "a phone".
+    Two of Rookie's first rules say "and name what changed" and "knows their name", but they are not about names."""
+    found = " ".join(NOT_COVERED.findall(re.sub(r"\b(?:and|their) name\b", "", text)))
+    return {word.rstrip("s")[:4] for word in re.findall(r"[a-z]{3,}", found.lower())} - {"the"}
 
 
 def asks_for_a_person(text: str) -> str:

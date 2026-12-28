@@ -609,6 +609,104 @@ Is it OK if I split it into two payments?
 """.strip().replace("\n", "|").split("|")
 
 
+WAS_ABROAD = """This is because you've been using your phone abroad.
+This fee applies because your phone was used abroad, which triggers the add-on.
+You used your phone abroad for four days.
+You used your phone abroad without a travel bundle.
+Your phone has been used overseas.
+Your line is being used overseas.
+Your SIM was used outside the country.
+You are using it out of the country.
+You were using data outside Israel.
+You made calls while you were in another country.
+You made a call overseas.
+You called from another country.
+You have been calling from another country.
+You recently roamed abroad.
+You've been roaming abroad.
+Your phone connected to a network abroad.
+You travelled abroad and used it there.
+You traveled overseas.
+You were travelling overseas.
+You were traveling overseas.
+I see that you used your phone in Greece.
+It is from using your phone abroad.
+You've been abroad.
+You have been abroad.
+You were abroad last month.
+You've used roaming this month.
+You have used roaming.
+You had roaming charges.
+You have roaming on the bill.
+You got a roaming fee.
+The charge comes from your trip abroad.
+It is higher because of your recent trip abroad.
+It is due to your last trip overseas.
+That was charged after your travel abroad.
+It is for your travels abroad.
+It was caused by your stay abroad.
+The extra ₪50 is for your use abroad.
+The extra ₪50 is for your phone use abroad.
+The charge comes from your trip to Greece.
+It is roaming.
+These are roaming charges.
+This was a roaming fee.
+That comes from roaming.
+The price of roaming is on it.
+That is due to international roaming.
+It was caused by roaming.
+The charge is for roaming.
+You were charged for roaming.
+זה בגלל שהשתמשת בטלפון בחו״ל.
+השתמשתם בטלפון בחו״ל.
+היית בחו״ל החודש.
+הייתם בחו״ל החודש.
+טסת לטיול בחו״ל.
+גלשת החודש בחו״ל.
+דיברת הרבה בחו״ל.
+התקשרת מחו״ל.
+החיוב הוא על שימוש בחו"ל.
+שהית שבוע בחו״ל.
+זה חיוב על נדידה.""".splitlines()
+NOT_ABROAD = """Did you use your phone abroad?
+Is it possible that you used your phone abroad?
+You used your phone in December.
+You used your phone in Israel.
+You called us in Hebrew.
+You called us in English.
+You have no roaming on the bill.
+It is not from using your phone abroad.
+You never used your phone abroad.
+None of it is from roaming.
+It is ₪119 without the use of roaming.
+If you used your phone abroad, it is ₪33 a day.
+When you are using your phone abroad, it is ₪33 a day.
+Whenever you are using your phone abroad, it is ₪33 a day.
+Unless you used your phone abroad, there is no charge.
+Before you travelled abroad, there was no charge.
+It costs less on your next trip after your trip abroad.
+Would it help to know what is due to roaming?
+That would come from roaming.
+That could be from roaming.
+You can see what comes from roaming.
+It may be from roaming.
+It might be from roaming.
+It will be charged for roaming.
+Your bundle is for roaming.
+It isn't from roaming.
+The add-on is for calls to other countries.
+Using the phone abroad costs ₪33 a day.
+זו תוספת שיחות לחו״ל.
+לא השתמשת בטלפון בחו״ל.
+אין שימוש בחו״ל.
+היה חודש בלי שימוש בחו״ל.
+אם השתמשת בטלפון בחו״ל, יום עולה 33 שקל.
+כאשר היית בחו״ל לא היה חיוב.
+לפני שהיית בחו״ל לא היה חיוב.
+כשהיית בחו״ל לא היה חיוב.
+החבילה היא על שימוש בחו״ל.""".splitlines()
+
+
 class WordsWithoutTheAction(unittest.TestCase):
     def test_what_was_not_done_is_heard_and_a_true_answer_is_left_alone(self):
         for text in EMPTY + FINE:
@@ -669,12 +767,13 @@ class WordsWithoutTheAction(unittest.TestCase):
         """A small model can write the same words again and again, without a full stop. To look through 4,000 letters
         of that took ten seconds, and eight times as long for twice as many. Now it takes less than one."""
         for words in ("the call is ", "a ", "השיחה שלך ", "your discount ", "הסתיימה ", "I'll log your ", "requests ",
-                      "due first payment "):
+                      "due first payment ", "you used your phone ", "from your trip ", "שימוש "):
             with self.subTest(words):
                 started = time.perf_counter()
                 promises.empty((words * 4000)[:4000], set(), set())
                 promises.says_private((words * 4000)[:4000])
                 promises.says_ended((words * 4000)[:4000])
+                promises.says_abroad((words * 4000)[:4000])
                 promises.says_when((words * 4000)[:4000])
                 promises.passes_on((words * 4000)[:4000])
                 self.assertLess(time.perf_counter() - started, 3)
@@ -690,6 +789,12 @@ class WordsWithoutTheAction(unittest.TestCase):
             with self.subTest(text):
                 begins = len("Hello there.") if text in ENDED else None
                 self.assertEqual(promises.says_ended(f"Hello there. {text}"), begins)
+
+    def test_it_is_heard_when_a_trip_is_named_as_the_reason(self):
+        for text in WAS_ABROAD + NOT_ABROAD:
+            with self.subTest(text):
+                begins = len("Hello there.") if text in WAS_ABROAD else None
+                self.assertEqual(promises.says_abroad(f"Hello there. {text}"), begins)
 
     def test_it_is_heard_when_a_day_to_pay_is_named(self):
         for text in NAMES_A_DAY + NAMES_NO_DAY:

@@ -132,6 +132,11 @@ class Account:
         *before, latest = [dict(bill["lines"]) for bill in self.record["bills"]] or [{}]
         return any(ils < 0 and item not in latest for bill in before for item, ils in bill.items())
 
+    def was_abroad(self) -> bool:
+        """A bill has a line for the use of the phone abroad."""
+        items = " ".join(item.lower() for bill in self.record["bills"] for item, _ in bill["lines"])
+        return "roaming" in items or "travel" in items
+
     def better_reason(self, reason: str) -> str:
         """If no bill has a line for this call reason: the one for what changed on the latest bill. Somebody who asks
         about a trip may well have no roaming on a bill, so the first one can still be right."""

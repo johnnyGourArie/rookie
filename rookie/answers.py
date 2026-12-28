@@ -11,17 +11,17 @@ from . import promises
 from .config import HEBREW
 from .gate import Decision
 from .hearing import (
-    ABOUT, ABOUT_A_BILL, ABOVE, ASKS, ASKS_FOR_ID, ASKS_INSIDE, ASKS_WHEN, BY_MAIL, BY_RULE, CALLS_ABOUT, CAN_NOT,
+    ABOUT, ABOUT_A_BILL, ABOVE, ASKS, ASKS_FOR_ID, ASKS_INSIDE, ASKS_WHEN, A_NO, BY_MAIL, BY_RULE, CALLS_ABOUT, CAN_NOT,
     ENGLISH, GIVES_ID, HANGS_UP, HELPS_FIRST, HOW_MANY, ID_FIRST, INSIDE, JUST_DIGITS, KNOWS_ABOUT, LIVE_OFFERS, MIGHT,
-    MORE_HELP, MY_BILL, NOTHING_COMES, NOTHING_ELSE, NOTHING_MORE, NOT_COVERED, NOT_NOW, NO_HELP, NO_SPLIT,
-    NUMBER_WORD, OFFERING, OFFERS, ONLY, PAPERWORK, PARTS, PLAIN_NO, POINTS_BACK, SAYS_BYE, SAYS_NO, SENDS_AWAY, SORRY,
-    SPLITS, TOPICS, UNLESS, WISHES, clear_offers, foreign, needs_only_a_yes,
+    MORE_HELP, MY_BILL, NOTHING_COMES, NOTHING_ELSE, NOTHING_MORE, NOT_COVERED, NOT_NOW, NO_HELP, NO_SPLIT, NUMBER_WORD,
+    OFFERING, OFFERS, ONLY, PAPERWORK, PARTS, PLAIN_NO, POINTS_BACK, SAYS_BYE, SAYS_NO, SENDS_AWAY, SORRY, SPLITS,
+    TOPICS, UNLESS, WISHES, clear_offers, foreign, needs_only_a_yes, not_covered,
 )
 from .lines import (
-    ACTIONS, AGAINST_RULE, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, BYE, CANNOT_SEE, DO_IT, FORGOTTEN,
-    LEAVE_IT, LOOK_AGAIN, NOT_ALLOWED, NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_HEBREW, NOT_PRIVATE, NOT_SURE, NO_DATE,
-    NO_DISCOUNT, NO_PERSON, NO_REQUEST, NO_RULES, NO_SKILL, NO_TOOL, OLD_RULES, OWN_RULE, SAID_ALREADY, SAY_NO,
-    SILENCE, TWO_OR_THREE, UNREAD_RULES, WRITTEN_DOWN,
+    ACTIONS, AGAINST_RULE, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, BYE, CANNOT_SEE, DO_IT, FORGOTTEN, LEAVE_IT,
+    LOOK_AGAIN, NOT_ALLOWED, NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_HEBREW, NOT_PRIVATE, NOT_SURE, NO_DATE, NO_DISCOUNT,
+    NO_PERSON, NO_REQUEST, NO_RULES, NO_SKILL, NO_TOOL, NO_TRIP, OLD_RULES, OWN_RULE, SAID_ALREADY, SAY_NO, SILENCE,
+    TWO_OR_THREE, UNREAD_RULES, WRITTEN_DOWN,
 )
 from .tools import TOOLS, total
 
@@ -56,7 +56,8 @@ class CheckedAnswers:
             self.trace.log("held_back", text=words, why="offer a person to a caller who had just asked for one")
             raise GiveUp("the caller asked for a person")
         silent = not (words or said or reply.tool_calls)
-        person = self.cannot_help and (CAN_NOT.search(words) or
+        self.cannot_help = self.cannot_help and not self._is_taught()
+        person = self.cannot_help and (A_NO.search(words) or
                                        {action for _, action in self._offers(words)} == {"hand_over"})
         wrong = NO_SKILL if self._knows_no_rules() and not person else SILENCE if silent else fault
         if wrong and not reply.tool_calls and wrong not in held_back:
@@ -75,7 +76,7 @@ class CheckedAnswers:
             raise GiveUp("no answer")
         busy = reply.tool_calls or self.account.handed_over or len(self.account.actions) > self.had_done
         if self.or_a_person and not busy and not ASKS_FOR_ID.search(words) and (
-                CAN_NOT.search(words) or not self._offers(words)):
+                A_NO.search(words) or not self._offers(words)):
             self.trace.log("held_back", text=words, why="leave a caller without both things that they have asked for")
             raise GiveUp("the caller asked for a person")
         ask = fault in (NOT_DONE, NOT_SURE) and not reply.tool_calls        # it says so again, and does not do it
@@ -88,7 +89,8 @@ class CheckedAnswers:
             lost = (fault == NO_RULES and not self.gate.exam        # with that offer goes a no, or an answer to a wish
                     and (CAN_NOT.search(words[at:]) or self.wants_more))
             alone = (self.cannot_help or lost) and not then and A_PERSON[self.language] not in self.told
-            more = A_PERSON if alone or fault in (AGAINST_RULE, NO_DISCOUNT, NO_REQUEST, NO_TOOL) else ANYTHING_ELSE
+            no_answer = fault in (AGAINST_RULE, NO_DISCOUNT, NO_TRIP, NO_REQUEST, NO_TOOL)
+            more = A_PERSON if alone or no_answer else ANYTHING_ELSE
             then += [more[self.language]] * (not reply.tool_calls)
             self.unheard = fault[1].format(instead) if instead else NOT_HEARD
             if ask:
@@ -165,8 +167,8 @@ class CheckedAnswers:
 
     def _untrue(self, reply) -> tuple:
         """What a model likes to say and is not so: that nobody hears the call, that it logs a request, that it only
-        needs a yes for something it has no tool for, or that a discount has ended which no bill shows. Where that
-        begins, the fault, and what is true. Only on live calls."""
+        needs a yes for something it has no tool for, or that a discount has ended or the phone was used abroad, which
+        no bill shows. Where that begins, the fault, and what is true. Only on live calls."""
         if self.gate.exam:
             return None, None, ""
         at = promises.says_private(reply.text)
@@ -192,9 +194,13 @@ class CheckedAnswers:
             asked = ASKS_WHEN.search(self.last_line)
             self.cannot_help = self.cannot_help or bool(asked)
             return at, NO_DATE, CANNOT_SEE.format(A_PERSON[self.language]) if asked else LEAVE_IT
-        known = self.account.verified and not self.account.lost_a_discount()
-        at = promises.says_ended(reply.text) if known else None
-        return at, NO_DISCOUNT if at is not None else None, self.account.what_changed() if at is not None else ""
+        trip = self.account.was_abroad() or re.search(WISHES["add_travel_bundle"], self.heard, re.I)
+        for claims, fault, true in ((promises.says_ended, NO_DISCOUNT, self.account.lost_a_discount()),
+                                    (promises.says_abroad, NO_TRIP, trip)):
+            at = claims(reply.text) if self.account.verified and not true else None
+            if at is not None:
+                return at, fault, self.account.what_changed()
+        return None, None, ""
 
     def _all_rules(self) -> str:
         return "\n".join(rule.text for skill in self.skills.values() for rule in skill.rules)
@@ -311,9 +317,11 @@ class CheckedAnswers:
         return Decision(False, "caller", None, TWO_OR_THREE[self.language])
 
     def _refuses(self, words: str) -> tuple:
-        """The words in which Rookie says that it can't, and what the caller has just asked for by name in them."""
-        parts = [one for one in PARTS.split(words) if CAN_NOT.search(one)]
-        no = " ".join(ONLY.sub("", CAN_NOT.sub("", one)) for one in parts)
+        """The words in which Rookie says that it can't, and what the caller has just asked for by name in them. "That's
+        for our support team" is a no. "I can transfer you to our support team" is none."""
+        parts = [one for one in PARTS.split(words) if CAN_NOT.search(one)
+                 or A_NO.search(one) and not re.search(OFFERS["hand_over"], one, re.I)]
+        no = " ".join(ONLY.sub("", A_NO.sub("", one)) for one in parts)
         nouns = re.findall(r"(?:\b[הולבשמכ]{1,2})?([^\W\d_]{4,})", self.last_line.lower())    # "והטלפון" is one word
         return no, [word for word in nouns if word in no.lower() and not ENGLISH.search(word)]
 
@@ -323,6 +331,8 @@ class CheckedAnswers:
         rule, so it is an answer. "I can't do that" may be about the bill. So then it has to name what the caller has
         just asked for, or they spoke of a phone and of no bill. Who asks for another way and only hears the same offer
         again has got a no as well."""
+        if self._is_taught():
+            return False
         no, named = self._refuses(words)
         again = {action for _, action in self._offers(words)} if self.wants_another_way else set()
         if self.wants_another_way and (no or NOTHING_ELSE.search(words) or again and again <= self.offered):
@@ -342,13 +352,21 @@ class CheckedAnswers:
             return True
         return self.maybe_not and bool(named or NO_HELP.search(no) or not POINTS_BACK.search(no))
 
+    def _is_taught(self) -> bool:
+        """The lists know what no rule is about, a broken phone for example. But anybody can write a rule about it, such
+        as "Send them to our shop", and then that is an answer and not a no. The rules are in English. So for a caller
+        in Hebrew it counts if Rookie has just read a rule about any such thing."""
+        just_read = " ".join(rule.text for name in self.fresh for rule in self.skills[name].rules)
+        return bool(not_covered(self._all_rules()) & not_covered(self.last_line)
+                    or self.language == "he" and not_covered(just_read))
+
     def _with_a_way_out(self, words: str) -> str:
         """"I can't cancel your contract. Is there anything else?" leaves the caller alone with it, and Rookie said that
         in seven logged answers. The handbook wants a person then, so the program offers one, in place of any question
         that leads nowhere. Only the one for the ID and a new offer of its own need their answer first. It asks this
         once, and again only if the caller asks for the same thing by name again."""
         question = A_PERSON[self.language]
-        no = CAN_NOT.search(words) or self._says_it_cannot(words)
+        no = A_NO.search(words) or self._says_it_cannot(words)
         offers = [one for one in re.findall(r"[^.!?]+[.!?]*", words) if OFFERING.search(one)]
         if not no or any(re.search(OFFERS["hand_over"], one, re.I) for one in offers):      # not "I can't transfer it"
             return words
