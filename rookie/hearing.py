@@ -230,7 +230,8 @@ CAN_NOT = re.compile(r"\b(?:can(?:no|['’])t|unable|not able|(?:do not|don['’
                      r"|\b(?:can only|only able to) (?:help|assist)\b.*"
                      r"|\b(?:is not|isn['’]t) (?:covered|part of|something I)\b|\b(?:not|isn['’]t) possible\b"
                      r"|\bno other (?:\w+ )?(?:options?|ways?|solutions?|arrangements?|possibilit\w+)\b"
-                     "|לא (?:יכול|ניתן|אפשרי|נוכל|אוכל)|אי[ -]אפשר|אין (?:לי|(?:כל |שום )?אפשרות)|באפשרותי"
+                     "|לא (?:יכול|ניתן|אפשרי|נוכל|אוכל)|אינ(?:י|ני|נו) יכול|אי[ -]אפשר"
+                     "|אין (?:לי|(?:כל |שום )?אפשרות)|באפשרותי"
                      rf"|יכולה? (?:לעזור )?רק.*|{SENDS_AWAY}", re.I)
 # There are more ways to say no. "That's not something I can do." "We don't repair phones." "That needs a technician."
 # "You'll find it on our website." Rookie knows no website, shop or technician, so then the caller is on their own.
@@ -290,7 +291,7 @@ NOT_COVERED = re.compile(
     r"|(?:send|sent|(?:e-?)?mail|print|cop(?:y|ies))\b[^.!?]{,30} (?:bills?|invoices?)\b"
     r"|(?:bills?|invoices?)\b[^.!?]{,15} (?:sent|post|e-?mail)\b"
     r"|(?:remov|cancel|tak(?:e|ing))\w*\b[^.!?]{,60} add-on)"
-    r"|טלפו[ןנ]|מכשיר|מסך|סולל(?:ה|ות)|מטע[ןנ]|\bה?סים\b|קליטה|\bה?רשת\b|אינטרנט|ראוטר|נתב|אפליקצי|סיסמ\w+|תא קולי"
+    r"|טלפו[ןנ]|מכשיר|מסך|סולל(?:ה|ות)|מטע[ןנ]|\bה?סים\b|קליטה|\bה?רשת\b|אינטרנט|ראוטר|נתב|אפליקצי|סיסמ\w+|תא ה?קולי"
     r"|ביטוח|חנו(?:ת|יות)\b|סני[ףפ]|שעות ה?פתיחה|כתובת|חוז(?:ה|ים)\b|מנוי|כרטיס|חשבון ה?בנק|תלונ(?:ה|ות)\b"
     r"|(?:מספר|קו) (?:חדש|נוסף|אחר)|(?:החליף|שנות|שדרג) (?:את )?ה?(?:חביל(?:ה|ות)|מסלול|תוכנית)", re.I)
 # "Can you cancel it?" is about something from before, "Can you send me a new phone?" is not.

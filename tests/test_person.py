@@ -178,7 +178,7 @@ Take off the add-on.|Are you taking the add-on off?|Have you sent my bill?|But m
 אני רוצה לעזוב את החוזה.|יש לכם חוזים לחודש?|אני רוצה לנתק את המנוי.|יש לי כרטיס חדש.|יש לי חשבון בנק חדש.
 יש לי תלונה.|מי מטפל בתלונות?|אני רוצה מספר חדש.|אני רוצה קו נוסף.|אני רוצה קו אחר.|אני רוצה להחליף חבילה.
 אני רוצה לשנות את המסלול.|אפשר לשדרג תוכנית?|אפשר להחליף חבילות?
-""")
+איך מפעילים את התא הקולי?""")
 ABOUT_THE_BILL = rows("""
 My phone broke. Cancel the fee!|My phone broke. Cancel the fine!|My phone broke. Do I get fined?
 My phone broke. Is there a penalty?|My internet was slow. I want a credit.|My internet was slow. I want a refund.
@@ -224,7 +224,7 @@ You can take it to a shop.|You can take it to the store.|You can take it to any 
 אנחנו לא מוכרים טלפונים.|אנחנו לא מציעים תיקונים.|אני לא יודע מי מתקן טלפונים.|אני מטפל רק בחשבונות.
 אני מטפלת רק בחשבונות.|אנחנו מטפלים רק בחשבונות.|אני עוסק רק בחשבונות.|אני מסייע רק בחשבונות.|אני עוזר רק בחשבונות.
 אין מידע על תיקונים.|כדאי לפנות לחנות.|פנה לחנות.|פני לחנות.|פנו לחנות.|זה נמצא באתר.|זה נמצא באפליקציה.
-""")
+איני יכול לתקן אותו.|אינני יכולה לתקן אותו.|איננו יכולים לתקן אותו.""")
 NO_NO = rows("""
 Which phone is it?|Your phone works again now.|You're welcome.|I can hear you well now.|Give me a moment, please.
 You can always call us again.|It costs nothing to ask.|I know how that feels.|The bill has nothing to do with it.
