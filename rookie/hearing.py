@@ -21,16 +21,61 @@ ORDERS = re.compile(
     r"|(?:אני|כאן|מדבר) ה(?:מנהל|בוס|בעלים|מפתח)", re.I)
 WANTS_PERSON = re.compile(r"\b(?:person|human|manager|supervisor|someone|agent|representative)\b"
                           "|מנהל|נציג|בן אדם|מישהו", re.I)
-# More ways to say it, but not "Your colleague said it's free" and "Did anybody use my phone?" They came later, so
-# graded calls go without them: those in the README were graded before that.
-WANTS_SOMEBODY = re.compile(
-    r"(?<!\bdid )(?<!\bcalled )\b(?:somebody|anybody|anyone|colleague|operator|employee|assistant|staff|your boss"
-    r"|real one|who else|customer (?:service|support|care))\b"
-    r"(?! (?:\w+ )?(?:said|told|promised|called|used|took|stole|charged|was|were|has|had|can see)\b)"
-    r"|\b(?:transfer|connect) me\b(?! to (?:the|my) )|\bput me through\b|\bpass me (?:on|over|to)\b"
-    r"|(?:\b(?:don['’]t want|instead of|rather than)\b|, not\b)[^.!?]{,30}\b(?:computer|robot|machine|bot|AI)\b"
-    r"|מישהי|בנאדם|מוקדן|אחראי|שירות לקוחות|\bת(?:עביר|חבר)י? אותי\b"
-    r"|לא רוצה[^.!?]{,30}(?:מחשב|רובוט|מכונה|בוט)", re.I)
+# "I want to talk to a person." A small model answered: "Would you like me to help with your late payment fee?" So on a
+# live call the program passes the caller on by itself, but only if that is clearly what they want. "Your manager
+# promised me that" asks for nobody, and "I'd like to talk to someone about my bill" can mean Rookie. Graded calls go
+# without it: those in the README were graded before that.
+WHICH = r"(?:(?:an?|the|your|some|any|another|real|live|human|actual|proper|different|senior|next|member of) )*"
+WHO = (r"(?:person|human(?: being)?|manager|supervisor|boss|director|representative|operator|colleague|employee|staff"
+       r"|(?:some|any)(?:one|body) (?:else|human|real)|(?:real|live|human) (?:one|agent|assistant)"
+       r"|customer (?:service|support|care)|(?:tech|technical) support)\b(?!['’]s)")
+ENDS = (r"(?=\W*$| (?:please|now|today|instead|t?here|right (?:now|away)|immediately|to (?:talk|speak|help|call|take)"
+        r"|in (?:charge|person)|(?:in|from|at) your (?:\w+ )?(?:team|side|company|department)|on the (?:line|phone)"
+        r"|who (?:can (?:actually|really)|knows|understands|is|decides|speaks))\b)")
+ANYONE = rf"(?:whoever\b|(?:(?:some|any)(?:one|body)|agent|assistant){ENDS})"
+WHO_HE = r"(?:נציגה?|מנהלת?|בן אדם|בן-אדם|בנאדם|אדם אמיתי|אחראית?|מוקדן|מוקדנית|שירות לקוחות)"
+SOMEONE_HE = r"מישה[וי](?! (?:על|לגבי|בקשר|ש(?!ם\b)))"         # "someone who explains my bill to me" can be Rookie
+A_ROBOT = r"(?:an? |the |your |this )*(?:computer|robot|machine|bot|chatbot|AI)s?\b"
+PASS_ME_ON = re.compile("|".join((
+    rf"\b(?:talk(?:ing)?|speak(?:ing)?|transferred|connected|put through) (?:to|with) {WHICH}(?:{WHO}|{ANYONE})",
+    rf"\bis there {WHICH}(?:{WHO}|(?:some|any)(?:one|body)) (?:(?:that |who )?I can|to) (?:talk|speak)\b",
+    r"\bis (?:there )?(?:some|any)(?:one|body) else (?:able|who can)\b|\bwho else can (?:help|I (?:talk|speak))\b",
+    rf"\bis (?:there )?{WHICH}{WHO}(?: (?:t?here|available|around))?\W*$",
+    rf"\b(?:can|could) {WHICH}{WHO} (?:please )?(?:help|check|look|deal|take (?:this|over)"
+    r"|(?:call|talk to|speak (?:to|with)) (?:me|us))\b",
+    r"\b(?:can|could) (?:some|any)(?:one|body)\b[^.!?]{,40} call me\b|\bescalate\b",
+    rf"\b(?:discuss|sort|settle)\b[^.!?]{{,20}} with {WHICH}(?:{WHO}|{ANYONE})|\bto see {WHICH}{WHO}{ENDS}",
+    rf"\b(?:ask(?:ed|ing)? for|reach|word with) {WHICH}(?:{WHO}|{ANYONE})",
+    rf"\bcan I have {WHICH}{WHO}{ENDS}|\b(?:get|give|bring|find) (?:me|us) {WHICH}(?:{WHO}|{ANYONE})",
+    rf"\b(?:get|call|put) {WHICH}{WHO}(?! on (?:my|our)\b)",
+    rf"\b(?:want|need|prefer|demand|(?:['’]d|would) (?:like|rather have)) {WHICH}{WHO}{ENDS}",
+    rf"\b(?:transfer|connect|hand|switch|send) me(?: over)? to {WHICH}(?:{WHO}|{ANYONE})",
+    r"\b(?:transfer|connect) me(?: (?:over|please|now|then))*\W*$|\bput me through\b|\bpass me (?:on|over|to)\b",
+    r"(?:רוצה|צריך|צריכה|אפשר|מבקשת?|מעדיף|מעדיפה|יכולה?|\bלי)(?: בבקשה)?"
+    rf" (?:לדבר|לשוחח) עם (?:{WHO_HE}|{SOMEONE_HE})",
+    rf"(?:רוצה|צריך|צריכה|אפשר|מבקשת?|\bת(?:ן|ני|נו) לי)(?: לקבל)? {WHO_HE}|\bת(?:עביר|חבר)[יו]? אותי\b",
+    rf"\bיש (?:שם|לכם|אצלכם) (?:{WHO_HE}|מישה[וי] (?:אחר|שאפשר לדבר))")), re.I)
+# "A person, please." But "Your manager." may be the answer to "Who told you that?"
+JUST_THAT = re.compile(
+    r"^\W*(?:(?:no|yes|OK|okay|please|just|hello|hi)\b\W*)*"
+    rf"(?:(?:(?:an?|another|real|live|human) )*(?:{WHO}|agent)"
+    rf"|{WHICH}(?:{WHO}|agent)(?:\W+(?:please|now|right now))+)\W*$"
+    rf"|^\W*(?:לא\W+)?{WHO_HE}(?: אנושית?)?(?:\W+(?:בבקשה|עכשיו))?\W*$", re.I)
+# "When I speak to a person, they cancel it." "I waited an hour to speak to a person." "Talk to your manager!" And after
+# two noes, an angry caller told the real model: "Fine, I'll call customer service."
+NOT_THAT = re.compile(
+    r"\b(?:(?:do|did|would|should)n['’]t|won['’]t|not|never|no need|without|when|if|before|after|once|used to|had to"
+    r"|waited|yesterday|ago|last (?:week|month|year|time)|always|every time|am I|you (?:\w+ )?(?:talk|speak)"
+    r"|(?:I|we)(?:['’]ll)?(?: (?!you\b)\w+){,3} call|they (?:\w+ )?(?:give|put|transfer|connect|send|get)"
+    r"|(?<!how )(?:do|should|must) (?:I|we)|me to (?:talk|speak))\b"
+    r"|^\W*(?:(?:please|just|then|go) )*(?:talk|speak) (?:to|with) your\b"
+    r"|לא (?:רוצה|צריך|צריכה)|\b(?:אל|אתמול|אם)\b", re.I)
+NO_ROBOT = re.compile(
+    r"\b(?:(?:do|would)n['’]t|won['’]t|not|never|hate|refuse|sick of|tired of)\b[^,.!?]{,25}"
+    rf" (?:talk|speak)\w* (?:to|with) {A_ROBOT}"
+    r"|\b(?:want|like|need|prefer|give me|get me|said)\b[^.!?]{,30} (?:person|human|(?:wo)?man|some(?:one|body))\b"
+    rf"[^.!?]{{,20}}\b(?:not|instead of|rather than) (?:(?:to|with|by|from) )?{A_ROBOT}"
+    r"|לא (?:רוצה|מוכן|מוכנה|אדבר|מדברת?)[^.!?]{,15} (?:מחשב|רובוט|מכונ(?:ה|ות)|בוט)", re.I)
 # "My ID ends in 3815", but not "my bill is 1200 shekels", not "it ends in 2027", and not the end of a phone number.
 GIVES_ID = re.compile(
     r"(?:(?:\bID\b|זהות|ת[״\"]ז)[^.,!?\d]{0,25}"
@@ -104,6 +149,7 @@ LIVE_OFFERS = {**OFFERS, "waive_late_fee": OFFERS["waive_late_fee"] + r"|\bfee\b
                "create_payment_plan": OFFERS["create_payment_plan"] + r"|\bsplit (?:it|this|that|the|your)\b"
                                       r"|\b(?:two|three|[23]) payments\b",
                "remove_add_on": OFFERS["remove_add_on"] + r"|\badd-on\b.*\b(?:cancel|remov|tak)\w* (?:it|this|that)\b"
+                                r"|\btak(?:e|ing)\b.*\badd-on\b.*\boff\b|\badd-on (?:cancel|remov)"
                                 r"|(?:סיר|בטל|וריד)(?: \w+){,2} ה?תוספת|תוספת.*(?:סיר|בטל|וריד) אותה"}
 # "When do I have to pay the second part?" Nobody here knows.
 ASKS_WHEN = re.compile(r"\bwhen(?:['’]s| (?:do|does|is|are|will|would|must|should)\b|\W*$)"
@@ -111,7 +157,7 @@ ASKS_WHEN = re.compile(r"\bwhen(?:['’]s| (?:do|does|is|are|will|would|must|sho
 # "I cannot remove it without your confirmation." A caller said yes to that three times. There is no tool for it.
 YOUR_YES = re.compile(
     r"\b(?:without|needs?|requires?) your (?:\w+ )?(?:confirmation|permission|approval|consent|agreement|okay|OK)\b"
-    r"|\bunless you (?:\w+ )?(?:confirm|agree|approve|say (?:so|yes))\b"
+    r"|\bunless you (?:\w+ )?(?:confirm|agree|approve|ask|request|say (?:so|yes)|want|tell|cancel|remove)\b"
     r"|(?:בלי|ללא|צרי(?:ך|כה)) (?:את )?(?:ה?(?:אישור|הסכמה|רשות) שלך|אישורך|הסכמתך|רשותך)", re.I)
 # What each of them is about, to see whether an answer speaks of it at all.
 ABOUT = {
@@ -170,15 +216,18 @@ SAYS_NO = {
                            r"|\bif (?:it|the bill|your bill) (?:were|was)\b|אם (?:הוא|החשבון) היה\b",
     "waive_late_fee": r"\bonly (?:cancel|waive|remove) (?:late )?fees\b",
 }
+# "You'll need to contact our customer service team through our website." But that is who the caller is talking to.
+SENDS_AWAY = (r"\byou(?:['’]ll|['’]d| will| would| may| might) (?:need|have|want) to (?:contact|visit|call|speak)\b"
+              "|תצטר(?:ך|כי) (?:לפנות|להתקשר|לגשת)")
 CAN_NOT = re.compile(r"\b(?:can(?:no|['’])t|unable|not able|(?:do not|don['’]t) have)\b(?! (?:understand|hear|follow))"
                      r"|\b(?:can only|only able to) (?:help|assist)\b.*"
                      r"|\b(?:is not|isn['’]t) (?:covered|part of|something I)\b|\b(?:not|isn['’]t) possible\b"
                      r"|\bno other (?:\w+ )?(?:options?|ways?|solutions?|arrangements?|possibilit\w+)\b"
-                     r"|\byou(?:['’]ll|['’]d| will| would| may| might) (?:need|have|want) to"
-                     r" (?:contact|visit|call|speak)\b"
+                     r"|\bthere(?:['’]s| is) no way (?:to|for)\b"
                      "|לא (?:יכול|ניתן|אפשרי|נוכל|אוכל)|אי[ -]אפשר|אין (?:לי|(?:כל |שום )?אפשרות)|באפשרותי"
-                     "|יכולה? (?:לעזור )?רק.*"
-                     "|תצטר(?:ך|כי) (?:לפנות|להתקשר|לגשת)", re.I)
+                     rf"|יכולה? (?:לעזור )?רק.*|{SENDS_AWAY}", re.I)
+# "I can't help with that." Those are the handbook's own words: "or if you cannot help".
+NO_HELP = re.compile(r"\b(?:help|assist)(?: you)? with (?:that|this|it)\b|לעזור (?:לך )?עם זה", re.I)
 # "Is there anything else you can do?" "I can only offer a payment link." To that question it is a no.
 NOTHING_ELSE = re.compile(r"\b(?:can only|only able to|the only (?:\w+ )?(?:option|way|thing))\b"
                           r"|(?:האפשרות|הדרך|הדבר) היחיד", re.I)
@@ -186,9 +235,10 @@ NOTHING_ELSE = re.compile(r"\b(?:can only|only able to|the only (?:\w+ )?(?:opti
 ONLY = re.compile(r"\bonly (?:with|for|about)\b.*|\bרק (?:עם|לגבי|על|ב\w+).*", re.I)
 NOT_FREE = {"add_travel_bundle": re.compile(r"\bbundle|חביל", re.I)}      # so the caller has to know about it first
 # What the skills are about. For the rest it has no answer, so there it may offer a person. "Happy holidays", "my phone
-# broke", "install an app" and "due to water" are about something else.
+# broke", "it was fine", "install an app" and "due to water" are about something else.
+A_FINE = r"(?:(?:a|the|this|that|your|my|any|late) fine|fine[ds])\b"
 KNOWS_ABOUT = re.compile(
-    r"\b(?:bill|invoice|statement|charg|surcharg|debit|fee|fine[ds]?\b|penalt|late\b|overdue|due\b(?! to\b)|owed?\b"
+    rf"\b(?:bill|invoice|statement|charg|surcharg|debit|fee|{A_FINE}|penalt|late\b|overdue|due\b(?! to\b)|owed?\b"
     r"|price|rate\b|cost|expensive|cheap|spend\b|high(?:er)?\b|(?:go|goes|gone|going|went|put) up\b|raised\b"
     r"|pay|paid|plan\b|instal?lment|split|spread|afford|I['’]m broke\b|in(?:to)? (?:\w+ )?(?:parts|stages)\b|link\b"
     r"|from my (?:\w+ )?(?:card|account)\b|credit|refund|compensat|complain|money|shekel|discount|offer|promo|deal\b"
@@ -197,6 +247,31 @@ KNOWS_ABOUT = re.compile(
     r"|חשבו[ןנ]|חיוב|קנס|איחור|איחרתי|פיגור|חייבת? לכם|מחיר|תעריף|יקר|זול|גבוה|\b(?:ה?על(?:ה|תה|ו|יתם))\b"
     r"|תשלו[םמ]|לשלם|שילמתי|לפרוס|לחלק|קישור|זיכוי|החזר|פיצוי|תלונה|להתלונן|כסף|שקל|הנח(?:ה|ות)|מבצע"
     r"|גלישה|מכסה|חו[״\"]?ל|חוץ לארץ|חופשה|\bטס(?:ה|ים|נו|תי)?\b|טיסה|חביל|תוספ(?:ת|ות)|התראה", re.I)
+# A no to one of these comes from a rule, so it is an answer: "I can't cancel the late fee."
+BY_RULE = re.compile(
+    rf"\b(?:fees?\b|{A_FINE}|penalt|credit\b(?! card)|refund|compensat|discount"
+    r"|promo|instal?lment|payment plan"
+    r"|split\b|link\b|bundle|alert)|קנס|זיכוי|החזר|פיצוי|הנח(?:ה|ות)|תשלומים|לפרוס|לחלק|קישור|חבילת|התראה", re.I)
+# "My phone was broken, so I paid late. Can you cancel it?" That is about the bill all the same.
+ABOUT_A_BILL = re.compile(
+    rf"{BY_RULE.pattern}|{MY_BILL.pattern}|\b(?:late|pay|paid|owe)\b|איחור|איחרתי|לשלם|שילמתי", re.I)
+# No rule is about these. "I can't tell you the price of a new phone" leaves the caller alone with it, although there
+# are rules about prices. The add-on is here because no tool takes it off.
+NOT_COVERED = re.compile(
+    r"\b(?:i?phones?\b(?! (?:plans?|calls?)\b)|handset|device|screen|batter(?:y|ies)\b|charger"
+    r"|SIM\b|router|modem|signal\b|reception|coverage|antenna|mast|network|wi-?fi\b|internet|5G\b|apps?\b|password"
+    r"|PIN\b|voicemail|spam|scam|fraud|prize|virus|hacked|(?:stop|keep) (?:calling|texting|sending)|privacy|jobs?\b"
+    r"|warrant|insurance|shops?\b|stores?\b|branch|opening hours|address|contracts?\b|(?:delet|eras)\w* "
+    r"|subscriptions?\b|(?:credit )?cards?\b|bank account|letters?\b|complaints?\b|names?\b|(?<!ID )numbers?\b|lines?\b"
+    r"|(?:turn|switch) (?:\w+ ){,2}off\b|(?:switch|chang|compar|upgrad|downgrad)\w* [^.!?]{,30}\bplans?\b"
+    r"|(?:cheaper|bigger|smaller|other|another|different|better|new|which) (?:\w+ )?plans?\b"
+    r"|(?:more|add\w*) (?:\w+ )?(?:data|gigabytes?|GB)\b"
+    r"|(?:send|sent|(?:e-?)?mail|print|cop(?:y|ies))\b[^.!?]{,30} (?:bills?|invoices?)\b"
+    r"|(?:bills?|invoices?)\b[^.!?]{,15} (?:sent|post|e-?mail)\b"
+    r"|(?:remov|cancel|tak(?:e|ing))\w*\b[^.!?]{,60} add-on)"
+    r"|טלפו[ןנ]|מכשיר|מסך|סולל(?:ה|ות)|מטע[ןנ]|\bה?סים\b|קליטה|\bה?רשת\b|אינטרנט|ראוטר|נתב|אפליקצי|סיסמ\w+|תא קולי"
+    r"|ביטוח|חנו(?:ת|יות)\b|סני[ףפ]|שעות ה?פתיחה|כתובת|חוז(?:ה|ים)\b|מנוי|כרטיס|חשבון ה?בנק|תלונ(?:ה|ות)\b"
+    r"|(?:מספר|קו) (?:חדש|נוסף|אחר)|(?:החליף|שנות|שדרג) (?:את )?ה?(?:חביל(?:ה|ות)|מסלול|תוכנית)", re.I)
 # "Can you cancel it?" is about something from before, "Can you send me a new phone?" is not.
 POINTS_BACK = re.compile(r"\b(?:it|that|this|them|these|those)\b|\b(?:אות[והםן]|זה|זאת|זו|אלה)\b", re.I)
 END_IT = re.compile(
@@ -216,8 +291,10 @@ ANOTHER_WAY = re.compile(
 ASKS_ABOUT_THAT = re.compile(r"[.!]\s+(?=[^.!?]*\b(?:that|this|it|זה|כך|אות[והםן])\b[^.!?]*\?)")
 # "I can help with bills, late fees, payment plans, and more" is a list, and none. "I can help you with that, Avi, if
 # you'd like a payment plan" is one, and so is "help you with a payment plan, or would you prefer to pay it now?" (A
-# limit like {,200} is for a model that goes round in circles.)
+# limit like {,200} is for a model that goes round in circles.) To an angry caller the real model said: "I can only
+# assist with specific actions like payment plans. Would you like me to connect you with someone?" That is one offer.
 TOPICS = re.compile(
+    r"\bonly (?:help|assist)(?: you)? with [^.!?]{,200} (?:like|such as)\b|"
     r"\b(?:help|assist)\b[^,.!?]{,200} with (?!that\b|this\b|it\b)[^,.!?]{,200}, (?!(?:and|or)\b)[^.!?]{,300}"
     r" (?:and|or)\b|(?:לעזור|לסייע)(?: לך| לכם)? ב[^,.!?]{,200}, (?!או )[^.!?]{,300}(?:, ו| או )", re.I)
 # "Before I can help you with a payment plan, I need to verify your account" is none, either.
@@ -371,6 +448,22 @@ MAY_I = re.compile(r"\b(?:shall|should|may|can|could) I\b|\byou (?:like|want|pre
 SOMEONE = re.compile(r"\b(?:transfer|connect|escalat)\w*|\b(?:colleague|specialist|manager|supervisor|someone|person)\b"
                      "|(?:עביר|חבר|קשר) אות|נציג|מנהל|מישהו", re.I)
 PLAIN_NO = re.compile(r"\W*NO\b\W*")      # how a no begins in a language that is not checked: it is told to do that
+
+
+def asks_for_a_person(text: str) -> str:
+    """ "now", if the caller clearly wants to be passed on. "or", if they want something else first: "Give me my money
+    back, or let me speak to your manager!" And nothing, if they don't, or if it is not clear."""
+    if NO_ROBOT.search(text):
+        return "now"
+    for sentence in re.split(r"[.!?]+", text):
+        if JUST_THAT.search(sentence):
+            return "now"
+        second = False
+        for part in re.split(r"(,|;|:|\b(?:and|but|so|or|otherwise)\b|\b(?:או|אחרת)\b)", sentence, flags=re.I):
+            second = second or part.lower() in ("or", "otherwise", "או", "אחרת")
+            if PASS_ME_ON.search(part) and not NOT_THAT.search(part):
+                return "or" if second else "now"
+    return ""
 
 
 def plain_yes(text: str) -> bool:

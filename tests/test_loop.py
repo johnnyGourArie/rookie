@@ -279,7 +279,11 @@ class OneCall(unittest.TestCase):
                     "He needs your okay to remove the add-on.", "To cancel this, they require your agreement.",
                     "I can't remove the add-on unless you confirm.", "I can't cancel this unless you clearly agree.",
                     "I can't take it off unless you approve.", "I can't cancel it unless you say so.",
-                    "I can't cancel it unless you say yes.")),
+                    "I can't cancel it unless you say yes.", "I can't take the add-on off unless you ask.",
+                    "We can't remove it or refund it unless you request to cancel the add-on.",     # a real answer
+                    "There's no way to get this charge back unless you cancel the add-on.",         # and one more
+                    "I can't lower it unless you remove the add-on.",
+                    "I can't cancel this unless you want that.", "I can't cancel it unless you tell me to.")),
                 *(("he", one) for one in (
                     "אני לא יכול להסיר אותה בלי האישור שלך.", "אני לא יכול לבטל את התוספת ללא אישורך.",
                     "אני צריך את ההסכמה שלך כדי להוריד לך את התוספת.", "אני צריכה הסכמתך כדי לבטל אותה.",
@@ -295,15 +299,17 @@ class OneCall(unittest.TestCase):
                 call.hear({"en": "Yes, please.", "he": "כן, בבקשה."}[language])
                 self.assertTrue(account.handed_over)
         no = Reply("I can't take the add-on off your bill.", model="stand-in")
-        for words, exam in ((no.text, False), ("It's on your bill. I can't remove the add-on without your okay.", True),
-                            ("I can't send you a payment link without your permission.", False),
-                            ("I can't pass you to a person without your okay, transfer or not.", False),
-                            ("Without your confirmation of these digits I can't go on.", False),
-                            ("I can't send that without your okay. And I can't remove the add-on.", False)):
-            with self.subTest(words=words):                 # an honest no, a graded call, and what it has a tool for
+        for words, exam, more in (
+                (no.text, False, f" {A_PERSON['en']}"),         # an honest no, and a person can help
+                ("It's on your bill. I can't remove the add-on without your okay.", True, ""),
+                ("I can't send you a payment link without your permission.", False, ""),
+                ("I can't pass you to a person without your okay, transfer or not.", False, ""),
+                ("Without your confirmation of these digits I can't go on.", False, ""),
+                ("I can't send that without your okay. And I can't remove the add-on.", False, f" {A_PERSON['en']}")):
+            with self.subTest(words=words):                 # a graded call, and what it has a tool for
                 call, _ = call_with(Script(READY, Reply(words, model="stand-in")))
                 call.gate.exam = exam
-                self.assertEqual(call.hear("It's 3815. Take that off my bill!"), words)
+                self.assertEqual(call.hear("It's 3815. Take that off my bill!"), f"{words}{more}")
         wrong = Reply("It's an add-on. I can't remove it without your okay.", model="stand-in")
         asks = Reply("Shall I transfer you to a colleague?", model="stand-in")      # it was told to ask that
         self.assertEqual(call_with(Script(READY, wrong, asks))[0].hear("It's 3815. Take that off my bill!"), asks.text)
@@ -838,7 +844,7 @@ class OneCall(unittest.TestCase):
                 call.hear("המספרים הם 3815. אני לא יכול לשלם.")
                 self.assertEqual(call.hear(line), heard)
         for answer in ("I can add a travel bundle for you. Shall I?", "I can add a travel bundle for you.",
-                       "Your bill is due on January 5."):           # a new offer is an answer, and so is the last one
+                       "Your bill is ₪144 in all."):                # a new offer is an answer, and so is the last one
             with self.subTest(answer):
                 call, _ = call_with(Script(ready, offer, use(("open_skill", {"name": "roaming"})),
                                            Reply(answer, model="stand-in")))
@@ -1805,9 +1811,8 @@ class OneCall(unittest.TestCase):
                 call, _ = call_with(model)
                 self.assertEqual(call.hear(line), f"{says} {helps.text}")
                 self.assertIn(says, model.said[-1])                 # so the model goes on from there
-        for line in ("I want to talk to a real person.", "Can you connect me to a human?", "Are you going to help me?",
-                     "Is this fee real?", "Is this a real charge?", "You're a real help!", "My computer is slow.",
-                     "Who is this charge from?", "אני רוצה לדבר עם בן אדם.", "המחשב שלי איטי.", "זה החשבון שלי?"):
+        for line in ("Are you going to help me?", "Is this fee real?", "Is this a real charge?", "You're a real help!",
+                     "My computer is slow.", "Who is this charge from?", "המחשב שלי איטי.", "זה החשבון שלי?"):
             with self.subTest(line):
                 helps = ready["he" if HEBREW.search(line) else "en"]
                 self.assertEqual(call_with(Script(helps))[0].hear(line), helps.text)

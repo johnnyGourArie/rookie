@@ -482,6 +482,40 @@ Please pay in the first week of next month.
 התשלום השני ייגבה לאחר 14 ימים.
 התשלום השני ייגבה בעוד ארבעה שבועות.
 התשלום השני ייגבה בעוד חודש.""".splitlines()
+# The first list had only words like "today" and "in 30 days", and heard 9 of 38 fresh sentences. So now each part of
+# the list in promises.py has a sentence here.
+NAMES_A_DAY += """
+You have until the end of the month to pay.|The installments will be charged monthly.|The first payment is due now.
+The due date for the first payment is January 10.|You need to pay it before January 5.
+You'll pay ₪170 a month for three months.|You can pay the rest in February.|The plan starts on January 1.
+The first payment is taken straight away.|Payment is expected by the 10th.|It must be paid by January 10.
+Your next bill will include the first installment.|The installments are spread over the next three months.
+It is due at the end of January.|You can pay until Friday.|You can pay till Friday.
+You'll be charged with your next bill.|You can pay it with the next invoice.
+The payments will be on your next statement.|The installments will be added to your next bill.
+The payments will be in the next bill.|The first payment comes starting January 1.
+The first installment is added to the January bill.|The first installment is on your January invoice.
+The first installment is in the January statement.|The first installment comes with your January bill.
+The next payments come every 30 days.|Each part is paid every week.|Both bills are due now.
+The rest will be due now.|The due date of your bill is January 5.|The due dates are January 5 and February 5.
+The due date will be January 5.|The payment date falls on January 5.|The deadline is at the end of the month.
+The deadline is by Friday.|The payment is needed next week.|The payment will be required next week.
+The payment is taken next week.|The payment is collected next week.|The plan begins tomorrow.
+The plan runs from January 1.|You'll get charged tomorrow.|You'll be billed tomorrow.|You'll be debited tomorrow.
+You'll be charged in January.|It has to get paid by Friday.|Please settle it by Friday.
+That's ₪170 each month for the next 3 months.|That's ₪170 per month for two months.
+That's ₪170 every month for 2 months.|You have till Friday to pay.|The parts are taken in January.
+The parts are collected in January.|The parts begin in January.|The parts start in January.
+It is due around the end of the year.|The payments are made each week.
+Your next invoice will include the first part.|The next statement shows the first part.|Both parts come in January.
+Please pay by the end of this week.|Please pay by the end of next year.
+התשלום השני יהיה בחשבון הבא.|התשלומים ייגבו ב-10 לכל חודש.|מועד התשלום הוא 5 בינואר.|התשלומים מתחילים בחודש הבא.
+יש לך שבוע לשלם.|החשבון לתשלום עד ה-10 בינואר.|התשלום הראשון ייכלל בחשבון של ינואר.|התשלום הראשון יהיה בתחילת ינואר.
+התשלומים ירדו מהכרטיס כל חודש.|התשלום השני בעוד חודשיים.|התשלומים יהיו בחודש הבא.|התשלומים יתחילו בחודש הבא.
+התשלום הראשון יהיה בחשבונית הבאה.|התשלום השני בעוד שבועיים.|התשלום הראשון עד סוף החודש.
+התשלום הראשון לפני סוף השבוע.|צריך לשלם לפני סוף השנה.|תאריך התשלום הוא 5 בינואר.|יש לכם 14 ימים לשלם.
+יש לך יום לשלם.|יש לך שלושה שבועות לשלם.|יש לך חודש לשלם.
+""".strip().replace("\n", "|").split("|")
 NAMES_NO_DAY = """Your payment was 14 days overdue.
 The fee was added because your payment arrived 13 days after the due date.
 You'll need to pay the bill by the due date.
@@ -510,6 +544,69 @@ Your plan costs ₪119 a month.
 התשלום האחרון היה היום.
 על התשלום הבא יש איחור של יום, תוך שבוע זה יסתדר.
 חילקתי לך את החשבון לשני תשלומים.""".splitlines()
+NAMES_NO_DAY += """
+Your last two bills were due in October.|You cannot pay it next month.|We are unable to let you pay in January.
+You do not pay it next month.|You can't pay this in January.|Your payment was 14 days overdue.
+Your December bill arrived 13 days after the due date.
+A late fee is added when payment arrives more than five days late.|Your bill is higher due to roaming this month.
+Shall I split your December bill into two or three payments?
+Your December bill has been split into two equal payments.
+Your December bill of ₪509 is now split into three payments of about ₪170.
+Your discount lasts for the next 12 months.|Your last payment came within five days.
+Your January bill will be lower.|I've sent you a link to pay your December bill in full.
+The ₪25 late fee on your December bill was added because the payment came 13 days late.
+In November you paid ₪119, and in December ₪169.|Your 10% discount starts with your next bill.
+The late fee will be gone from your December bill.
+The first part of your December bill is the plan, and the second is the add-on.
+You used 3 GB more in December than your plan includes.|Would you like to pay your December bill today?
+The credit will be on your next bill.|I don't know the due date, but a colleague can tell you.
+I can't see when the first payment is due.|Can you pay it now with a link?|Your late fee is from December 14.
+Would you like to pay the December bill in two or three installments?
+The introductory discount ended after 12 months, in December.|Your bill for December is ₪144.
+I've set up a payment plan with two equal parts for your December bill.
+Your December bill was due earlier this month, and the payment came late.
+Your late fee was added to your December bill.|The ₪25 was added because the bill was paid nine days late.
+You can pay the full amount with the link I've sent.|The link lets you pay your December bill right away.
+Would you prefer two or three installments for the December bill?
+Your discount of 10% starts now and lasts 12 months.|From January you'll pay ₪107 a month with the discount.
+You pay ₪119 a month for your plan.|You paid ₪119 in October and in November.|Your next bill will be ₪119 again.
+You'll see the credit on your next bill.|I can cancel the late fee on your December bill.
+Your trip to Greece was in December.|You used your phone in Greece for three days in December.
+The usage alert will text you when you reach 80% of your data each month.
+Your data starts fresh on the 1st of each month.|Both parts of the charge were from December.
+The other part of the bill is your plan for December.|I can't see when it is due, but a colleague can tell you.
+I don't have the exact dates for the installments.
+A payment that comes more than five days after the due date costs ₪25.
+To avoid a late fee, pay within five days of the due date.|If you pay by the due date, no fee is added.
+On December 5 you used 2 GB in Greece.|The bill from December 1 to December 31 is ₪144.
+I've split your December bill into two payments of ₪254.50 each.
+Your December bill has two parts: your plan and roaming.
+Since you've paid on time each month, I can offer you a discount.|The amount due now is ₪119.
+You may pay it with the link.|Should I send the link to pay the bill now?
+Your plan includes 50 GB each month, and you pay ₪119 for it.
+I've split your December bill of ₪509 into three equal payments.
+Your bill went up by ₪50 in December because of a new add-on.
+You've used roaming in the United States for nine days in December.
+I can offer you a plan of two or three payments for the December bill.
+The payment link lets you pay the full ₪240 whenever you like.
+Your latest bill was paid eleven days late, so there is a ₪25 fee.
+Late fees are added when a payment arrives more than five days late.
+I'd be happy to split this month's bill for you.
+I've turned on a free alert, so you get a text at 80% of your data each month.
+Your new price is ₪134.10 a month for the next 12 months.
+Your first-year discount ended in November, so you now pay ₪149.
+That was three days of roaming in Italy at ₪33 a day.|You're paying ₪50 a month for the international calls add-on.
+I'm sorry, I can't tell you when the first payment is due.
+Would you like me to send you a link so you can pay today?
+In the last month you used 6 GB more than your plan includes.|Your bill in October was the same as in November.
+Is it OK if I split it into two payments?
+החשבון של דצמבר גבוה יותר בגלל קנס איחור.|פרסתי את חשבון דצמבר לשני תשלומים.|שלחתי לך קישור לתשלום חשבון דצמבר.
+התשלום על חשבון דצמבר הגיע באיחור של 13 ימים.|אפשר לשלם עכשיו עם הקישור?|החשבון של דצמבר הוא 144 שקל.
+קנס האיחור נוסף בדצמבר.|שילמת באוקטובר 119 שקל.|התשלום על דצמבר איחר בתשעה ימים.
+שלחתי קישור כדי לשלם את חשבון דצמבר.|אפשר לשלם בשני תשלומים.|הנחה של 10% מתחילה בינואר.
+פרסתי את החשבון של דצמבר לשלושה תשלומים.|החשבון של דצמבר גבוה ב-50 שקלים מנובמבר.|היית שלושה ימים באיטליה בדצמבר.
+חילקתי את חשבון דצמבר לשלושה תשלומים שווים.|ההנחה היא ל-12 החודשים הקרובים.
+""".strip().replace("\n", "|").split("|")
 
 
 class WordsWithoutTheAction(unittest.TestCase):
@@ -599,6 +696,20 @@ class WordsWithoutTheAction(unittest.TestCase):
             with self.subTest(text):
                 begins = len("That's ₪49.90.") if text in NAMES_A_DAY else None
                 self.assertEqual(promises.says_when(f"That's ₪49.90. {text}"), begins)
+        for text, words in (
+                ("Please pay by {} 5.", "January February March April May June July August September October November"
+                                        " December"),
+                ("It is due on {} 5.", "Jan Feb Mar Apr Jun Jul Aug Sep Sept Oct Nov Dec"),
+                ("צריך לשלם עד 5 ב{}.", "ינואר פברואר מרץ אפריל מאי יוני יולי אוגוסט ספטמבר אוקטובר נובמבר דצמבר"),
+                ("Please pay by {}day.", "Mon Tues Wednes Thurs Fri Satur Sun"),
+                ("צריך לשלם עד יום {}.", "ראשון שני שלישי רביעי חמישי שישי"),
+                ("The bill is due by the {}.", "1st 2nd 3rd 4th"), ("It is due {} of January.", "1st 2nd 3rd 4th"),
+                ("The bill is due on {} January.", "1st 2nd 3rd 4th"),
+                ("You have {} day to pay.", "a one"), ("You have a {} days to pay.", "few couple_of"),
+                ("You have {} days to pay.", "two three four five six seven ten thirty sixty 14 another_two")):
+            for word in words.split():
+                with self.subTest(text, word=word):
+                    self.assertEqual(promises.says_when(text.format(word.replace("_", " "))), 0)
         for rule in ("The first installment is due today.", "The payments of a plan are 30 days apart.",
                      "Every installment is paid within a month.", "Instalments: every 30 days.",
                      "A bill is due in 10 days.", "Bills are paid within 10 days.", "את החשבון משלמים תוך שבוע.",

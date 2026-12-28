@@ -1,0 +1,287 @@
+"""Who gets a person: callers who ask for one, and callers with a wish that no rule is about.
+
+Each sentence is here for a part of the lists in hearing.py: take that part out, and one of these tests fails.
+"""
+import unittest
+
+from rookie.config import HEBREW
+from rookie.hearing import asks_for_a_person
+from rookie.lines import A_PERSON, HANDOVER
+from rookie.models import Reply
+
+from .helpers import Script, use
+from .test_loop import CANCEL, READY, call_with
+
+
+def rows(text):
+    return text.strip().replace("\n", "|").split("|")
+
+
+# "I want to talk to a person" and four more are from calls with the real model. It did not pass on two of them.
+WANTS_ONE = rows("""
+I want to talk to a person.|I want to speak to a human being.|Can I speak to somebody?|Let me speak to your manager!
+Give me somebody who knows what they are doing.|Put me through to a person.|Transfer me to an agent.
+Connect me to a representative.|I'd prefer a person.|I don't want to speak with an AI.
+Is there anybody else I can speak to?|I would like to be transferred to a person.|Can you put a human on the line?
+Is there a human there?|I'd like to speak with your supervisor, please.|Is a manager available?
+Can someone human help me?|I refuse to talk to an AI.|Switch me to a person.|Can I have a human, please?
+May I speak to an actual person?|Could I speak with somebody in person?|I want a real person to help me.
+Get me any supervisor.|Is there some manager I can speak to?|I want another representative.|Give me a live person.
+I want to talk to a proper manager.|Let me talk to a different person.|I want to speak to a senior manager.
+Transfer me to the next operator.|I want to talk to a member of staff.|I want a human being.|Give me somebody real.
+Give me a real one.|I want to talk to a live agent about my bill.|I want customer support.|Give me customer care.
+I want to talk to tech support.|Give me technical support.|I want to speak to the director.
+Can I talk to an employee?|I want a person now.|I need a manager right away.|I need a manager right now.
+I want a person today.|I'd like a human instead.|I demand a supervisor immediately.|I would like a manager please.
+Find me someone to talk to.|Get me someone to speak to.|Find me somebody to call me.
+Get me someone to take this call.|Let me speak to someone from your company.|Give me someone from your side.
+Get me someone on the phone.|Get me somebody on the line.|Give me someone who can really help.
+Give me someone who can actually do something.|Give me someone who understands this.
+Let me talk to someone who is in charge.|Let me talk to someone who decides.|Give me someone who speaks English.
+Can I speak to anyone there?|Can I talk to an assistant?|I don't want to talk to the computer.
+I won't talk to your bot.|I hate talking to this machine.|I don't want to speak to a chatbot.
+I'd prefer talking to a person.|How about speaking with a manager?|I want to be put through to a manager.
+I'd like to be connected to a colleague.|Is there someone I can talk to?|Is there anybody that I can speak to?
+Is there anyone who I can talk to?|Is there a manager to speak to?|Is anybody else able to help me?
+Is there someone else who can do it?|Who else can help me?|Who else can I talk to?|Who else can I speak to?
+Is a supervisor around?|Could a manager please call me?|Can a human speak with me?|Can a human take this call?
+Can a colleague check it?|Can your manager look at this?|Can a supervisor deal with this?|Can I get a person?
+Give us a person.|Bring me your boss.|I'd rather have a person.|Pass me to a colleague.|Send me to a person.
+Hand me over to a person.|Transfer me please.|Transfer me now.|Transfer me over.|Connect me then.
+Pass me on, please.|Pass me over.|Yes, a human.|OK, a manager.|Okay, an operator.|Please, a person.
+Hello, a representative.|Hi, customer service.|Real person.|Manager now!|Manager right now!
+I would not talk to a robot.|I never talk to robots.|I'm sick of talking to machines.
+I'm tired of talking to robots.|I'd like a woman rather than a bot.|I prefer a woman, not a robot.
+Give me a man, not a machine.|Get me a woman, not a bot.|I said a woman, not an AI.
+I want to be helped by a person, not by a robot.|I want to hear from a human, not from a machine.
+I want a human operator.|I want a human assistant.|Human operator.|Live operator.|No, just a person please.
+The agent, please.|Another agent.|I wouldn't talk to a robot.|I need somebody who can think, not a robot.
+I'd like someone with a brain instead of a machine.|I want to talk to a woman, not to a robot.
+I'd like to talk to a man, not with a machine.|I want you to call a manager.
+I'd like to speak with somebody in your billing team.|Get me someone at your department.
+Let me talk to someone from your sales department.|Let me talk to whoever is in charge.
+I'm asking for a human, for the third time.|I asked for a manager!|Could somebody from customer service call me?
+Can anyone from your side call me?|I'd prefer to discuss this with a human.|I want to sort this out with a manager.
+I'd like to settle this with someone in charge.|May I have a word with your manager?|I demand to see your boss.
+Escalate this, please.|How do I reach a human?|Can a colleague take over?|Can a person speak to us?
+Can a person talk to us?|I need to reach someone in charge.
+אני רוצה לדבר עם נציג אנושי.|תן לי לדבר עם מישהו אחר.|נציג, בבקשה.|אני לא מוכן לדבר עם מחשב.
+אני צריכה לדבר עם אחראי.|אני רוצה לדבר עם אדם אמיתי ולא עם מכונה.|יש שם מישהו שאפשר לדבר איתו?|תחבר אותי למוקדן.
+אני מבקשת לדבר עם מנהלת.|תנו לי מנהל!|תני לי מנהל בבקשה.|אפשר בבקשה לדבר עם בן אדם?|אני מעדיף לדבר עם בן אדם.
+תעביר אותי למישהו אחר.|מנהל, עכשיו!|אני רוצה בן-אדם.|תן לי בנאדם.|אני רוצה לדבר עם מוקדן.|אפשר מוקדנית?
+תן לי שירות לקוחות.|אפשר לדבר עם מישהו שם?|אני צריך לדבר עם מנהל.|אני מעדיפה לדבר עם נציג.|אני יכול לדבר עם מישהו?
+אני רוצה לשוחח עם נציג.|תן לי נציג.|אני צריך נציג.|אני צריכה מנהל.|אני מבקש נציג.|יש לכם מנהל?|יש אצלכם מישהו אחר?
+לא, נציג.|נציג אנושי.|אני לא מוכנה לדבר עם רובוט.|אני לא אדבר עם מחשב.|לא רוצה מכונה.|לא רוצה בוט.|אפשר לקבל נציג?
+אני לא מדבר עם מכונות.
+""")
+OR_ELSE = rows("""
+Give me my money back or let me speak to your manager!|Cancel this fee, or I want to talk to a supervisor.
+Either you fix this or you get me a manager.|Take it off my bill, otherwise put me through to your boss.
+תחזירו לי את הכסף או תעבירו אותי למנהל!|תבטלו את זה, אחרת תנו לי לדבר עם מנהל.
+""")
+# The first of these is from a real call too. An earlier list took it for a wish.
+WANTS_NONE = rows("""
+Fine, I'll call customer service, but don't think this fixes anything!|You should talk to your boss.
+When I speak to a person, they always cancel it.|Am I talking to a human?|Don't pass me to somebody else, please.
+Give me a manager's discount.|I didn't want to talk to a person.|I wouldn't talk to a manager about that.
+I won't talk to a manager.|I will not talk to a manager.|You shouldn't put me through to a person.
+I was transferred to a manager last week.|I was connected to a person last month.
+I was put through to your boss last year.|Last time I was transferred to a human.|Did you speak to your manager?
+I never get a person.|No need to talk to a manager.|Can you do it without me talking to a person?
+If I talk to a person, will it be faster?|I want it done before I talk to a manager.
+After I was transferred to a person, the line went dead.|I was connected to a manager once.
+I used to talk to a person here.|I had to talk to a manager for that.|I waited an hour to speak to a person.
+Yesterday I was transferred to a manager.|I was connected to a manager an hour ago.|Please talk to your manager.
+Just speak with your boss.|Then talk to your supervisor.|Go talk to your manager.|We call customer support for that.
+They put me through to a person who hung up.|They just transfer me to another person.|They give me another person.
+They connect me to an operator.|They send me to a colleague.|They get me a manager.
+You give me another person every time.|I'm always transferred to another person.
+Do I need to talk to a manager to get a discount?|Should I talk to a manager?|Must we talk to a manager for that?
+Do you want me to talk to your manager?|Shall we ask me to speak to a person?
+I want to put another person on my contract.|Can you put another person on our plan?|I want the employee discount.
+Your manager.|The previous agent.|I do not want to speak to a manager.|Will you talk to your manager?
+I'm not asking to talk to a person.|Talk to your manager!|I call customer service every month.
+I will have to call customer service again.|They always give me a different person.|Is anyone else using my data?
+Is there anyone else on my plan?|Can another person call from my phone?|Can another person take my plan?
+Could anyone have used my phone?|Can somebody explain why it went up?|Let me discuss this with my manager first.
+I'd like to discuss my bill with you.|I can't reach my son, he has no signal.|I need a human answer, not a script.
+I was told by a representative that it's free.|What can a manager do about it?|I'll ask my manager and call back.
+Is it one person per line?|My wife wants to talk to you about her phone.
+I talked to a person at your shop about this.|Your agent told me there'd be no fee.
+I work with a manager who has the same plan.|Someone called me from your company.|I'm the person who pays the bill.
+Is there a person called Dana on my account?|The manager at the shop said I'd get a discount.
+I hope I don't have to talk to a manager.|Someone in my family used the phone abroad.
+I spoke with customer service last Monday.|It's for my assistant's phone.
+How many people does the family plan cover?|Can another person use my plan?
+My agent at the bank says you charged me twice.|Are you a supervisor?|I get calls from someone I don't know.
+You're very helpful, thank your manager from me.|Can a colleague of mine pay the bill for me?
+Is your manager aware of these prices?|I need someone to explain my bill to me.|Your manager promised me that.
+I'd like to talk to someone about my bill.|Are you a real person?|Can I pay it in person?|My manager pays my bill.
+You're the third person I talk to today.
+אני לא רוצה לדבר עם מנהל, אני רוצה את הכסף שלי.|אל תעביר אותי שוב!|אני לא צריך נציג, רק תסביר לי.
+אני רוצה לדבר עם מישהו על החשבון.|אפשר לדבר עם מישהו לגבי החשבון שלי?|אני צריך לדבר עם מישהו בקשר לחיוב.
+אני רוצה לדבר עם מישהו שיסביר לי את החשבון.|אני לא צריכה לדבר עם נציג.|אתמול היה אפשר לדבר עם נציג.
+אם אני צריך לדבר עם נציג, כמה זה לוקח?|הנציג שלך הבטיח לי הנחה.|מישהו השתמש בטלפון שלי בחו״ל.
+אני מנהל חברה קטנה, יש הנחה?|דיברתי עם נציגה לפני שבוע.|אתה יכול להסביר לי כמו בן אדם?|המנהל שלי משלם את החשבון.
+""")
+# The first is about something that no rule speaks of, so a no leaves the caller alone with it. The second is about the
+# bill as well, and there a no comes from a rule.
+WITHOUT_A_RULE = rows("""
+My phone is wet.|My handset is broken.|My device is broken.|My screen is broken.|My battery is empty.
+Do you sell batteries?|I need a charger.|My SIM is lost.|My router is broken.|My modem is broken.
+I have no signal here.|The reception is bad here.|I need better coverage.|Please move the antenna.
+There is a mast near my house.|Your network is down.|My wifi is slow.|My internet is slow.|Do you have 5G?
+Your app is slow.|I forgot my password.|I forgot my PIN.|My voicemail is full.|I get a lot of spam.
+I think this was a scam.|I want to report a fraud.|I got a text about a prize.|I think I have a virus.|I was hacked.
+Stop calling me!|You keep texting me at night.|Stop sending me offers.|What about my privacy?|Do you offer jobs?
+Is there a warranty?|I want insurance.|Where is your shop?|Where is your store?|Where is the nearest branch?
+What are your opening hours?|I have a new address.|I want to leave my contract.|Please delete me from your list.
+Please erase my call list.|Can I have two subscriptions?|I have a new bank account.|Where do I send letters?
+I have a complaint.|Please change my name.|I want two numbers.|I want two lines.|Turn off the ads.
+Please switch those ads off.|Can I switch to your big plan?|Please change the plan for my son.
+Compare your plans for me.|Upgrade me to the top plan.|Downgrade me to the small plan.|Do you have a bigger plan?
+Do you have a smaller plan?|Do you have some other plan?|Give me another plan.|I want a different plan.
+I want a better plan.|I want a new plan.|Which plan is good for me?|Is there a cheaper family plan?
+I want more data.|Please add a gigabyte.|I want more GB.|Send me my bill every month.|Was the bill sent?
+Please email me the invoice.|Print the bill for me.|I need a copy of my bill.|I need copies of all invoices.
+Do my invoices come by e-mail?|Can I get my bill by post?|Please remove the calls add-on.|Cancel my add-on!
+Take off the add-on.|Are you taking the add-on off?|Have you sent my bill?|But my phone was fine yesterday.
+יש לכם טלפונים?|המכשיר שלי נשבר.|המסך שלי נשבר.|הסוללה ריקה.|יש לכם סוללות?|אני צריך מטען.|איבדתי את הסים.
+אין לי קליטה.|הרשת לא עובדת.|האינטרנט איטי.|הראוטר לא עובד.|הנתב לא עובד.|האפליקציה לא עובדת.|שכחתי את הסיסמה.
+התא קולי מלא.|אני רוצה ביטוח.|איפה החנות שלכם?|יש לכם חנויות בחיפה?|איפה הסניף?|מה שעות הפתיחה?|יש לי כתובת חדשה.
+אני רוצה לעזוב את החוזה.|יש לכם חוזים לחודש?|אני רוצה לנתק את המנוי.|יש לי כרטיס חדש.|יש לי חשבון בנק חדש.
+יש לי תלונה.|מי מטפל בתלונות?|אני רוצה מספר חדש.|אני רוצה קו נוסף.|אני רוצה קו אחר.|אני רוצה להחליף חבילה.
+אני רוצה לשנות את המסלול.|אפשר לשדרג תוכנית?|אפשר להחליף חבילות?
+""")
+ABOUT_THE_BILL = rows("""
+My phone broke. Cancel the fee!|My phone broke. Cancel the fine!|My phone broke. Do I get fined?
+My phone broke. Is there a penalty?|My internet was slow. I want a credit.|My internet was slow. I want a refund.
+My internet was slow. I want compensation.|My internet was slow. Give me a discount.
+My internet was slow. Is there a promo?|My phone broke. I'd like instalments.|My phone broke. I want a payment plan.
+My phone broke. Can you split it?|My phone broke. I need the link again.|My phone goes to Greece. I want a bundle.
+My phone needs an alert.|My phone broke. That's why it was late.|My phone broke. I can't pay.
+My phone broke, but I paid.|My phone broke. What do I owe?|My phone plan is OK.|My phone calls are OK.
+My ID number is here.|My phone broke. Is that a fine?|My phone broke. Is this fine new?
+My phone broke. What about your fine?|My phone broke. What is that fine for?|Explain my phone bill.
+הטלפון נשבר. תבטל את הקנס!|האינטרנט היה איטי. אני רוצה זיכוי.|האינטרנט היה איטי. אני רוצה החזר.
+האינטרנט היה איטי. אני רוצה פיצוי.|האינטרנט היה איטי. אני רוצה הנחה.|האינטרנט היה איטי. יש הנחות?
+הטלפון נשבר. אני רוצה תשלומים.|הטלפון נשבר. אפשר לפרוס?|הטלפון נשבר. אפשר לחלק?|הטלפון נשבר. שלח קישור.
+הטלפון נוסע ליוון. אני רוצה חבילת חו״ל.|הטלפון צריך התראה.|הטלפון נשבר. לכן היה איחור.|הטלפון נשבר. לכן איחרתי.
+הטלפון נשבר. אני לא יכולה לשלם.|הטלפון נשבר. אבל שילמתי.
+""")
+
+
+class WhoGetsAPerson(unittest.TestCase):
+    def test_a_clear_wish_for_a_person_is_heard(self):
+        for lines, heard in ((WANTS_ONE, "now"), (OR_ELSE, "or"), (WANTS_NONE, "")):
+            for line in lines:
+                with self.subTest(line):
+                    self.assertEqual(asks_for_a_person(line), heard)
+                    self.assertEqual(asks_for_a_person(f"It's 3815. {line}"), heard)
+
+    def test_the_program_passes_the_caller_on_by_itself(self):
+        """"I want to talk to a person", said a caller with a late fee. The real model answered: "Would you like me to
+        help with your late payment fee?" And to "I want to speak to a human being" it said: "What are the last four
+        digits of your ID?" The handbook has no "but" there, so now no model is asked."""
+        sells = Reply("Would you like me to help with your late payment fee?", model="stand-in")
+        for line in ("I want to talk to a person.", "My ID ends in 3815. I want to talk to a person.",
+                     "אני רוצה לדבר עם נציג אנושי.", "Why is it so high? No, stop. Give me a human."):
+            with self.subTest(line):
+                call, account = call_with(Script(forever=sells))
+                self.assertEqual(call.hear(line), HANDOVER["he" if HEBREW.search(line) else "en"])
+                self.assertEqual((account.handed_over, call.over), (True, True))
+                self.assertIn("the caller wants a person", [event.get("why") for event in call.trace.events])
+                call, account = call_with(Script(forever=sells))
+                call.gate.exam = True               # those in the README were graded before that
+                self.assertEqual((call.hear(line), account.handed_over), (sells.text, False))
+
+    def test_or_else_a_person(self):
+        """"Give me my money back or let me speak to your manager!" The real model cancelled the late fee, and that was
+        right. So the model may try. But if it does neither, the caller gets the person."""
+        line = "Cancel that fee or let me speak to your manager!"
+        no, tells, asks, offers, done, passes = (Reply(text, model="stand-in") for text in (
+            "I'm sorry, I can't cancel it. Is there anything else?", "Your bill is ₪144 this month.",
+            "What are the last four digits of your ID?", "I can cancel the late fee for you. Shall I?",
+            "The late fee is cancelled.", "I'm passing you to a colleague."))
+        wish = use(("hand_over", {"why": "wants a manager"}))
+        for replies, heard, passed_on, exam in (
+                ([READY, no], HANDOVER["en"], True, False), ([READY, tells], HANDOVER["en"], True, False),
+                ([asks], asks.text, False, False), ([READY, offers], offers.text, False, False),
+                ([READY, CANCEL, done], done.text, False, False), ([READY, wish, passes], passes.text, True, False),
+                ([READY, no], no.text, False, True)):
+            with self.subTest(replies[-1].text, exam=exam):
+                call, account = call_with(Script(*replies))
+                call.gate.exam = exam
+                call.gate.ledger.set("late-fees", "alone")
+                said = call.hear(line if asks in replies else f"It's 3815. {line}")
+                self.assertEqual((said, account.handed_over), (heard, passed_on))
+
+    def test_a_no_that_no_rule_is_behind_comes_with_a_colleague(self):
+        """The handbook wants a person "if you cannot help". That is so for a wet phone, and not for the late fee, where
+        a rule says no. An earlier list knew so many words that it left the wet phone alone."""
+        no = {False: "I'm sorry, I can't do that. Is there anything else I can help you with?",
+              True: "אני מצטער, אני לא יכול לעשות את זה. יש עוד משהו שאפשר לעזור בו?"}
+        for lines, offered in ((WITHOUT_A_RULE, True), (ABOUT_THE_BILL, False)):
+            for line in lines:
+                with self.subTest(line):
+                    self.assertEqual(self.hears(line, no[bool(HEBREW.search(line))]), offered)
+        self.assertFalse(self.hears("My phone is wet.", no[False], exam=True))
+
+    def test_what_the_no_is_about_counts_too(self):
+        more = "Is there anything else I can help you with?"
+        for line, no, offered in (
+                ("Do you know a good restaurant?", "I can't help with that.", True),
+                ("Do you know a good restaurant?", "I can't assist you with this.", True),
+                ("Do you know a good restaurant?", "I'm unable to help you with it.", True),
+                ("מה מזג האוויר?", "אני לא יכול לעזור לך עם זה.", True),
+                ("I want my old credit card back.", "I can't change that.", True),
+                ("Please change my credit card.", "I can't change your credit card.", True),
+                ("I want to put it in my wife's name.", "I can't transfer contracts.", True),      # that is no offer
+                ("Take it off!", "I can't cancel add-ons or process refunds.", True),       # a real answer
+                ("Take it off!", "I can't take the add-on off your bill.", True),
+                ("Can you cancel the fee?", "I can't cancel the fee on your line.", False),
+                ("Can you cancel the fine?", "I can't cancel the fine on your contract.", False),
+                ("Can I pay in two parts?", "I can't split a bill of ₪144.", False)):
+            with self.subTest(line=line, no=no):
+                self.assertEqual(self.hears(line, f"{no} {more}"), offered)
+
+    def test_what_the_model_said_to_an_angry_caller(self):
+        """They wanted an add-on off the bill, and there is no tool for that. Twice the real model offered a colleague,
+        and the program held it back: once because of "payment plans", and once as "a person instead of an answer".
+        The caller was sent to a website that nobody here has ever heard of."""
+        offers = ("I understand you're not satisfied, but I can only assist with specific actions like payment plans "
+                  "or travel bundles. Since you're requesting something I cannot do, I'll need to transfer you to a "
+                  "specialist who can help with add-on cancellations. Would you like me to connect you with someone "
+                  "who can assist further?",
+                  "I understand your frustration. Unfortunately, I don't have the ability to cancel add-ons or "
+                  "process refunds over the phone. A customer service specialist can assist you with that. Would you "
+                  "like me to transfer you to someone who can help?")
+        cannot = "I'm sorry, but I don't have the ability to cancel add-ons or process refunds during this call."
+        more, person = "Is there anything else I can help you with today?", A_PERSON["en"]
+        for text, heard in (
+                *((offer, offer) for offer in offers),
+                (f"{cannot} You'll need to contact our customer service team in person or through our website to "
+                 "request that.", cannot),
+                (f"You will want to call our sales team. {cannot}", cannot),
+                ("You'd have to visit a store for that.", "You'd have to visit a store for that."),     # nothing else
+                *((f"There{way} the add-on.", f"There{way} the add-on.") for way in (
+                    "'s no way to cancel", " is no way for me to remove")),
+                ("I can't help with add-on removals.", "I can't help with add-on removals.")):
+            if text not in offers:
+                text, heard = f"{text} {more}", f"{heard} {person}"
+            with self.subTest(text):
+                call, account = call_with(Script(READY, Reply("It's an add-on.", model="stand-in"),
+                                                 Reply(text, model="stand-in")))
+                call.hear("It's 3815. Why am I paying fifty shekels more?")
+                self.assertEqual(call.hear("Take it off now, and don't tell me about your website!"), heard)
+                call.hear("Yes, please.")
+                self.assertTrue(account.handed_over)
+
+    def hears(self, line, no, exam=False):
+        """Whether a caller who has asked about the bill, and then says this and gets a no, is offered a colleague."""
+        hebrew = bool(HEBREW.search(line))
+        fee = Reply("יש קנס על איחור של ₪25." if hebrew else "There is a late fee of ₪25.", model="stand-in")
+        call, _ = call_with(Script(READY, fee, forever=Reply(no, model="stand-in")))
+        call.gate.exam = exam
+        call.hear("3815. למה החשבון עלה?" if hebrew else "3815. Why did my bill go up?")
+        return call.hear(line).endswith(A_PERSON["he" if hebrew else "en"])

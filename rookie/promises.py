@@ -129,18 +129,46 @@ ENDED = re.compile(rf"{DISCOUNT}(?:(?:(?!, (?:and|but|so)\b).)*?{GONE}| ending(?
 NOT_ENDED = re.compile(r"\b(?:no(?! longer)|not|never|none|without|if|once|when|unless|until)\b|n['’]t\b"
                        r"|\b(?:לא|אין|בלי|אם|כאשר|ברגע|עד)\b", re.I)
 # "The first payment will be due today, and the second in 30 days." No tool says when. But "Your payment was 14 days
-# overdue" and "Your last payment came within five days" are something else.
+# overdue" and "Your last payment came within five days" are something else. "May" and "March" are also other words.
+MONTH = ("(?:January|February|(?-i:March|May)|April|June|July|August|September|October|November|December"
+         r"|(?-i:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\b)")
+DATE = (rf"(?:the \d+(?:st|nd|rd|th)|(?:\d+(?:st|nd|rd|th)? (?:of )?)?{MONTH}"
+        r"|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day)\b")
+END = rf"(?:the )?end of (?:(?:the|this|next) )?(?:week|month|year|{MONTH})\b"
+SOME = r"(?:\w+ )?(?:\d+|an?|one|two|three|four|five|six|seven|ten|thirty|sixty|few|couple of) (?:day|week|month)s?\b"
+MONTH_HE = "ב?(?:ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)"
+DAY_HE = "יום (?:ראשון|שני|שלישי|רביעי|חמישי|שישי)"
+DATE_HE = rf"(?:ה?-?\d+ (?:{MONTH_HE}|ל(?:כל )?חודש)|סוף ה?(?:שבוע|חודש|שנה)|{MONTH_HE}|{DAY_HE})\b"
+# A point in time that is still to come, and then all of them.
+LATER = (rf"(?:\b(?:on|by|before|until|till) (?:{DATE}|{END})|\b(?:in|within|after|over) (?:the next )?{SOME}"
+         r"|\b(?:tomorrow|(?:next|each|every) month|next week|of the month)\b"
+         r"|\b(?:with|on|to|in) (?:your|the) next (?:bill|invoice|statement)\b)")
 SOME_DAY = (
-    r"(?:\b(?:today|tomorrow|right away|immediately|soon|monthly|(?:next|each|every|a|per|this) (?:week|month)"
-    r"|of the month|(?:in|within|after|every) (?:\w+ )?(?:\d+|one|two|three|thirty|sixty) (?:day|week|month)s?)\b"
-    r"|\b(?:היום|מחר|מיד|בקרוב|ב?חודש הבא|כל חודש"
-    r"|(?:בעוד|תוך|אחרי|לאחר) (?:[\w-]+ )?(?:יום|ימים|שבוע|שבועות|חודש|חודשים))\b)")
+    rf"(?:{LATER}|\b(?:in|from|starting) {DATE}|\b(?:at|around) {END}"
+    r"|\b(?:today|right away|straight away|immediately|soon|monthly|(?:each|every|an?|per|this) (?:week|month))\b"
+    rf"|\bevery {SOME}|\bnext (?:bill|invoice|statement)\b"
+    rf"|\b(?:on|with|in|to) (?:your|the) {MONTH} (?:bill|invoice|statement)\b"
+    r"|\b(?:היום|מחר|מיד|בקרוב|ב?חודש הבא|כל חודש|בחשבו(?:ן הבא|נית הבאה)"
+    r"|(?:בעוד|תוך|אחרי|לאחר) (?:[\w-]+ )?(?:יום|ימים|שבוע|שבועיים|שבועות|חודש|חודשיים|חודשים))\b"
+    rf"|\b(?:ב-?|עד |לפני |בתחילת |בחשבון (?:של )?)ה?-?{DATE_HE})")
 PART = (r"(?:\b(?:first|second|third|next|last|other|each|every|both|remaining)"
         r" (?:payments?|instal?lments?|parts?|half)\b|\bה?(?:תשלום|חלק) ה?(?:ראשון|שני|שלישי|הבא|אחרון)\b)")
-DUE = re.compile(
-    rf"(?<!was )\bdue\b(?! dates?\b(?! is\b)| to\b).*{SOME_DAY}|\bpay\b.* of (?:each|every|the|next) month\b"
-    r"|^(?!.*(?:\b(?:late|overdue|fees?|was|were|arrived|came|received)\b|התקבל|הגיע|\bהיה\b|איחור))"
-    rf"(?:.*{PART}.*{SOME_DAY}|.*{SOME_DAY}.*{PART})", re.I)
+NOT_PAST = r"^(?!.*(?:\b(?:late|overdue|fees?|was|were|arrived|came|received)\b|התקבל|הגיע|\bהיה\b|איחור))"
+NO_REFUSAL = r"^(?!.*(?:n['’]t\b|\b(?:cannot|unable|not|due date)\b))"
+DUE = re.compile("|".join((
+    rf"(?<!was )(?<!were )\bdue\b(?! dates?\b| to\b).*{SOME_DAY}|\b(?:is|are|be) due now\b|\bdue {DATE}",
+    r"\b(?:due dates?|deadlines?|payment dates?)\b(?: (?:for|of) [^,.!?]{,40})? (?:is|are|will be|falls)"
+    rf" (?:on |at |by )?(?:{DATE}|{END})",
+    rf"\bpayment (?:is|will be) (?:expected|needed|required|taken|collected)\b.*{SOME_DAY}",
+    rf"\bplan (?:starts|begins|runs)\b.*{SOME_DAY}|\b(?:be|get) (?:charged|billed|debited)\b.* (?:{LATER}|in {DATE})",
+    rf"{NO_REFUSAL}.*\b(?:pay|settle|(?:be|get) paid)\b.* (?:{LATER}|in {DATE})",
+    r"\b(?:a|per|each|every) month for (?:the next )?(?:two|three|[23]) months\b",
+    rf"\bhave (?:until|till) [^,.!?]{{,40}} to pay\b|\bhave {SOME} to pay\b",
+    rf"{NOT_PAST}(?:.*{PART}.*{SOME_DAY}|.*{SOME_DAY}.*{PART}|.*\b(?:payments|instal?lments)\b.* {LATER}"
+    rf"|.*\b(?:payments|instal?lments|parts)\b.* (?:charged|taken|collected|made|start|begin)\b.*{SOME_DAY}"
+    rf"|.*\bה?תשלומים\b.* (?:ייגבו|ירדו|יהיו|מתחילים|יתחילו)\b.*{SOME_DAY})",
+    rf"\b(?:לשלם|לתשלום)\b.* (?:עד|לפני) {DATE_HE}|(?:מועד|תאריך) ה?תשלום\b[^,.!?]{{,20}} \d",
+    r"\bיש ל(?:ך|כם) (?:[\w-]+ ){,3}(?:ימים|יום|שבועות|שבוע|חודש) לשלם\b")), re.I)
 DUE_BY_RULE = re.compile(rf"(?:\b(?:payments?|instal?lments?|bills?|due)\b|תשלו|חשבון).*(?:{SOME_DAY}|\bapart\b)", re.I)
 HAVE_TO = "(?:אצטרך|אני (?:צריך|צריכה|הולך|הולכת|עומדת?|חייבת?))"
 SOON = ("(?:(?:now|just|also|already|gladly|immediately|successfully|fully|g(?:o|one) ahead and|be|been able to"
@@ -171,7 +199,10 @@ LONG_AGO = re.compile(                 # but "a discount for 12 months" begins n
     r"|\bmonths?\b.*\b(?:ended|expired|over|gone)\b"
     r"|חודשים ה?(?:אחרונים|קודמים)|לפני [^,.]*(?:חודש|שנה)|חודשים.*(?:הסתיי?(?:ם|מ\w)|נגמר)|השנה|בשנה(?! ה)|בעבר", re.I)
 EARLIER = re.compile(r"\b(?:before|earlier|already been)\b", re.I)     # what "I" did earlier, I did on this call
-SMALL_TALK = re.compile(r"\b(?:else|other|further|more)\b|עוד |אחר|נוסף", re.I)
+# "Is there anything further?", but not "Would you like me to connect you with someone who can assist further?"
+SMALL_TALK = re.compile(
+    r"^(?!.*(?:\b(?:some(?:one|body)|person|colleague|specialist|manager|representative|agent|team)\b|נציג|מנהל|מישהו))"
+    r".*(?:\b(?:else|other|further|more)\b|עוד |אחר|נוסף)", re.I | re.S)
 # "I've logged your request to have the add-on removed." The caller waits for that, and nobody will ever read it. But
 # "Shall I pass this on to a colleague?" can be done: the call goes to a person.
 NOTES = r"(?:log|not(?:e|ing)|record|register|submit|forward|fil[ei]|escalat|rais|pass)\w*"

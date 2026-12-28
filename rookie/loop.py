@@ -72,8 +72,8 @@ class Call(Listener, CheckedAnswers):
         if self.over:
             return ""
         said = self._listen(text)
-        if self.agreed == "hand_over":      # "Shall I pass you to a colleague?" "Yes, please." That needs no model
-            return self._give_up("the caller said yes to a colleague", said)
+        if self.agreed == "hand_over":      # "Let me talk to a person!" A small model may forget that, so it needs none
+            return self._give_up("the caller wants a person", said)
         who = said[0] if said else ""
         retried, held_back, untrue = False, set(), ""
         started = self._seconds()
