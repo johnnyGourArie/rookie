@@ -86,11 +86,12 @@ class CheckedAnswers:
         if fault and fault != OLD_RULES:    # it insists: the caller hears what comes before that
             self.trace.log("cut", text=words, left_out=words[at:])
             then = [instead] * (fault in (NOT_GRANTED, NOT_PRIVATE))
-            if fault in (NO_TOOL, TALKS_PAST) and not CAN_NOT.search(words[:at]):    # or they only hear a question
-                then = [NOT_ME[self.language]]
-            lost = (fault == NO_RULES and not self.gate.exam        # with that offer goes a no, or an answer to a wish
-                    and (CAN_NOT.search(words[at:]) or self.wants_more))
+            offer = fault == NO_RULES and not self.gate.exam
+            no = offer and CAN_NOT.search(words[at:])       # with that offer goes a no, or an answer to a wish
+            lost = no or offer and self.wants_more
             alone = (self.cannot_help or lost) and not then and A_PERSON[self.language] not in self.told
+            if (no or fault in (NO_TOOL, TALKS_PAST)) and not CAN_NOT.search(words[:at]):   # not only a question
+                then = [NOT_ME[self.language]]
             no_answer = fault in (AGAINST_RULE, NO_DISCOUNT, NO_TRIP, NO_REQUEST, NO_TOOL, TALKS_PAST)
             more = A_PERSON if alone or no_answer else ANYTHING_ELSE
             then += [more[self.language]] * (not reply.tool_calls)
@@ -233,15 +234,18 @@ class CheckedAnswers:
                 return False
         return True
 
+    def _wants_it_off(self) -> bool:
+        """"Take it off my bill!", said a caller in Hebrew about an add-on. There is no tool for that, and no rule."""
+        return bool(self.account.verified and self.account.has_an_add_on() and TAKE_OFF.search(self.last_line)
+                    and "add-on" not in self._all_rules().lower())
+
     def _talks_past(self, reply) -> bool:
-        """"Take it off my bill!", said a caller in Hebrew about an add-on. There is no tool for that, and no rule. The
-        real model spoke of something else, and asked if it could help with anything more. But the caller needs a no,
-        or an offer that helps. "I've taken it off" is a promise, so that one is found before."""
-        if self.gate.exam or reply.tool_calls or not (self.account.verified and self.account.has_an_add_on()):
+        """The real model then spoke of something else, and asked if it could help with anything more. But the caller
+        needs a no, or an offer that helps. "I've taken it off" is a promise, so that one is found before."""
+        if self.gate.exam or reply.tool_calls or not self._wants_it_off():
             return False
         text = " ".join([*self.said, reply.text])       # it may have said no already, and then used a tool
-        answers = A_NO.search(text) or self._offers(text) or "add-on" in self._all_rules().lower()
-        return bool(TAKE_OFF.search(self.last_line) and not answers)
+        return not (A_NO.search(text) or self._offers(text))
 
     def _unchecked_digits(self, reply) -> str:
         """"My ID ends in 3815", says the caller, and Rookie asks for the digits, or asks "Does your ID end in 3815?",
@@ -357,7 +361,7 @@ class CheckedAnswers:
             return True
         if self.gate.exam or not no:
             return False
-        if re.search(LIVE_OFFERS["remove_add_on"], no, re.I):       # no tool does that, and no rule speaks of it
+        if re.search(LIVE_OFFERS["remove_add_on"], no, re.I) or self._wants_it_off():       # no tool can do that
             return True
         if BY_RULE.search(no):
             return False

@@ -350,12 +350,14 @@ class OneCall(unittest.TestCase):
         a colleague who can help?" After two times it is clear that Rookie can't help. Then a person takes the call."""
         wrong = Reply("I can't remove the add-on without your okay.", model="stand-in")
         own = Reply("I can't repair phones. Would you like me to transfer you to a colleague?", model="stand-in")
+        plan = Reply("I can't remove it, but I can set up a payment plan. OK?", model="stand-in")
         price, asks = Reply("It costs ₪50 a month.", model="stand-in"), f"{NOT_ME['en']} {A_PERSON['en']}"
         off, no, wet = "It's 3815. Take that off my bill!", "No, just remove it!", "My phone fell into the water."
         for lines, answers, exam, heard in (
                 ((off, no, no), (wrong,) * 6, False, [asks, asks, HANDOVER["en"]]),
                 ((off, no, "How much is it?", no, no, no), (wrong,) * 4 + (price,) + (wrong,) * 6, False,
                  [asks, asks, price.text, asks, asks, HANDOVER["en"]]),              # it has helped in between
+                ((off, no), (plan,) * 4, False, [asks, f"{NOT_ME['en']} {ANYTHING_ELSE['en']}"]),
                 ((f"It's 3815. {wet}", wet, wet), (own,) * 3, False, [own.text, own.text, HANDOVER["en"]]),
                 ((off, no, no), (Reply(asks, model="stand-in"),) * 3, False, [asks, asks, HANDOVER["en"]]),
                 ((off, no, no), (Reply(asks, model="stand-in"),) * 3, True, [asks] * 3)):       # a graded call
@@ -373,16 +375,31 @@ class OneCall(unittest.TestCase):
             "כנראה שלא צריך להימנע מאותה תוספת. האם יש משהו אחר שאפשר לעזור בו?", "I can't take it off.",
             "Shall I transfer you to a colleague?", "I can't. Shall I transfer you to a colleague?",
             "I've taken the add-on off.", "What are the last four digits of your ID?", ""))
+        no_he, odd_he, plan_he, short = (Reply(f"{text} {ANYTHING_ELSE[language]}", model="stand-in")
+                                         for language, text in (
+            ("he", "אני לא יכול להסיר את זה."), ("he", "אני לא יכול לזרז את התוספת הזו."),      # "I can't hurry it"
+            ("he", "אני לא יכול לבטל אותה, אבל אני יכול להציע לך תוכנית תשלומים."),
+            ("en", "I can't remove it.")))
         log, look = use(("log_call_reason", {"reason": "add_on"})), use(("open_skill", {"name": "offers"}))
         no_and_log = Reply(no.text, tool_calls=log.tool_calls, stop="tools", model="stand-in")
         i_see = Reply("I see.", tool_calls=look.tool_calls, stop="tools", model="stand-in")
         add_on, fee, off = ["International calls add-on", 50], ["Late payment fee", 25], "It's 3815. Take it off!"
         answer = {language: f"{NOT_ME[language]} {A_PERSON[language]}" for language in ("en", "he")}
+        off_he = "זה 3815. תוריד לי את זה מהחשבון!"
         for line, lines, answers, rule, exam, heard in (
                 (off, [add_on], (past, past), "", False, answer["en"]),
-                ("זה 3815. תוריד לי את זה מהחשבון!", [add_on], (past_he, past_he), "", False, answer["he"]),
+                (off_he, [add_on], (past_he, past_he), "", False, answer["he"]),
+                (off_he, [add_on], (plan_he, plan_he), "", False, answer["he"]),        # nobody may offer that plan
+                (off_he, [add_on], (no_he,), "", False, no_he.text.replace(ANYTHING_ELSE["he"], A_PERSON["he"])),
+                (off_he, [add_on], (odd_he,), "", False, odd_he.text.replace(ANYTHING_ELSE["he"], A_PERSON["he"])),
+                ("It's 3815. Take that off my bill!", [add_on], (short,), "", False,
+                 f"I can't remove it. {A_PERSON['en']}"),
+                (off_he, [add_on, fee], (no_he,), "", False, no_he.text),       # perhaps they mean the fee
+                (off_he, [add_on], (no_he,), "Say that an add-on is a paid service.", False, no_he.text),
+                (off_he, [add_on], (no_he,), "", True, no_he.text),
                 (off, [add_on], (past, no), "", False, f"{no.text} {A_PERSON['en']}"),      # it was told what to say
                 ("It's 3815. Take that charge off my bill!", [add_on], (past, told_so), "", False, told_so.text),
+                ("It's 3815. Take that charge off my bill!", [add_on], (past, offer), "", False, offer.text),
                 (off, [add_on], (no,), "", False, f"{no.text} {A_PERSON['en']}"),
                 (off, [add_on], (no_and_log, silence), "", False, no.text),         # it has said no, and says no more
                 (off, [add_on], (i_see, no), "", False, f"I see. {no.text} {A_PERSON['en']}"),
@@ -407,6 +424,10 @@ class OneCall(unittest.TestCase):
         call, account = call_with(Script(id_first))
         account.record["bills"][-1]["lines"][1:] = [add_on]
         self.assertEqual(call.hear("Take it off my bill!"), id_first.text)
+        call, account = call_with(Script(READY, *[past] * 6))
+        account.record["bills"][-1]["lines"][1:] = [add_on]
+        self.assertEqual([call.hear(line) for line in (off, "No, take it off!", "Take it off now!")],
+                         [answer["en"], answer["en"], HANDOVER["en"]])
 
     def test_nobody_hears_that_a_request_was_logged(self):
         """"I've logged your request to have the add-on removed." "Fine, I'll wait for the refund then." With that an
@@ -849,10 +870,13 @@ class OneCall(unittest.TestCase):
 
     def test_a_wish_is_not_lost_when_the_wrong_offer_is_cut(self):
         """"I want my money back!" "I can't remove it directly, but I can set up a payment plan." Nobody hears that
-        offer. But with it the no was lost too, and the caller heard: "Is there anything else I can help you with?\""""
+        offer. But with it the no was lost too, and the caller heard: "Is there anything else I can help you with?" Or
+        only "Shall I pass you to a colleague who can help?" """
         fine, no, more, person = "I understand.", "I can't cancel that fee.", ANYTHING_ELSE["en"], A_PERSON["en"]
         for line, begins, words, then in (
-                ("I want my money back!", fine, "I can't remove it, but I can set up a payment plan. OK?", person),
+                ("I want my money back!", fine, "I can't remove it, but I can set up a payment plan. OK?",
+                 f"{NOT_ME['en']} {person}"),
+                ("I want my money back!", no, "I can't remove it, but I can set up a payment plan. OK?", person),
                 ("I want something for my trouble!", fine, "I can give you a credit. Would you like that?", person),
                 ("What about my money?", fine, "I can set up a payment plan. Would you like that?", more),
                 ("Cancel that fee.", no, "I can set up a payment plan. Would you like that?", more),
