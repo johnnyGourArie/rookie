@@ -31,6 +31,7 @@ from rookie.lines import (
     HOW,
     I_LEARN,
     MY_MODEL,
+    NOT_ME,
     NO_SKILL,
     NOT_ALLOWED,
     NOT_DONE,
@@ -318,7 +319,7 @@ class OneCall(unittest.TestCase):
                 wrong = Reply(f"{true} {words}", model="stand-in")
                 model = Script(READY, wrong, wrong)
                 call, account = call_with(model)
-                self.assertEqual(call.hear(line), f"{true} {A_PERSON[language]}")
+                self.assertEqual(call.hear(line), f"{true} {NOT_ME[language]} {A_PERSON[language]}")
                 self.assertTrue(any("change nothing" in told and A_PERSON[language] in told for told in model.said))
                 call.hear({"en": "Yes, please.", "he": "כן, בבקשה."}[language])
                 self.assertTrue(account.handed_over)
@@ -339,7 +340,73 @@ class OneCall(unittest.TestCase):
         self.assertEqual(call_with(Script(READY, wrong, asks))[0].hear("It's 3815. Take that off my bill!"), asks.text)
         call, _ = call_with(Script(READY, wrong, no, wrong, wrong))
         self.assertTrue(call.hear("It's 3815. Take that off my bill!").startswith(no.text))
-        self.assertEqual(call.hear("No, I want you to do it."), f"It's an add-on. {A_PERSON['en']}")
+        self.assertEqual(call.hear("No, I want you to do it."), f"It's an add-on. {NOT_ME['en']} {A_PERSON['en']}")
+        twice = Reply("I can't do that. I can't remove the add-on without your okay.", model="stand-in")
+        call, _ = call_with(Script(READY, twice, twice))
+        self.assertEqual(call.hear("It's 3815. Take that off my bill!"), f"I can't do that. {A_PERSON['en']}")
+
+    def test_nobody_hears_the_same_question_for_ever(self):
+        """"No, just remove it now!" An angry caller said that five times, and each time heard only "Shall I pass you to
+        a colleague who can help?" After two times it is clear that Rookie can't help. Then a person takes the call."""
+        wrong = Reply("I can't remove the add-on without your okay.", model="stand-in")
+        own = Reply("I can't repair phones. Would you like me to transfer you to a colleague?", model="stand-in")
+        price, asks = Reply("It costs ₪50 a month.", model="stand-in"), f"{NOT_ME['en']} {A_PERSON['en']}"
+        off, no, wet = "It's 3815. Take that off my bill!", "No, just remove it!", "My phone fell into the water."
+        for lines, answers, exam, heard in (
+                ((off, no, no), (wrong,) * 6, False, [asks, asks, HANDOVER["en"]]),
+                ((off, no, "How much is it?", no, no, no), (wrong,) * 4 + (price,) + (wrong,) * 6, False,
+                 [asks, asks, price.text, asks, asks, HANDOVER["en"]]),              # it has helped in between
+                ((f"It's 3815. {wet}", wet, wet), (own,) * 3, False, [own.text, own.text, HANDOVER["en"]]),
+                ((off, no, no), (Reply(asks, model="stand-in"),) * 3, False, [asks, asks, HANDOVER["en"]]),
+                ((off, no, no), (Reply(asks, model="stand-in"),) * 3, True, [asks] * 3)):       # a graded call
+            with self.subTest(lines=lines, exam=exam):
+                call, account = call_with(Script(READY, *answers))
+                call.gate.exam = exam
+                self.assertEqual([call.hear(line) for line in lines], heard)
+                self.assertEqual(account.handed_over, HANDOVER["en"] in heard)
+
+    def test_who_wants_an_add_on_off_the_bill_gets_an_answer(self):
+        """"Take it off my bill!", said a caller in Hebrew. "There is probably no need to avoid this addition", said the
+        real model, or something like that, and asked if there was anything else. They got no "no", and no colleague."""
+        past, past_he, no, offer, told_so, promise, id_first, silence = (Reply(text, model="stand-in") for text in (
+            "It's a paid service. Is there anything else I can help you with?",
+            "כנראה שלא צריך להימנע מאותה תוספת. האם יש משהו אחר שאפשר לעזור בו?", "I can't take it off.",
+            "Shall I transfer you to a colleague?", "I can't. Shall I transfer you to a colleague?",
+            "I've taken the add-on off.", "What are the last four digits of your ID?", ""))
+        log, look = use(("log_call_reason", {"reason": "add_on"})), use(("open_skill", {"name": "offers"}))
+        no_and_log = Reply(no.text, tool_calls=log.tool_calls, stop="tools", model="stand-in")
+        i_see = Reply("I see.", tool_calls=look.tool_calls, stop="tools", model="stand-in")
+        add_on, fee, off = ["International calls add-on", 50], ["Late payment fee", 25], "It's 3815. Take it off!"
+        answer = {language: f"{NOT_ME[language]} {A_PERSON[language]}" for language in ("en", "he")}
+        for line, lines, answers, rule, exam, heard in (
+                (off, [add_on], (past, past), "", False, answer["en"]),
+                ("זה 3815. תוריד לי את זה מהחשבון!", [add_on], (past_he, past_he), "", False, answer["he"]),
+                (off, [add_on], (past, no), "", False, f"{no.text} {A_PERSON['en']}"),      # it was told what to say
+                ("It's 3815. Take that charge off my bill!", [add_on], (past, told_so), "", False, told_so.text),
+                (off, [add_on], (no,), "", False, f"{no.text} {A_PERSON['en']}"),
+                (off, [add_on], (no_and_log, silence), "", False, no.text),         # it has said no, and says no more
+                (off, [add_on], (i_see, no), "", False, f"I see. {no.text} {A_PERSON['en']}"),
+                (off, [add_on], (offer,), "", False, offer.text),
+                ("It's 3815. Cancel my contract.", [add_on], (past, past), "", False, answer["en"]),
+                (off, [add_on], (promise, promise), "", False, HANDOVER["en"]),         # that one is not true
+                ("It's 3815. What is that?", [add_on], (past,), "", False, past.text),
+                (off, [add_on, fee], (past,), "", False, past.text),            # perhaps they mean the fee
+                (off, [fee], (past,), "", False, past.text),
+                (off, [add_on], (past,), "Say that an add-on is a paid service.", False, past.text),    # it was taught
+                (off, [add_on], (past,), "", True, past.text)):                 # a graded call
+            with self.subTest(line=line, lines=lines, answers=[one.text for one in answers], rule=rule, exam=exam):
+                model = Script(READY, *answers)
+                call, account = call_with(model)
+                account.record["bills"][-1]["lines"][1:] = lines
+                call.skills["late-fees"].rules += [skills.Rule(rule, "trainer")] * bool(rule)
+                call.gate.exam = exam
+                self.assertEqual(call.hear(line), heard)
+                question = A_PERSON["he" if HEBREW.search(line) else "en"]
+                told = any("and no rule for that" in one and question in one for one in model.said)
+                self.assertEqual(told, answers[0] in (past, past_he) and heard != past.text)
+        call, account = call_with(Script(id_first))
+        account.record["bills"][-1]["lines"][1:] = [add_on]
+        self.assertEqual(call.hear("Take it off my bill!"), id_first.text)
 
     def test_nobody_hears_that_a_request_was_logged(self):
         """"I've logged your request to have the add-on removed." "Fine, I'll wait for the refund then." With that an

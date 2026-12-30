@@ -22,6 +22,7 @@ HANDOVER = {"en": "I'm passing you to a colleague who can help with this.",
             "he": "השיחה עוברת עכשיו לנציג שיוכל לעזור לך."}
 ANYTHING_ELSE = {"en": "Is there anything else I can help you with?", "he": "יש עוד משהו שאפשר לעזור בו?"}
 A_PERSON = {"en": "Shall I pass you to a colleague who can help?", "he": "שאעביר אותך לנציג שיוכל לעזור?"}
+NOT_ME = {"en": "I can't do that myself.", "he": "אני לא יכול לעשות את זה בעצמי."}
 # What the caller is to hear when an action was not allowed. The model gets the whole sentence, because left alone
 # a small one says that it is done all the same, or makes up a reason.
 A_COLLEAGUE = {"en": "A colleague will take care of {}.", "he": "נציג שלנו יטפל ב{}."}
@@ -93,6 +94,9 @@ DO_IT = "If one of your rules allows what the caller has asked for, do it now. I
 NO_TOOL = ("say that it only needs a yes from the caller, and it has no tool for that",
            "(Phone system: the caller has not heard that, because it is not true. You have no tool for it, so a yes "
            "would change nothing. {})")
+TALKS_PAST = ("talk past what the caller wants, and it has no tool for that",
+              "(Phone system: the caller has not heard that. They want something cancelled or taken off the bill, and "
+              "you have no tool and no rule for that. Say kindly that you can't do it, and ask: {})")
 NO_DATE = ("say when something has to be paid, and nobody has told it that",
            "(Phone system: the caller has not heard that, because no rule and no tool says when it has to be paid. {})")
 LEAVE_IT = "Answer again without it."

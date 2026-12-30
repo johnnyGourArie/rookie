@@ -86,6 +86,15 @@ class Accounts(unittest.TestCase):
             with self.subTest([bill["lines"] for bill in bills]):
                 self.assertEqual(Account({**customer(), "bills": bills}).was_abroad(), abroad)
 
+    def test_a_bill_shows_if_there_is_an_add_on_to_take_off(self):
+        plan, late, calls = ["Flex 50GB", 119], ["Late payment fee", 25], ["International calls add-on", 50]
+        for bills, shows in (([[plan], [plan, calls]], True), ([[plan], [plan, calls, late]], False), ([], False),
+                             ([[plan, calls], [plan]], False), ([[plan, late], [plan, calls]], False),
+                             ([[plan, late]], False)):
+            bills = [{"id": f"2026-{n}", "lines": lines, "late_days": 0} for n, lines in enumerate(bills)]
+            with self.subTest([bill["lines"] for bill in bills]):
+                self.assertEqual(Account({**customer(), "bills": bills}).has_an_add_on(), shows)
+
     def test_the_bills_can_speak_against_a_call_reason(self):
         plan, less = ["Flex 50GB", 119], ["Introductory discount", -40]
         late, abroad = ["Late payment fee", 25], ["Roaming, London, 4 days", 132]       # the "on" of "add_on" is in it

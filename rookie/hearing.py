@@ -388,6 +388,13 @@ CANCEL_IT = re.compile(
     r"(?:,? (?:please|for me|now|today|then))*"
     r"|(?:אפשר|תוכלי?|אתה יכול|את יכולה) (?:לבטל|להסיר|להוריד) (?:לי )?(?:את זה|זאת|אות[והם])"
     r"(?:,? (?:בבקשה|בשבילי|עכשיו|היום))*)\W*$", re.I)
+# "Take it off my bill!" "I want it removed." But not "Don't remove it", and not "I don't want to cancel it".
+TAKE_OFF = re.compile(
+    r"(?<!n['’]t )(?<!\bnot )(?<!n['’]t want to )(?<!\bnot want to )"
+    r"\b(?:cancel|delete|remove|(?:get|take)(?=[^.!?]{,60}\b(?:off|rid)\b))\b"
+    r"|(?<!n['’]t )\b(?:need|want|like)\b[^.!?]{,60}\b(?:cancell?ed|deleted|gone|off|removed)\b"
+    r"|\bstop charging\b|\bתפסיק[יו]? לחייב\b"
+    r"|(?<!\bאל )(?<!\bלא רוצה )\b(?:ש?ת(?:וריד|סיר|בטל|וציא|מחק)[יו]?|ל(?:הוריד|הסיר|בטל|הוציא|מחוק))\b", re.I)
 LEAVES_OPEN = re.compile(r"n['’]t\b|\b(?:not?|never|how|why|when|if|לא|אל|איך|למה|מתי|אם)\b", re.I)
 BYE_HE = re.compile(r"להתראות|\bביי\b|יום (?:טוב|נעים)|לילה טוב|זה הכו?ל")       # then it learns how to say that
 # "Thanks, goodbye." But not "Before we say goodbye, one more thing."

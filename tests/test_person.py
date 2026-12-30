@@ -9,7 +9,7 @@ from pathlib import Path
 
 from rookie import config, gate
 from rookie.config import HEBREW
-from rookie.hearing import asks_for_a_person
+from rookie.hearing import TAKE_OFF, asks_for_a_person
 from rookie.lines import A_PERSON, HANDOVER
 from rookie.loop import Call
 from rookie.models import Reply
@@ -230,6 +230,18 @@ Which phone is it?|Your phone works again now.|You're welcome.|I can hear you we
 You can always call us again.|It costs nothing to ask.|I know how that feels.|The bill has nothing to do with it.
 איזה טלפון זה?|אפשר לפנות אלינו תמיד.|אני שומע אותך טוב עכשיו.|בשמחה.
 """)
+# "Take it off my bill!" If that is an add-on, there is no tool for it.
+WANTS_OFF = rows("""
+Take it off my bill!|Get that charge off.|Get rid of it.|Just take the International calls add-on for fifty shekels off!
+Cancel it.|Delete this charge.|Please remove it.|I want it cancelled.|I want this canceled today.|I need it deleted.
+I want this add-on gone.|I want it off my bill.|I want that fifty shekels removed from my account.
+I'd like it removed, please.|Stop charging me for this.|תפסיקו לחייב אותי על זה.|תפסיק לחייב אותי!
+I don't want it, so take it off.|תוריד לי את זה מהחשבון!|תסירו את זה.|תבטלי את זה.|תוציא את זה מהחשבון.|תמחק את החיוב.
+אני רוצה שתבטל את זה.|אפשר להוריד את זה?|אני רוצה להסיר את זה.|אפשר לבטל?|אפשר להוציא את זה?|אפשר למחוק אותו?""")
+LEAVES_ON = rows("""
+What is this add-on?|Don't cancel it.|Do not remove it.|I don't want to cancel it.|I do not want to delete it.
+I don't want it removed.|Why was it cancelled?|I take it that you're a robot.|I want to know why.|It was removed in May.
+אל תוריד את זה.|אני לא רוצה לבטל את זה.|למה זה ירד?|הורדתי את האפליקציה.|מי ביטל את זה?""")
 
 
 class WhoGetsAPerson(unittest.TestCase):
@@ -374,6 +386,12 @@ class WhoGetsAPerson(unittest.TestCase):
                 ("Can I pay in two parts?", "I can't split a bill of ₪144.", False)):
             with self.subTest(line=line, no=no):
                 self.assertEqual(self.hears(line, f"{no} {more}"), offered)
+
+    def test_who_wants_something_off_the_bill(self):
+        for lines, wants in ((WANTS_OFF, True), (LEAVES_ON, False)):
+            for line in lines:
+                with self.subTest(line):
+                    self.assertEqual(bool(TAKE_OFF.search(line)), wants)
 
     def test_who_has_just_asked_for_someone_is_not_asked_again(self):
         offer = Reply("I can't repair phones. Would you like me to transfer you to a colleague?", model="stand-in")

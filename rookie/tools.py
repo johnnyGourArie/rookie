@@ -137,6 +137,11 @@ class Account:
         items = " ".join(item.lower() for bill in self.record["bills"] for item, _ in bill["lines"])
         return "roaming" in items or "travel" in items
 
+    def has_an_add_on(self) -> bool:
+        """The latest bill has a paid add-on, and no bill has a late fee. So "Take it off!" is about that add-on."""
+        bills = [" ".join(item.lower() for item, _ in bill["lines"]) for bill in self.record["bills"]]
+        return "add-on" in "".join(bills[-1:]) and "late" not in " ".join(bills)
+
     def better_reason(self, reason: str) -> str:
         """If no bill has a line for this call reason: the one for what changed on the latest bill. Somebody who asks
         about a trip may well have no roaming on a bill, so the first one can still be right."""

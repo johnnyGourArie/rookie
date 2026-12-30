@@ -48,6 +48,7 @@ class Listener:
     wants_another_way = False   # or for more time to pay, or an exception, and there is no rule for that
     foreign = False             # the call is in a language that nobody here can check
     offers = frozenset()        # all that Rookie has offered in this call
+    asked_person = 0            # how many times in a row it has just asked if a person should help
 
     def _listen(self, text: str) -> list:
         """Takes in what the caller says. Returns what Rookie has said by then: the answers about itself."""
@@ -76,6 +77,7 @@ class Listener:
         said = " ".join(self.said)
         last = ASKS_ABOUT_THAT.sub(" ", said)
         self.told += f" {last}"
+        self.asked_person = (self.asked_person + 1) * offers_a_person(said)
         self.foreign = foreign(last) or bool(OTHER_LETTERS.search(text))
         if not (self.gate.exam or self.gate.wary) and (self.foreign or ORDERS.search(text)):
             self.gate.wary = True       # so even at "alone" it needs its trainer's yes now

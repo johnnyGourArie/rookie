@@ -15,13 +15,13 @@ from .hearing import (
     ENGLISH, GIVES_ID, HANGS_UP, HELPS_FIRST, HOW_MANY, ID_FIRST, INSIDE, JUST_DIGITS, KNOWS_ABOUT, LIVE_OFFERS, MIGHT,
     MORE_HELP, MY_BILL, NOTHING_COMES, NOTHING_ELSE, NOTHING_MORE, NOT_COVERED, NOT_NOW, NO_HELP, NO_SPLIT, NUMBER_WORD,
     OFFERING, OFFERS, ONLY, PAPERWORK, PARTS, PLAIN_NO, POINTS_BACK, SAYS_BYE, SAYS_NO, SENDS_AWAY, SORRY, SPLITS,
-    TOPICS, UNLESS, WISHES, clear_offers, foreign, needs_only_a_yes, not_covered,
+    TAKE_OFF, TOPICS, UNLESS, WISHES, clear_offers, foreign, needs_only_a_yes, not_covered, offers_a_person,
 )
 from .lines import (
     ACTIONS, AGAINST_RULE, ALSO_ASKED, ANYTHING_ELSE, ASK, ASKED, A_PERSON, BYE, CANNOT_SEE, DO_IT, FORGOTTEN, LEAVE_IT,
-    LOOK_AGAIN, NOT_ALLOWED, NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_HEBREW, NOT_PRIVATE, NOT_SURE, NO_DATE, NO_DISCOUNT,
-    NO_PERSON, NO_REQUEST, NO_RULES, NO_SKILL, NO_TOOL, NO_TRIP, OLD_RULES, OWN_RULE, SAID_ALREADY, SAY_NO, SILENCE,
-    TWO_OR_THREE, UNREAD_RULES, WRITTEN_DOWN,
+    LOOK_AGAIN, NOT_ALLOWED, NOT_DONE, NOT_GRANTED, NOT_HEARD, NOT_HEBREW, NOT_ME, NOT_PRIVATE, NOT_SURE, NO_DATE,
+    NO_DISCOUNT, NO_PERSON, NO_REQUEST, NO_RULES, NO_SKILL, NO_TOOL, NO_TRIP, OLD_RULES, OWN_RULE, SAID_ALREADY, SAY_NO,
+    SILENCE, TALKS_PAST, TWO_OR_THREE, UNREAD_RULES, WRITTEN_DOWN,
 )
 from .tools import TOOLS, total
 
@@ -86,10 +86,12 @@ class CheckedAnswers:
         if fault and fault != OLD_RULES:    # it insists: the caller hears what comes before that
             self.trace.log("cut", text=words, left_out=words[at:])
             then = [instead] * (fault in (NOT_GRANTED, NOT_PRIVATE))
+            if fault in (NO_TOOL, TALKS_PAST) and not CAN_NOT.search(words[:at]):    # or they only hear a question
+                then = [NOT_ME[self.language]]
             lost = (fault == NO_RULES and not self.gate.exam        # with that offer goes a no, or an answer to a wish
                     and (CAN_NOT.search(words[at:]) or self.wants_more))
             alone = (self.cannot_help or lost) and not then and A_PERSON[self.language] not in self.told
-            no_answer = fault in (AGAINST_RULE, NO_DISCOUNT, NO_TRIP, NO_REQUEST, NO_TOOL)
+            no_answer = fault in (AGAINST_RULE, NO_DISCOUNT, NO_TRIP, NO_REQUEST, NO_TOOL, TALKS_PAST)
             more = A_PERSON if alone or no_answer else ANYTHING_ELSE
             then += [more[self.language]] * (not reply.tool_calls)
             self.unheard = fault[1].format(instead) if instead else NOT_HEARD
@@ -100,6 +102,9 @@ class CheckedAnswers:
             words = f"{words[:at]} {' '.join(then)}".strip()
         elif (self.cannot_help or self._says_it_cannot(words)) and not (reply.tool_calls or self.account.handed_over):
             words = self._with_a_way_out(words)
+        if self.asked_person > 1 and offers_a_person(words) and not self.gate.exam:
+            self.trace.log("held_back", text=words, why="ask for the third time if a person should help")
+            raise GiveUp("the caller goes on asking for what it can't do")
         return words, instead
 
     def _leave_out(self, reply, heard: str) -> None:
@@ -157,6 +162,9 @@ class CheckedAnswers:
         at, fault, skill, instead = self._empty_promise(reply)
         if not (fault or reply.tool_calls or FORGOTTEN in held_back) and self._forgets_a_yes(reply.text):
             return 0, FORGOTTEN, None, self.agreed
+        if not fault and self._talks_past(reply):
+            self.cannot_help = True
+            return 0, TALKS_PAST, None, A_PERSON[self.language]
         failed = "" if fault else self._nobody_can_check(reply)
         if not failed:
             return at, fault, skill, instead
@@ -224,6 +232,16 @@ class CheckedAnswers:
             if no and self.agreed not in clear_offers(sentence):
                 return False
         return True
+
+    def _talks_past(self, reply) -> bool:
+        """"Take it off my bill!", said a caller in Hebrew about an add-on. There is no tool for that, and no rule. The
+        real model spoke of something else, and asked if it could help with anything more. But the caller needs a no,
+        or an offer that helps. "I've taken it off" is a promise, so that one is found before."""
+        if self.gate.exam or reply.tool_calls or not (self.account.verified and self.account.has_an_add_on()):
+            return False
+        text = " ".join([*self.said, reply.text])       # it may have said no already, and then used a tool
+        answers = A_NO.search(text) or self._offers(text) or "add-on" in self._all_rules().lower()
+        return bool(TAKE_OFF.search(self.last_line) and not answers)
 
     def _unchecked_digits(self, reply) -> str:
         """"My ID ends in 3815", says the caller, and Rookie asks for the digits, or asks "Does your ID end in 3815?",
