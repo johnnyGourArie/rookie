@@ -436,7 +436,7 @@ class Tour(Story, RepoTest):
         self.assertEqual(seen["toasts"], [False, False, False])
         self.assertEqual(seen["ticked"], 1)
         self.assertEqual(seen["end"], ["look-around", False])
-        self.assertEqual((seen["pause"], seen["cutOff"]), ([True, True], True))       # a pause cuts nothing off, a standstill does
+        self.assertEqual((seen["pause"], seen["cutOff"]), ([True, True], True))    # only a voice that stands still is cut off
         self.assertGreater(seen["silent"][0], 3.5)
         self.assertGreater(seen["silent"][1], seen["silent"][0] - 0.5)
         self.assertEqual(seen["missing"], ["Try again", "The recording of my first day did not load. "
