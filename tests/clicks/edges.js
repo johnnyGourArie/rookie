@@ -1,4 +1,14 @@
-// The recorded day when something is odd: a strange address, a message in the way, the end of it, and no recording.
+// The recorded day when something is odd: a strange address, a message in the way, its end, a voice that gets stuck, and no recording.
+const pretend = () => {                           // the one player of the page, and a browser that can forget to say that a voice has ended
+  const Real = window.Audio;
+  window.Audio = function () {
+    const audio = window.player = new Real();
+    audio.addEventListener('ended', (e) => { if (window.forgets) { window.forgets = false; e.stopImmediatePropagation(); } });
+    audio.addEventListener('pause', () => { window.cutOff = !audio.ended; });
+    return audio;
+  };
+};
+
 require('./open')(async ({ page, shot }) => {
   const seen = {}, is = (what) => page.waitForFunction((what) => document.body.dataset.tour === what, what);
   const focused = () => page.evaluate(() => document.activeElement.id), toast = () => page.locator('#toast').isVisible();
@@ -45,6 +55,38 @@ require('./open')(async ({ page, shot }) => {
   await page.keyboard.press('Escape');
   seen.end.push(await page.locator('#ending').isVisible());
 
+  const first = () => page.click('.parts button:nth-child(1)'), voice = () => page.evaluate(() => window.rookie.sound.line?.url);
+  const goesOn = (hint) => page.waitForFunction((hint) => document.querySelector('#hint').textContent !== hint, hint, { timeout: 9000 });
+  const speaks = () => page.waitForFunction(() => window.player.currentTime > 0.3 && !window.player.paused);
+  await page.evaluate(() => { window.forgets = true; });
+  await first();
+  await page.waitForFunction(() => !window.forgets);                     // the end of the first voice got lost
+  await goesOn(await page.textContent('#hint'));
+  await page.evaluate(() => window.rookie.setSpeed(1));
+  await first();
+  await speaks();
+  await page.keyboard.press(' ');                                        // a long pause is something else
+  await is('paused');
+  const before = await voice();
+  await page.waitForTimeout(3700);
+  seen.pause = [Boolean(before), await voice() === before];
+  await first();
+  await speaks();
+  await page.evaluate(() => {
+    window.cutOff = false;
+    Object.defineProperty(window.player, 'currentTime', { configurable: true, get: () => 1 });
+  });
+  await goesOn(await page.textContent('#hint'));                         // it stood still in the middle, so nobody hears the rest
+  seen.cutOff = await page.evaluate(() => { delete window.player.currentTime; return window.cutOff; });
+  await page.evaluate(() => { window.player.play = () => Promise.reject(new DOMException('No sound', 'NotAllowedError')); });
+  await first();
+  await page.waitForFunction(() => window.rookie.sound.line?.url);
+  seen.silent = await page.evaluate(async () => {                       // with no sound at all, a line stays as long as it would be heard
+    const { sound } = window.rookie, line = sound.line, from = performance.now();
+    while (sound.line === line) await new Promise((go) => setTimeout(go, 20));
+    return [line.seconds, (performance.now() - from) / 1000];
+  });
+
   await page.route('**/day.json', (route) => route.fulfill({ contentType: 'text/html', body: '<p>Log in to the Wi-Fi of this hotel</p>' }));
   await page.reload();
   await page.waitForSelector('#begin:not([disabled])');
@@ -57,4 +99,4 @@ require('./open')(async ({ page, shot }) => {
   await page.waitForSelector('#begin:not([disabled])');
   seen.back = await page.textContent('#begin');
   return seen;
-}, { path: '/rookie/', ready: '#begin:not([disabled])' });
+}, { path: '/rookie/', ready: '#begin:not([disabled])', pretend });

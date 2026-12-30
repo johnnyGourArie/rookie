@@ -85,6 +85,7 @@ function next() {
   // The same time without the sound, so the page keeps its rhythm. A line of unknown length is over at once.
   const quietly = () => {
     let left = 1000 * (line.seconds || 0), since = 0;
+    clearInterval(line.watch);
     if (sound.line !== line) return;
     line.go = () => { since = performance.now(); line.timer = setTimeout(ended, left / sound.speed); };
     line.stop = () => { clearTimeout(line.timer); left -= (performance.now() - since) * sound.speed; };
@@ -101,6 +102,7 @@ function next() {
       line.stop = () => player.pause();
       line.go = () => player.play().catch((error) => { if (error.name !== "AbortError") quietly(); });
       if (!line.held) line.go();
+      watch(line);
     }).catch(quietly);
   } else if (line.voice) {
     const words = new SpeechSynthesisUtterance(line.text);
@@ -110,6 +112,18 @@ function next() {
     line.stop = () => speechSynthesis.cancel();
     line.go = ended;                                 // a browser's voice can't be trusted to go on where it stopped
   } else quietly();
+}
+// Once in a while a browser does not say that a voice has ended, and everything would wait for it. So one that stands still for
+// three seconds is over.
+function watch(line) {
+  let at = -1, stood = 0;
+  line.watch = setInterval(() => {
+    if (sound.line !== line) { clearInterval(line.watch); return; }
+    const now = player.currentTime;
+    stood = line.held || now !== at ? 0 : stood + 1;
+    at = now;
+    if (stood === 12) { line.stop(); next(); }
+  }, 250);
 }
 const rest = () => { for (const resolve of atRest.splice(0)) resolve(); };
 export function hush() {

@@ -125,6 +125,12 @@ module.exports = async (story, { mic = false, pretend = null, path = '/', ready 
     await page.waitForSelector(ready, { state: 'attached' });
     const seen = await story(tools);
     console.log(JSON.stringify({ ...seen, problems }));
+  } catch (error) {                                             // where did it stop?
+    console.error(await page.evaluate(() => JSON.stringify({
+      at: location.hash, tour: document.body.dataset.tour, hint: document.querySelector('#hint')?.textContent, line: window.rookie?.sound?.line,
+      players: (window.players || []).map((one) => [one.currentTime, one.duration, one.paused, one.ended, one.readyState]),
+    })).catch(String));
+    throw error;
   } finally {
     await browser.close();
   }
