@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/johnnygourarie/rookie-ai-phone-agent/actions/workflows/test.yml"><img src="https://github.com/johnnygourarie/rookie-ai-phone-agent/actions/workflows/test.yml/badge.svg?branch=main" alt="test"></a>
-  <a href="https://github.com/johnnygourarie/rookie-ai-phone-agent/actions/workflows/clean-computer.yml"><img src="https://github.com/johnnygourarie/rookie-ai-phone-agent/actions/workflows/clean-computer.yml/badge.svg?branch=main" alt="clean computer"></a>
+  <a href="https://github.com/johnnygourarie/rookie/actions/workflows/test.yml"><img src="https://github.com/johnnygourarie/rookie/actions/workflows/test.yml/badge.svg?branch=main" alt="test"></a>
+  <a href="https://github.com/johnnygourarie/rookie/actions/workflows/clean-computer.yml"><img src="https://github.com/johnnygourarie/rookie/actions/workflows/clean-computer.yml/badge.svg?branch=main" alt="clean computer"></a>
 </p>
 
 **Rookie is an AI phone agent on its first day at work.** It reads the company's handbook and 60 recorded calls, then calls its trainer about what doesn't add up. After that it answers the phone. When it gets a call wrong, it turns that call into a test, changes its own rules and asks a person to approve.
@@ -19,8 +19,8 @@ There is no agent framework in here. The loop, the permissions, the learning and
 ## See it yourself
 
 ```
-git clone https://github.com/johnnygourarie/rookie-ai-phone-agent
-cd rookie-ai-phone-agent
+git clone https://github.com/johnnygourarie/rookie
+cd rookie
 python3 -m rookie tour
 ```
 
